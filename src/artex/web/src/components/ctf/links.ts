@@ -25,3 +25,8 @@ export function challengeAttemptHref(id: number | string, taskId: string): strin
   const base = challengeHref(id);
   return base + (base.includes("?") ? "&" : "?") + "attempt=" + encodeURIComponent(taskId);
 }
+
+// 题目 attempt 的协同会话在 /chat 内以 ?ctfTask=<taskId> 选中。
+export function conversationTaskHref(taskId: string): string {
+  return "/chat?ctfTask=" + encodeURIComponent(taskId);
+}

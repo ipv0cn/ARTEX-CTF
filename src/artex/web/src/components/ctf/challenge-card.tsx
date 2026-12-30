@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { EyeIcon, FlagIcon, PlayIcon, SquarePenIcon } from "lucide-react";
+import { EyeIcon, FlagIcon, MessageSquareIcon, PlayIcon, SquarePenIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { CtfChallenge } from "@/lib/types";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 import { CategoryBadge, categoryMeta } from "./category-badge";
 import { CtfChallengeStatusBadge, isCtfActiveStatus } from "./ctf-status-badge";
-import { challengeHref, editChallengeHref } from "./links";
+import { challengeHref, conversationTaskHref, editChallengeHref } from "./links";
 
 function fmtRel(ts?: string | number): string {
   if (!ts) return "";
@@ -75,6 +75,8 @@ export function ChallengeCard({
   );
   const lastAttempt = sortedAttempts[sortedAttempts.length - 1];
   const flag = flagBadge(challenge);
+  const sessionTaskId = challenge.active_task_id ?? lastAttempt?.task_id;
+  const sessionHref = sessionTaskId ? conversationTaskHref(sessionTaskId) : null;
 
   return (
     <div
@@ -136,24 +138,37 @@ export function ChallengeCard({
           {attempts === 0 && !challenge.updated_at && <span>尚无尝试</span>}
         </div>
 
-        <div className="relative z-10 flex items-center justify-between gap-2">
+        <div className="relative z-10 flex items-center gap-2">
           {canStart ? (
-            <Button size="sm" className="w-full" disabled={starting} onClick={() => onStart?.(challenge)}>
+            <Button size="sm" className="min-w-0 flex-1" disabled={starting} onClick={() => onStart?.(challenge)}>
               <PlayIcon />
               {starting ? "创建中…" : "开始解题"}
             </Button>
           ) : draft ? (
-            <Button size="sm" variant="outline" className="w-full" asChild>
+            <Button size="sm" variant="outline" className="min-w-0 flex-1" asChild>
               <Link href={editChallengeHref(challenge.id)}>
                 <SquarePenIcon />
                 编辑草稿
               </Link>
             </Button>
           ) : (
-            <Button size="sm" variant={solved ? "outline" : "secondary"} className="w-full" asChild>
+            <Button
+              size="sm"
+              variant={solved ? "outline" : "secondary"}
+              className="min-w-0 flex-1"
+              asChild
+            >
               <Link href={challengeHref(challenge.id)}>
                 <EyeIcon />
                 查看
+              </Link>
+            </Button>
+          )}
+          {sessionHref && (
+            <Button size="sm" variant="outline" asChild title="查看该题的协同会话">
+              <Link href={sessionHref} onClick={(e) => e.stopPropagation()}>
+                <MessageSquareIcon />
+                会话
               </Link>
             </Button>
           )}

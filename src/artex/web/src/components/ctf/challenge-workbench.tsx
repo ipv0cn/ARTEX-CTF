@@ -55,7 +55,7 @@ import { CategoryBadge, CategoryIcon } from "./category-badge";
 import { challengeHints } from "./challenge-hints";
 import { CtfStatusBadge, isCtfActiveStatus, isTaskTerminal } from "./ctf-status-badge";
 import { FlagPanel } from "./flag-panel";
-import { editChallengeHref } from "./links";
+import { conversationTaskHref, editChallengeHref } from "./links";
 
 function fmtDuration(start?: string, end?: string): string {
   if (!start) return "—";
@@ -129,21 +129,21 @@ function TaskTreeTab({ taskId, active }: { taskId: string; active: boolean }) {
 
   if (error) {
     return (
-      <div className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500">
+      <div className="flex h-full items-center justify-center rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500">
         任务树加载失败：{error}
       </div>
     );
   }
   if (nodes.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed py-14 text-xs text-muted-foreground">
+      <div className="flex h-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-xs text-muted-foreground">
         <HistoryIcon className="size-7 opacity-40" />
         暂无任务树节点
       </div>
     );
   }
   return (
-    <div className="h-[480px] min-h-[320px] overflow-hidden rounded-lg border">
+    <div className="h-full min-h-0 overflow-hidden rounded-lg border">
       <ExplorationGraph nodes={nodes} edges={edges} className="h-full" />
     </div>
   );
@@ -177,21 +177,21 @@ function TranscriptTab({ taskId, active }: { taskId: string; active: boolean }) 
 
   if (error) {
     return (
-      <div className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500">
+      <div className="flex h-full items-center justify-center rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500">
         对话加载失败：{error}
       </div>
     );
   }
   if (items.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed py-14 text-xs text-muted-foreground">
+      <div className="flex h-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-xs text-muted-foreground">
         <MessageSquareIcon className="size-7 opacity-40" />
         尚无对话记录
       </div>
     );
   }
   return (
-    <ScrollArea className="h-[480px] rounded-lg border bg-muted/10 p-2">
+    <ScrollArea className="h-full rounded-lg border bg-muted/10 p-2">
       <Transcript activity={items} live={active} taskId={taskId} />
     </ScrollArea>
   );
@@ -235,27 +235,27 @@ function ReportTab({ taskId }: { taskId: string }) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center gap-2 rounded-lg border border-dashed py-14 text-xs text-muted-foreground">
+      <div className="flex h-full items-center justify-center gap-2 rounded-lg border border-dashed text-xs text-muted-foreground">
         <LoaderCircleIcon className="size-4 animate-spin" /> 加载报告…
       </div>
     );
   }
   if (!report) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed py-14 text-xs text-muted-foreground">
+      <div className="flex h-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-xs text-muted-foreground">
         <FileTextIcon className="size-7 opacity-40" />
         暂无报告
       </div>
     );
   }
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex justify-end">
+    <div className="flex h-full flex-col gap-2">
+      <div className="flex shrink-0 justify-end">
         <Button size="xs" variant="outline" onClick={() => void copy()}>
           {copied ? <CircleCheckIcon /> : <CopyIcon />} {copied ? "已复制" : "复制 Markdown"}
         </Button>
       </div>
-      <ScrollArea className="h-[460px] rounded-lg border bg-muted/10 p-3">
+      <ScrollArea className="min-h-0 flex-1 rounded-lg border bg-muted/10 p-3">
         <Markdown text={report} />
       </ScrollArea>
     </div>
@@ -282,6 +282,7 @@ export function ChallengeWorkbench({ challengeId }: { challengeId: string }) {
   const [verifyingId, setVerifyingId] = React.useState<number | null>(null);
   const [message, setMessage] = React.useState("");
   const [sending, setSending] = React.useState(false);
+  const [activeTab, setActiveTab] = React.useState("tree");
 
   React.useEffect(() => {
     if (attemptParam) setSelectedTaskId(attemptParam);
@@ -420,6 +421,18 @@ export function ChallengeWorkbench({ challengeId }: { challengeId: string }) {
   function selectAttempt(taskId: string) {
     setSelectedTaskId(taskId);
     replaceAttemptQuery(taskId);
+  }
+
+  // Tab 面板高度固定后通常不会 clamp；这里再主动保持滚动位置，
+  // 防止极端情况下浏览器在布局切换瞬间调整 scrollTop。
+  function handleTabChange(next: string) {
+    const y = typeof window === "undefined" ? 0 : window.scrollY;
+    setActiveTab(next);
+    if (typeof window !== "undefined") {
+      requestAnimationFrame(() => {
+        window.scrollTo(0, y);
+      });
+    }
   }
 
   async function refreshAfterAction() {
@@ -657,6 +670,17 @@ export function ChallengeWorkbench({ challengeId }: { challengeId: string }) {
               </Button>
             </>
           )}
+          {currentTaskId ? (
+            <Button variant="outline" size="sm" asChild>
+              <Link href={conversationTaskHref(currentTaskId)}>
+                <MessageSquareIcon /> 协同会话
+              </Link>
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" disabled title="尚无尝试，无法查看协同会话">
+              <MessageSquareIcon /> 协同会话
+            </Button>
+          )}
         </div>
       </div>
 
@@ -686,9 +710,9 @@ export function ChallengeWorkbench({ challengeId }: { challengeId: string }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="flex flex-col gap-4">
-          <Card>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(360px,420px)] xl:items-stretch">
+        <div className="contents xl:order-1 xl:flex xl:h-full xl:min-w-0 xl:flex-col xl:gap-4">
+          <Card className="order-1 xl:order-none">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-sm">
                 <FileTextIcon className="size-4" /> 题目信息
@@ -790,27 +814,51 @@ export function ChallengeWorkbench({ challengeId }: { challengeId: string }) {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <HistoryIcon className="size-4" /> 尝试历史
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <AttemptList
-                attempts={attempts}
-                currentTaskId={currentTaskId ?? undefined}
-                onSelect={selectAttempt}
-                onRetry={() => void retry()}
-                retrying={retrying || starting}
-                canRetry={!solved && !archived}
-              />
+          <Card className="order-5 xl:order-none xl:mt-auto">
+            <CardContent className="pt-0">
+              {!currentTaskId ? (
+                <div className="flex flex-col items-center justify-center gap-2 py-14 text-xs text-muted-foreground">
+                  <ShieldCheckIcon className="size-7 opacity-40" />
+                  尚无尝试，开始解题后这里会显示任务树、对话与报告。
+                </div>
+              ) : (
+                <Tabs value={activeTab} onValueChange={handleTabChange} className="gap-3 pt-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <TabsList>
+                      <TabsTrigger value="tree">任务树</TabsTrigger>
+                      <TabsTrigger value="transcript">对话</TabsTrigger>
+                      <TabsTrigger value="report">报告</TabsTrigger>
+                    </TabsList>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button variant="ghost" size="icon-sm" onClick={() => void loadTask()}>
+                          <RefreshCwIcon />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>刷新当前尝试</TooltipContent>
+                    </Tooltip>
+                    <Button size="xs" variant="outline" className="ml-auto" asChild>
+                      <Link href={conversationTaskHref(currentTaskId)}>
+                        <MessageSquareIcon /> 在会话页打开
+                      </Link>
+                    </Button>
+                  </div>
+                  <TabsContent value="tree" className="flex-none h-[520px] max-h-[520px] min-h-[520px] overflow-hidden">
+                    <TaskTreeTab taskId={currentTaskId} active={!taskTerminal && !solved} />
+                  </TabsContent>
+                  <TabsContent value="transcript" className="flex-none h-[520px] max-h-[520px] min-h-[520px] overflow-hidden">
+                    <TranscriptTab taskId={currentTaskId} active={!taskTerminal && !solved} />
+                  </TabsContent>
+                  <TabsContent value="report" className="flex-none h-[520px] max-h-[520px] min-h-[520px] overflow-hidden">
+                    <ReportTab taskId={currentTaskId} />
+                  </TabsContent>
+                </Tabs>
+              )}
             </CardContent>
           </Card>
         </div>
-
-        <div className="flex flex-col gap-4">
-          <Card>
+        <div className="contents xl:order-2 xl:flex xl:h-full xl:min-w-0 xl:flex-col xl:gap-4">
+          <Card className="order-2 xl:order-none">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <ShieldCheckIcon className="size-4" /> 当前尝试
@@ -873,7 +921,7 @@ export function ChallengeWorkbench({ challengeId }: { challengeId: string }) {
                       onChange={(e) => setMessage(e.target.value)}
                       placeholder={canMessage ? "补充提示、方向或题目线索…" : "当前尝试已结束，无法留言"}
                       disabled={!canMessage || sending}
-                      className="min-h-[64px] text-xs"
+                      className="[field-sizing:fixed] h-24 max-h-24 resize-none overflow-y-auto text-xs"
                     />
                     <Button
                       size="sm"
@@ -890,47 +938,28 @@ export function ChallengeWorkbench({ challengeId }: { challengeId: string }) {
           </Card>
 
           <FlagPanel
+            className="order-3 xl:order-none"
             challenge={challenge}
             submissions={submissions}
             onVerify={(sub) => void verifySubmission(sub)}
             verifyingId={verifyingId}
           />
 
-          <Card>
-            <CardContent className="pt-0">
-              {!currentTaskId ? (
-                <div className="flex flex-col items-center justify-center gap-2 py-14 text-xs text-muted-foreground">
-                  <ShieldCheckIcon className="size-7 opacity-40" />
-                  尚无尝试，开始解题后这里会显示任务树、对话与报告。
-                </div>
-              ) : (
-                <Tabs defaultValue="tree" className="gap-3 pt-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <TabsList>
-                      <TabsTrigger value="tree">任务树</TabsTrigger>
-                      <TabsTrigger value="transcript">对话</TabsTrigger>
-                      <TabsTrigger value="report">报告</TabsTrigger>
-                    </TabsList>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button variant="ghost" size="icon-sm" onClick={() => void loadTask()}>
-                          <RefreshCwIcon />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>刷新当前尝试</TooltipContent>
-                    </Tooltip>
-                  </div>
-                  <TabsContent value="tree">
-                    <TaskTreeTab taskId={currentTaskId} active={!taskTerminal && !solved} />
-                  </TabsContent>
-                  <TabsContent value="transcript">
-                    <TranscriptTab taskId={currentTaskId} active={!taskTerminal && !solved} />
-                  </TabsContent>
-                  <TabsContent value="report">
-                    <ReportTab taskId={currentTaskId} />
-                  </TabsContent>
-                </Tabs>
-              )}
+          <Card className="order-4 xl:order-none xl:mt-auto">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <HistoryIcon className="size-4" /> 尝试历史
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <AttemptList
+                attempts={attempts}
+                currentTaskId={currentTaskId ?? undefined}
+                onSelect={selectAttempt}
+                onRetry={() => void retry()}
+                retrying={retrying || starting}
+                canRetry={!solved && !archived}
+              />
             </CardContent>
           </Card>
         </div>

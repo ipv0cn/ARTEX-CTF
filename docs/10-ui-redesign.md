@@ -93,10 +93,10 @@ UI：Flag 横幅「已通过」+「任务已停止」；开始/继续禁用
 | `/ctf` | 题单 board | 选/看/开始 |
 | `/ctf/challenges/[id]` | 题目工作台 | 解题 + flag + 尝试历史；`?attempt=taskID` 指定尝试 |
 | `/ctf/manage` | 题库管理 | 表格、导入、编辑、归档 |
-| `/ctf/new` | 新建题目 | 表单（也可作为 modal） |
+| `/ctf/new` | 新建题目 |
 | `/ctf/challenges/[id]/edit` | 编辑题目 | 同表单 |
 | `/dashboard` | CTF 概览 | 替换原渗透仪表盘 |
-| `/chat` | 对话 | 保留（操作员/mainagent） |
+| `/chat` | 对话 | 默认题目卡片网格；点卡片 → `?ctfChallenge=<id>` 只显示该题 attempt/专家会话；`?ctfTask=<id>` 直达对应 attempt；`?chats=1` 保留旧普通对话列表；不显示全局 Agent 分组 |
 
 旧路由（`/function/tasks`、`/intranet`、`/c2`、`/webshell`、`/function/assets`、
 `/function/findings`、`/function/traffic`、`/function/commands`、`/proxy-pool`、`/armor`、
@@ -188,6 +188,9 @@ UI：Flag 横幅「已通过」+「任务已停止」；开始/继续禁用
 
 **任务树/对话/报告**：复用现有 `exploration-graph.tsx`、`transcript.tsx`、报告组件；
 不显示资产/覆盖度/拦截/复测/会话 tab（远程题需要会话时可另行入口）。
+
+
+> 2026-12-31 调整：工作台改为「宽主栏 + 窄侧栏」——左侧宽栏为 题目信息 + 任务树/对话/报告 Tabs；右侧窄栏为 当前尝试/留言 → Flag → 尝试历史。Tabs 固定 520px 内滚，留言框固定 96px 内滚。
 
 ### 3.3 题库管理 `/ctf/manage`
 

@@ -7,15 +7,18 @@ import {
   CircleCheckIcon,
   CircleXIcon,
   ClockIcon,
+  CopyIcon,
   FlagIcon,
   LoaderCircleIcon,
   ShieldCheckIcon,
 } from "lucide-react";
 
+import { toast } from "sonner";
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CtfChallenge, CtfFlagSubmission } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { cn, copyText } from "@/lib/utils";
 
 function fmtDateTime(ts?: string | number): string {
   if (!ts) return "—";
@@ -75,6 +78,18 @@ export function FlagPanel({
     [submissions],
   );
   const acceptedValues = accepted.map((s) => s.value).filter((v): v is string => !!v);
+  const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
+
+  async function copyFlag(value: string, key: string) {
+    const ok = await copyText(value);
+    if (!ok) {
+      toast.error("复制失败");
+      return;
+    }
+    setCopiedKey(key);
+    toast.success("已复制 flag");
+    window.setTimeout(() => setCopiedKey((current) => (current === key ? null : current)), 1500);
+  }
 
   return (
     <Card className={cn("gap-3", className)}>
@@ -98,15 +113,32 @@ export function FlagPanel({
             </div>
             <div className="mt-1 text-xs text-emerald-700/80 dark:text-emerald-300/80">Flag 已通过，任务已停止</div>
             {acceptedValues.length > 0 && (
-              <div className="mt-2 flex flex-col gap-1">
-                {acceptedValues.map((value, idx) => (
-                  <code
-                    key={`${value}-${idx}`}
-                    className="block break-all rounded-md bg-emerald-500/10 px-2.5 py-1.5 font-mono text-sm font-semibold text-emerald-700 dark:text-emerald-300"
-                  >
-                    {value}
-                  </code>
-                ))}
+              <div className="mt-2.5 flex flex-col gap-1.5">
+                {acceptedValues.map((value, idx) => {
+                  const key = `accepted-${idx}`;
+                  const copied = copiedKey === key;
+                  return (
+                    <div
+                      key={`${value}-${idx}`}
+                      className="flex items-start gap-2 rounded-md bg-emerald-500/10 px-2.5 py-2"
+                    >
+                      <code className="min-w-0 flex-1 break-all font-mono text-xs font-semibold leading-relaxed text-emerald-700 dark:text-emerald-300">
+                        {value}
+                      </code>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="shrink-0"
+                        title="复制 flag"
+                        aria-label="复制 flag"
+                        onClick={() => void copyFlag(value, key)}
+                      >
+                        {copied ? <CircleCheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
+                        {copied ? "已复制" : "复制"}
+                      </Button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -145,7 +177,7 @@ export function FlagPanel({
                   <div
                     key={sub.id}
                     className={cn(
-                      "flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-2.5 py-1.5 text-xs",
+                      "flex flex-col gap-1.5 rounded-md border px-2.5 py-2 text-xs",
                       sub.verdict === "accepted"
                         ? "border-emerald-500/30 bg-emerald-500/5"
                         : sub.verdict === "unverified"
@@ -153,44 +185,66 @@ export function FlagPanel({
                           : "bg-muted/20",
                     )}
                   >
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium",
-                        meta.className,
-                      )}
-                    >
-                      <Icon className="size-3" /> {meta.label}
-                    </span>
-                    <code
-                      className={cn(
-                        "min-w-0 flex-1 break-all font-mono",
-                        sub.verdict === "accepted" && "font-semibold text-emerald-600 dark:text-emerald-400",
-                      )}
-                    >
-                      {sub.value ?? shortHash(sub.value_sha256)}
-                    </code>
-                    <span className="text-[10px] text-muted-foreground">
-                      {sub.source || "unknown"}
-                      {sub.worker ? ` · ${sub.worker}` : ""}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
-                      <ClockIcon className="size-3" /> {fmtDateTime(sub.created_at)}
-                    </span>
-                    {sub.verdict === "unverified" && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        className="ml-auto"
-                        disabled={verifyingId === sub.id}
-                        onClick={() => void onVerify?.(sub)}
-                      >
-                        {verifyingId === sub.id ? (
-                          <LoaderCircleIcon className="size-3 animate-spin" />
-                        ) : (
-                          <ShieldCheckIcon className="size-3" />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium",
+                          meta.className,
                         )}
-                        人工确认
-                      </Button>
+                      >
+                        <Icon className="size-3" /> {meta.label}
+                      </span>
+                      <span className="min-w-0 truncate text-[10px] text-muted-foreground">
+                        {sub.source || "unknown"}
+                        {sub.worker ? ` · ${sub.worker}` : ""}
+                      </span>
+                      <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
+                        <ClockIcon className="size-3" /> {fmtDateTime(sub.created_at)}
+                      </span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <code
+                        className={cn(
+                          "min-w-0 flex-1 break-all font-mono leading-relaxed",
+                          sub.verdict === "accepted" && "font-semibold text-emerald-600 dark:text-emerald-400",
+                        )}
+                      >
+                        {sub.value ?? shortHash(sub.value_sha256)}
+                      </code>
+                      {sub.value && (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          className="shrink-0"
+                          title="复制 flag"
+                          aria-label="复制 flag"
+                          onClick={() => void copyFlag(sub.value as string, `sub-${sub.id}`)}
+                        >
+                          {copiedKey === `sub-${sub.id}` ? (
+                            <CircleCheckIcon className="size-3" />
+                          ) : (
+                            <CopyIcon className="size-3" />
+                          )}
+                          {copiedKey === `sub-${sub.id}` ? "已复制" : "复制"}
+                        </Button>
+                      )}
+                    </div>
+                    {sub.verdict === "unverified" && (
+                      <div className="flex justify-end">
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          disabled={verifyingId === sub.id}
+                          onClick={() => void onVerify?.(sub)}
+                        >
+                          {verifyingId === sub.id ? (
+                            <LoaderCircleIcon className="size-3 animate-spin" />
+                          ) : (
+                            <ShieldCheckIcon className="size-3" />
+                          )}
+                          人工确认
+                        </Button>
+                      </div>
                     )}
                   </div>
                 );

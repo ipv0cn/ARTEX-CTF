@@ -772,6 +772,7 @@ export interface Conversation {
   running?: boolean; // live server state, returned with the conversation list
   agent_key: string;
   title: string;
+  task_id?: number | string; // 触发式专家会话绑定的任务；人工对话为空
   llm_profile_id?: number;
   pinned?: boolean;
   pinned_at?: string | null;

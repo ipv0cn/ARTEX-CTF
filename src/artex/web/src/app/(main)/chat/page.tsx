@@ -2,9 +2,16 @@
 
 import * as React from "react";
 
-import { ArrowUpIcon, Bot, ChevronDownIcon, ChevronRightIcon, ListChecksIcon, Loader2Icon, MoreHorizontalIcon, PaperclipIcon, PencilIcon, PinIcon, PinOffIcon, PlusIcon, Square, Trash2Icon, XIcon, ZapIcon, CornerUpLeftIcon } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+
+import { ArrowUpIcon, Bot, ChevronDownIcon, ChevronRightIcon, ListChecksIcon, Loader2Icon, MessageSquareMoreIcon, MoreHorizontalIcon, PaperclipIcon, PencilIcon, PinIcon, PinOffIcon, PlusIcon, Square, Trash2Icon, XIcon, ZapIcon, CornerUpLeftIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { CategoryBadge, categoryMeta } from "@/components/ctf/category-badge";
+import { CtfChallengeStatusBadge, CtfStatusBadge } from "@/components/ctf/ctf-status-badge";
+import { CtfTaskConversation } from "@/components/ctf/ctf-task-conversation";
+import { challengeHref } from "@/components/ctf/links";
 import { MentionTextarea } from "@/components/mention-textarea";
 import { SideQuestionButton, SideQuestionWorkspace } from "@/components/side-question-workspace";
 import { TodoPopover } from "@/components/todo-popover";
@@ -43,7 +50,7 @@ import { api } from "@/lib/api";
 import { shouldSubmitOnKey, useChatSendMode } from "@/lib/chat-send-mode";
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
 import { isBtwCommand } from "@/lib/side-questions";
-import type { Activity, Agent, ChatAttachment, Conversation, LLMProfile } from "@/lib/types";
+import type { Activity, Agent, ChatAttachment, Conversation, CtfChallenge, LLMProfile, Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // fmtBytes renders a human file size for attachment chips (mirrors transcript.tsx).
@@ -1101,23 +1108,79 @@ function AgentGroupHeader({
   );
 }
 
-export default function ChatPage() {
+function ChatPageInner() {
+  const searchParams = useSearchParams();
+  const searchKey = searchParams.toString();
   const [agents, setAgents] = React.useState<Agent[]>([]);
   const [profiles, setProfiles] = React.useState<LLMProfile[]>([]);
   const [convs, setConvs] = React.useState<Conversation[]>([]);
   const [agentFilter, setAgentFilter] = React.useState<string | null>(null);
   const [selectedId, setSelectedId] = React.useState<number | null>(null);
+  const [selectedCtfTaskId, setSelectedCtfTaskId] = React.useState<string | null>(null);
+  const [selectedChallengeId, setSelectedChallengeId] = React.useState<number | null>(null);
+  const [chatsMode, setChatsMode] = React.useState(false);
+  const [ctfTasks, setCtfTasks] = React.useState<Task[]>([]);
+  const [ctfTasksLoaded, setCtfTasksLoaded] = React.useState(false);
+  const [ctfChallenges, setCtfChallenges] = React.useState<CtfChallenge[]>([]);
+  const [ctfChallengesLoaded, setCtfChallengesLoaded] = React.useState(false);
+  const [ctfChallengesError, setCtfChallengesError] = React.useState<string | null>(null);
   const [sourceRequested, setSourceRequested] = React.useState(false);
   const [convsLoaded, setConvsLoaded] = React.useState(false);
   const selectConversation = React.useCallback((id: number | null) => {
-    if (id !== selectedId) {
+    if (id !== selectedId || selectedCtfTaskId !== null || selectedChallengeId !== null) {
       const url = new URL(window.location.href);
       url.searchParams.delete("approval");
+      url.searchParams.delete("ctfTask");
+      url.searchParams.delete("ctfChallenge");
       setSourceRequested(false);
       window.history.replaceState(null, "", url);
     }
+    setSelectedChallengeId(null);
+    setSelectedCtfTaskId(null);
     setSelectedId(id);
-  }, [selectedId]);
+  }, [selectedId, selectedCtfTaskId, selectedChallengeId]);
+  const selectCtfTask = React.useCallback((taskId: string) => {
+    setSourceRequested(false);
+    setChatsMode(false);
+    setSelectedChallengeId(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("approval");
+    window.history.replaceState(null, "", url);
+    setSelectedId(null);
+    setSelectedCtfTaskId(taskId);
+  }, []);
+  const selectChallenge = React.useCallback((id: number) => {
+    setSourceRequested(false);
+    setChatsMode(false);
+    setSelectedId(null);
+    setSelectedCtfTaskId(null);
+    setSelectedChallengeId(id);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("approval");
+    window.history.replaceState(null, "", url);
+  }, []);
+  const selectExpertConversation = React.useCallback(
+    (id: number) => {
+      setChatsMode(false);
+      setSelectedChallengeId(null);
+      selectConversation(id);
+    },
+    [selectConversation],
+  );
+  const openLegacyChats = React.useCallback(() => {
+    setSourceRequested(false);
+    setSelectedChallengeId(null);
+    setSelectedCtfTaskId(null);
+    setSelectedId(null);
+    setChatsMode(true);
+  }, []);
+  const backToCards = React.useCallback(() => {
+    setSourceRequested(false);
+    setSelectedChallengeId(null);
+    setSelectedCtfTaskId(null);
+    setSelectedId(null);
+    setChatsMode(false);
+  }, []);
 
   const [renamingId, setRenamingId] = React.useState<number | null>(null);
   const [renameText, setRenameText] = React.useState("");
@@ -1144,9 +1207,11 @@ export default function ChatPage() {
     const seq = ++conversationListSeq.current;
     try {
       const items = await api.conversations();
-      if (seq === conversationListSeq.current) { setConvs(items); setConvsLoaded(true); }
+      if (seq === conversationListSeq.current) setConvs(items);
     } catch {
       // Preserve the selected transcript and list on a transient poll failure.
+    } finally {
+      if (seq === conversationListSeq.current) setConvsLoaded(true);
     }
   }, []);
   React.useEffect(() => {
@@ -1181,6 +1246,62 @@ export default function ChatPage() {
     };
   }, [reloadConvs]);
 
+  const ctfTasksSeq = React.useRef(0);
+  const reloadCtfTasks = React.useCallback(async () => {
+    const seq = ++ctfTasksSeq.current;
+    try {
+      const resp = await api.tasks();
+      const list = (resp.tasks ?? [])
+        .filter((task) => task.challenge_id !== undefined && task.challenge_id !== null)
+        .sort((a, b) => {
+          const no = (b.attempt_no ?? 0) - (a.attempt_no ?? 0);
+          if (no !== 0) return no;
+          return (Date.parse(b.created_at ?? "") || 0) - (Date.parse(a.created_at ?? "") || 0);
+        });
+      if (seq === ctfTasksSeq.current) setCtfTasks(list);
+    } catch {
+      /* 题目会话列表失败不影响普通对话 */
+    } finally {
+      if (seq === ctfTasksSeq.current) setCtfTasksLoaded(true);
+    }
+  }, []);
+
+  const ctfChallengesSeq = React.useRef(0);
+  const reloadCtfChallenges = React.useCallback(async () => {
+    const seq = ++ctfChallengesSeq.current;
+    try {
+      const resp = await api.ctfChallenges({ limit: 500 });
+      if (seq === ctfChallengesSeq.current) {
+        setCtfChallenges(resp.items);
+        setCtfChallengesError(null);
+      }
+    } catch (e) {
+      if (seq === ctfChallengesSeq.current) setCtfChallengesError((e as Error).message);
+    } finally {
+      if (seq === ctfChallengesSeq.current) setCtfChallengesLoaded(true);
+    }
+  }, []);
+
+  // 题目卡片与题目隔离视图共用同一份题目数据。
+  React.useEffect(() => {
+    void reloadCtfChallenges();
+    const timer = setInterval(() => void reloadCtfChallenges(), 5000);
+    return () => {
+      ctfChallengesSeq.current++;
+      clearInterval(timer);
+    };
+  }, [reloadCtfChallenges]);
+
+  // 题目会话行独立刷新；与普通对话列表分开，避免互相拖慢。
+  React.useEffect(() => {
+    void reloadCtfTasks();
+    const timer = setInterval(() => void reloadCtfTasks(), 4000);
+    return () => {
+      ctfTasksSeq.current++;
+      clearInterval(timer);
+    };
+  }, [reloadCtfTasks]);
+
   React.useEffect(() => {
     setSelectedConversationIds((current) => {
       if (current.size === 0) return current;
@@ -1211,28 +1332,138 @@ export default function ChatPage() {
     });
   }, []);
 
-  // Restore the open conversation from the URL (?c=<id>) on mount, so a refresh
-  // returns to the same thread instead of the empty draft view. Runs after
-  // hydration (not a lazy useState init) to avoid a server/client mismatch.
+  // Sync selection from the URL. Also handles soft navigation (e.g. sidebar
+  //「对话」→ /chat) clearing previous selection back to the card grid:
+  //   ?ctfChallenge=<id> 题目隔离视图
+  //   ?ctfTask=<taskId>  直达某题的某个 attempt
+  //   ?c=<convId>        普通/专家会话（由 task_id 解析到题目）
+  //   ?chats=1           普通对话列表
   React.useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(searchKey);
     setSourceRequested(params.has("approval"));
+    setChatsMode(params.get("chats") === "1");
+    const ctfTask = params.get("ctfTask");
+    const ctfChallenge = params.get("ctfChallenge");
     const c = params.get("c");
-    const id = c ? Number(c) : NaN;
-    if (Number.isFinite(id)) setSelectedId(id);
-  }, []);
-  // Mirror the current selection into the URL (replaceState → no history spam). A
-  // selectedId with no matching conversation (e.g. a stale ?c=, or a just-created
-  // one before reloadConvs lands) simply renders the draft view — harmless — so we
-  // deliberately do NOT auto-clear it here (that raced new-conversation creation).
+    if (ctfTask) {
+      setSelectedCtfTaskId(ctfTask);
+      setSelectedId(null);
+      setSelectedChallengeId(null);
+      return;
+    }
+    if (ctfChallenge) {
+      const id = Number(ctfChallenge);
+      if (Number.isFinite(id)) {
+        setSelectedChallengeId(id);
+        setSelectedId(null);
+        setSelectedCtfTaskId(null);
+        return;
+      }
+    }
+    if (c) {
+      const id = Number(c);
+      if (Number.isFinite(id)) {
+        setSelectedId(id);
+        setSelectedCtfTaskId(null);
+        setSelectedChallengeId(null);
+        return;
+      }
+    }
+    setSelectedCtfTaskId(null);
+    setSelectedChallengeId(null);
+    setSelectedId(null);
+  }, [searchKey]);
+  // Mirror the current selection into the URL (replaceState → no history spam).
+  // 题目卡片 / 题目隔离 / 单 attempt / 普通会话 四者互斥。
   React.useEffect(() => {
     const url = new URL(window.location.href);
-    if (selectedId != null) url.searchParams.set("c", String(selectedId));
-    else url.searchParams.delete("c");
+    if (selectedCtfTaskId) {
+      url.searchParams.set("ctfTask", selectedCtfTaskId);
+      url.searchParams.delete("c");
+      url.searchParams.delete("ctfChallenge");
+      url.searchParams.delete("chats");
+    } else if (selectedChallengeId != null) {
+      url.searchParams.set("ctfChallenge", String(selectedChallengeId));
+      url.searchParams.delete("c");
+      url.searchParams.delete("ctfTask");
+      url.searchParams.delete("chats");
+    } else if (selectedId != null) {
+      url.searchParams.set("c", String(selectedId));
+      url.searchParams.delete("ctfTask");
+      url.searchParams.delete("ctfChallenge");
+      if (chatsMode) url.searchParams.set("chats", "1");
+      else url.searchParams.delete("chats");
+    } else {
+      url.searchParams.delete("c");
+      url.searchParams.delete("ctfTask");
+      url.searchParams.delete("ctfChallenge");
+      if (chatsMode) url.searchParams.set("chats", "1");
+      else url.searchParams.delete("chats");
+    }
     window.history.replaceState(null, "", url);
-  }, [selectedId]);
+  }, [selectedId, selectedCtfTaskId, selectedChallengeId, chatsMode]);
 
   const selected = React.useMemo(() => convs.find((c) => c.id === selectedId) ?? null, [convs, selectedId]);
+  const selectedTask = React.useMemo(
+    () => (selectedCtfTaskId ? (ctfTasks.find((task) => task.id === selectedCtfTaskId) ?? null) : null),
+    [ctfTasks, selectedCtfTaskId],
+  );
+  const selectedConversationTask = React.useMemo(() => {
+    const taskId = selected?.task_id;
+    if (taskId === undefined || taskId === null) return null;
+    return ctfTasks.find((task) => task.id === String(taskId)) ?? null;
+  }, [selected, ctfTasks]);
+  const activeChallengeId = React.useMemo(() => {
+    if (selectedChallengeId != null) return selectedChallengeId;
+    if (selectedTask?.challenge_id != null) return Number(selectedTask.challenge_id);
+    if (selectedConversationTask?.challenge_id != null) return Number(selectedConversationTask.challenge_id);
+    return null;
+  }, [selectedChallengeId, selectedTask, selectedConversationTask]);
+  const activeChallenge = React.useMemo(
+    () => (activeChallengeId == null ? null : (ctfChallenges.find((c) => c.id === activeChallengeId) ?? null)),
+    [ctfChallenges, activeChallengeId],
+  );
+  const challengeAttempts = React.useMemo(() => {
+    if (activeChallengeId == null) return [];
+    return ctfTasks
+      .filter((task) => task.challenge_id === activeChallengeId)
+      .sort((a, b) => {
+        const no = (b.attempt_no ?? 0) - (a.attempt_no ?? 0);
+        if (no !== 0) return no;
+        return (Date.parse(b.created_at ?? "") || 0) - (Date.parse(a.created_at ?? "") || 0);
+      });
+  }, [ctfTasks, activeChallengeId]);
+  const challengeAttemptIds = React.useMemo(
+    () => new Set(challengeAttempts.map((task) => task.id)),
+    [challengeAttempts],
+  );
+  const challengeExperts = React.useMemo(() => {
+    if (activeChallengeId == null || challengeAttemptIds.size === 0) return [];
+    return convs
+      .filter(
+        (conversation) =>
+          conversation.task_id !== undefined &&
+          conversation.task_id !== null &&
+          challengeAttemptIds.has(String(conversation.task_id)),
+      )
+      .sort((a, b) => (Date.parse(b.updated_at) || 0) - (Date.parse(a.updated_at) || 0));
+  }, [convs, activeChallengeId, challengeAttemptIds]);
+  const resolutionPending =
+    (selectedCtfTaskId != null && !ctfTasksLoaded) ||
+    (selectedId != null && !convsLoaded) ||
+    (selectedId != null && selected?.task_id != null && !ctfTasksLoaded);
+  const isolatedMode = activeChallengeId != null;
+  const hasSelection =
+    selectedCtfTaskId != null || selectedChallengeId != null || selectedId != null;
+  const cardsMode = !resolutionPending && !isolatedMode && !hasSelection && !chatsMode && !sourceRequested;
+  const selectedExpert = React.useMemo(
+    () => (selectedId != null ? (challengeExperts.find((c) => c.id === selectedId) ?? null) : null),
+    [challengeExperts, selectedId],
+  );
+  const cardChallenges = React.useMemo(
+    () => ctfChallenges.filter((c) => c.status !== "archived" && c.state !== "archived"),
+    [ctfChallenges],
+  );
   const agentByKey = React.useMemo(() => new Map(agents.map((agent) => [agent.key, agent])), [agents]);
   const filteredConversations = React.useMemo(
     () => (agentFilter === null ? convs : convs.filter((conversation) => conversation.agent_key === agentFilter)),
@@ -1344,7 +1575,7 @@ export default function ChatPage() {
           else failed.push({ id: item.id, error: item.error ?? "对话不存在" });
         }
       }
-      if (deleted.has(selectedId ?? -1)) selectConversation(null);
+      if (deleted.has(selectedId ?? -1)) openLegacyChats();
       setSelectedConversationIds((current) => {
         const next = new Set(current);
         for (const id of deleted) next.delete(id);
@@ -1404,6 +1635,270 @@ export default function ChatPage() {
   );
   const cancelRename = React.useCallback(() => setRenamingId(null), []);
 
+  if (resolutionPending) {
+    return (
+      <div
+        data-content-padding="false"
+        className="flex h-[calc(100svh-3rem)] items-center justify-center p-4 md:h-[calc(100svh-4rem)]"
+      >
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2Icon className="size-4 animate-spin" /> 加载会话…
+        </div>
+      </div>
+    );
+  }
+
+  if (cardsMode) {
+    return (
+      <div
+        data-content-padding="false"
+        className="flex flex-1 flex-col gap-4 p-3 sm:p-4 md:p-6"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight">题目会话</h1>
+            <p className="text-xs text-muted-foreground">
+              选择一道题目，查看该题各 attempt 与专家会话
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" onClick={openLegacyChats}>
+              <MessageSquareMoreIcon /> 普通对话
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/ctf">题单</Link>
+            </Button>
+          </div>
+        </div>
+
+        {ctfChallengesError && (
+          <div className="flex items-center gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500">
+            <span className="flex-1">加载题目失败：{ctfChallengesError}</span>
+            <Button size="xs" variant="outline" onClick={() => void reloadCtfChallenges()}>
+              重试
+            </Button>
+          </div>
+        )}
+
+        {!ctfChallengesLoaded ? (
+          <div className="flex items-center justify-center gap-2 py-16 text-xs text-muted-foreground">
+            <Loader2Icon className="size-4 animate-spin" /> 加载题目…
+          </div>
+        ) : cardChallenges.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed py-16 text-center text-xs text-muted-foreground">
+            <MessageSquareMoreIcon className="size-8 opacity-40" />
+            暂无题目，请先在题单中新建或导入题目。
+            <Button size="xs" variant="outline" asChild>
+              <Link href="/ctf">前往题单</Link>
+            </Button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {cardChallenges.map((challenge) => {
+              const meta = categoryMeta(challenge.category);
+              const solved =
+                challenge.status === "solved" ||
+                !!challenge.solved_at ||
+                challenge.flag_status === "solved";
+              return (
+                <button
+                  key={challenge.id}
+                  type="button"
+                  onClick={() => selectChallenge(challenge.id)}
+                  className={cn(
+                    "group relative flex flex-col overflow-hidden rounded-xl border bg-card text-left transition-all hover:border-foreground/20 hover:shadow-md",
+                    solved && "opacity-70 hover:opacity-100",
+                  )}
+                >
+                  <div className={cn("h-1 w-full shrink-0", meta.bar)} />
+                  <div className="flex flex-1 flex-col gap-2.5 p-3.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CategoryBadge category={challenge.category} />
+                      <span className="shrink-0 rounded-md border bg-muted/40 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">
+                        {challenge.points ?? 0} pts
+                      </span>
+                      <CtfChallengeStatusBadge status={challenge.status} className="ml-auto" />
+                    </div>
+                    <div
+                      className="truncate text-sm font-semibold tracking-tight"
+                      title={challenge.title}
+                    >
+                      {challenge.title || "未命名题目"}
+                    </div>
+                    <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
+                      <span>attempts {challenge.attempts_count ?? 0}</span>
+                      {solved && <span className="text-emerald-500">已解</span>}
+                      {challenge.flag_status === "partial" && (
+                        <span className="text-amber-500">部分 flag</span>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (isolatedMode && activeChallengeId != null) {
+    const challengeTitle =
+      activeChallenge?.title ?? selectedTask?.name ?? "题目 #" + activeChallengeId;
+    const challengeCategory = activeChallenge?.category ?? "misc";
+    const viewTaskId = selectedExpert
+      ? null
+      : (selectedCtfTaskId ?? challengeAttempts[0]?.id ?? null);
+    return (
+      <div
+        data-content-padding="false"
+        className="flex h-[calc(100svh-3rem)] min-w-0 flex-col overflow-hidden p-3 sm:p-4 md:h-[calc(100svh-4rem)] md:p-6"
+      >
+        <div className="mb-3 flex shrink-0 flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2">
+          <Button size="sm" variant="ghost" onClick={backToCards}>
+            题目卡片
+          </Button>
+          <CategoryBadge category={challengeCategory} />
+          <h1 className="min-w-0 truncate text-base font-semibold tracking-tight" title={challengeTitle}>
+            {challengeTitle}
+          </h1>
+          {activeChallenge ? (
+            <CtfChallengeStatusBadge status={activeChallenge.status} />
+          ) : selectedTask ? (
+            <CtfStatusBadge status={selectedTask.status} terminalReason={selectedTask.terminal_reason} />
+          ) : null}
+          <span className="text-xs text-muted-foreground">
+            尝试 {challengeAttempts.length} · 专家 {challengeExperts.length}
+          </span>
+          <Button size="sm" variant="outline" className="ml-auto" asChild>
+            <Link href={challengeHref(activeChallengeId)}>题目工作台</Link>
+          </Button>
+        </div>
+
+        <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(10rem,15rem)_minmax(0,1fr)] gap-3 md:grid-cols-[19rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:gap-4">
+          <div className="bg-card flex min-h-0 flex-col overflow-hidden rounded-lg border">
+            <div className="border-b p-2 text-xs font-medium text-muted-foreground">
+              当前题目相关会话
+            </div>
+            <ScrollArea type="auto" className="min-h-0 flex-1">
+              <div className="flex flex-col gap-3 p-2">
+                <div>
+                  <div className="mb-1 flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
+                    <ListChecksIcon className="size-3.5" /> 尝试
+                    <span className="ml-auto font-normal tabular-nums">{challengeAttempts.length}</span>
+                  </div>
+                  {!ctfTasksLoaded ? (
+                    <div className="flex items-center gap-2 px-1 py-2 text-[11px] text-muted-foreground">
+                      <Loader2Icon className="size-3 animate-spin" /> 加载尝试…
+                    </div>
+                  ) : challengeAttempts.length === 0 ? (
+                    <p className="text-muted-foreground px-1 py-2 text-[11px]">暂无尝试</p>
+                  ) : (
+                    <div className="flex flex-col gap-0.5">
+                      {challengeAttempts.map((task) => {
+                        const current = task.id === viewTaskId;
+                        const title = task.name || challengeTitle;
+                        return (
+                          <button
+                            key={task.id}
+                            type="button"
+                            onClick={() => selectCtfTask(task.id)}
+                            className={cn(
+                              "flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border px-2 py-1.5 text-left text-xs transition-colors",
+                              current
+                                ? "border-primary/50 bg-primary/5"
+                                : "border-transparent hover:bg-muted/50",
+                            )}
+                          >
+                            <span className="min-w-0 flex-1 truncate font-medium" title={title}>
+                              {title}
+                            </span>
+                            <span className="font-mono text-[10px] text-muted-foreground">
+                              #{task.attempt_no ?? "?"}
+                            </span>
+                            <CtfStatusBadge status={task.status} terminalReason={task.terminal_reason} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
+                    <Bot className="size-3.5" /> 专家会话
+                    <span className="ml-auto font-normal tabular-nums">{challengeExperts.length}</span>
+                  </div>
+                  {challengeExperts.length === 0 ? (
+                    <p className="text-muted-foreground px-1 py-2 text-[11px]">
+                      暂无该题专家会话
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-0.5">
+                      {challengeExperts.map((conversation) => {
+                        const current = selectedId === conversation.id;
+                        const agent = agentByKey.get(conversation.agent_key);
+                        return (
+                          <button
+                            key={conversation.id}
+                            type="button"
+                            onClick={() => selectExpertConversation(conversation.id)}
+                            className={cn(
+                              "flex w-full min-w-0 items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs transition-colors",
+                              current
+                                ? "border-primary/50 bg-primary/5"
+                                : "border-transparent hover:bg-muted/50",
+                            )}
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span
+                                className="block truncate font-medium"
+                                title={conversation.title}
+                              >
+                                {conversation.title || agent?.name || conversation.agent_key}
+                              </span>
+                              <span className="block truncate text-[10px] text-muted-foreground">
+                                {agent?.name || conversation.agent_key}
+                              </span>
+                            </span>
+                            {conversation.running && (
+                              <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-blue-500" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </ScrollArea>
+          </div>
+
+          <div className="bg-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border">
+            {viewTaskId ? (
+              <CtfTaskConversation key={viewTaskId} taskId={viewTaskId} />
+            ) : selectedExpert ? (
+              <ChatView
+                key={selectedExpert.id}
+                conv={selectedExpert}
+                agents={agents}
+                profiles={profiles}
+                initial={pendingByConv[selectedExpert.id]}
+                onTitleMaybeChanged={reloadConvs}
+                onConvUpdated={reloadConvs}
+              />
+            ) : (
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+                <MessageSquareMoreIcon className="size-8 opacity-40" />
+                选择左侧的尝试或专家会话查看该题协同过程
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       data-content-padding="false"
@@ -1413,9 +1908,14 @@ export default function ChatPage() {
         {/* left: conversation list */}
         <div className="bg-card flex flex-col overflow-hidden rounded-lg border">
           <div className="flex flex-col gap-2 border-b p-2">
-            <Button size="sm" className="w-full" onClick={() => selectConversation(null)}>
-              <PlusIcon /> 新建对话
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" className="min-w-0 flex-1" onClick={backToCards}>
+                题目卡片
+              </Button>
+              <Button size="sm" className="min-w-0 flex-1" onClick={openLegacyChats}>
+                <PlusIcon /> 新建对话
+              </Button>
+            </div>
             <Select
               value={agentFilter === null ? "all" : `agent:${agentFilter}`}
               onValueChange={(value) => changeAgentFilter(value === "all" ? null : value.slice(6))}
@@ -1563,7 +2063,7 @@ export default function ChatPage() {
         </div>
 
         {/* right: chat view */}
-        <div className="bg-card flex min-w-0 flex-col overflow-hidden rounded-lg border">
+        <div className="bg-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border">
           {selected ? (
             <ChatView
               key={selected.id}
@@ -1624,5 +2124,14 @@ export default function ChatPage() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+// useSearchParams must sit under a Suspense boundary for static export.
+export default function ChatPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <ChatPageInner />
+    </React.Suspense>
   );
 }

@@ -80,6 +80,12 @@
 | 2026-12-30 | 工具绑定检查 | `session_exec=[exploit,cloud,avevasion,pentest]`；`submit_flag=[worker,planner,mainagent]`；`list_challenge_files=[worker,planner]` |
 | 2026-12-30 | `/ctf` 页面 title | `ARTEX — CTF 解题工作台` |
 | 2026-12-31 | 预期 flag 可选项修复 | 前端不再阻塞“必须设置预期 flag”；无 flag 可保存草稿/开始解题；后端测试 `TestCTFReadyWithoutExpectedFlagsAllowed` / `TestCTFNoExpectedFlagEndToEndVerifyFlow` 通过；构建/重启/smoke 通过 |
+| 2026-12-31 | 工作台两栏底部对齐 | 外层 `xl:items-stretch`，左右列 `xl:h-full`；Tabs 卡与尝试历史卡加 `xl:mt-auto`，使左侧任务树/对话卡底部与右侧尝试历史底部对齐（不拉伸卡片内容）；tsc/build:static、dist 同步、二进制重启、smoke 通过 |
+| 2026-12-31 | Flag 一键复制 + 侧栏宽度/排版 | Flag 面板 accepted flag 与提交历史增加复制按钮（复制后按钮变「已复制」并 toast「已复制 flag」）；提交历史改为两行排版、减少挤压；工作台侧栏宽度调为 `minmax(360px,420px)`；tsc/build:static、dist 同步、二进制重启、smoke 通过；浏览器实测 2 个复制按钮、点击成功 |
+| 2026-12-31 | 工作台卡片布局重排 | 改为宽主栏（题目信息 + 任务树/对话/报告 Tabs）+ 窄侧栏（当前尝试/留言 → Flag → 尝试历史）；`xl:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]`；小屏 order 题目信息→当前尝试→Flag→尝试历史→Tabs；Tabs 仍 520px 内滚、留言框 96px；tsc/build:static、dist 同步、二进制重启、smoke 通过 |
+| 2026-12-31 | 工作台留言框固定高度 | `给 Agent 留言` Textarea 固定 96px，超出内容在框内滚动（实测 scrollHeight=1616、clientHeight=94、overflow-y=auto）；tsc/build:static、dist 同步、二进制重启、smoke 通过 |
+| 2026-12-31 | 会话主界面题目卡片 + 题目隔离 | `/chat` 默认显示题目卡片（非 archived）；点击卡片进入 `?ctfChallenge=` 隔离视图：仅列该题 attempt 与该题专家会话（按 task_id 关联），点击 attempt 只显示该 task Transcript，点击专家只显示该 ChatView；`?ctfTask=` 直达并解析题目；`?chats=1` 保留普通对话；不显示全局 Agent 分组；tsc/build:static、dist 同步、二进制重启、smoke 通过；浏览器实测 WriteShell 仅显示 1 attempt + 3 专家 |
+| 2026-12-31 | 工作台 Tab 切页滚动修复 | 任务树/对话/报告 TabsContent 固定高度 + 受控 Tabs 恢复 scrollY；**后续修复：TabsContent 被 `flex-1` 覆盖导致 h-[520px] 失效，现加 `flex-none` + max-h；实测对话面板 520px、Viewport 502px、scrollHeight 1498px，滚动在框内**；tsc/build:static、dist 同步、二进制重启、smoke 通过 |
 | 2026-12-31 | 侧栏高亮修复 | `/ctf` 只亮题单；`/ctf/challenges/...` 题单；`/ctf/manage` 只亮题库管理；`/ctf/new` 只亮新建；tsc/build:static 通过；重新构建 dist/二进制，smoke 通过 |
 | 2026-12-30 | 连续重启两次后的工具绑定检查 | `session_exec/session_read/session_write=[exploit,cloud,avevasion,pentest]`；`generate_webshell=[pentest]`；`tunnel_probe=[pentest]`；`c2_list_sessions=[]`；无 worker/planner/mainagent；`submit_flag=[worker,planner,mainagent]`；`list_challenge_files=[worker,planner]`；`make smoke` 通过 |
 | 2026-12-30 | `make verify`（最终） | 通过 |

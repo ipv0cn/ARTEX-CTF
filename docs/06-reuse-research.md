@@ -392,3 +392,15 @@
 - ctf-daemon: <https://github.com/chaojixinren/ctf-daemon>
 - CTFAgent: <https://www.sciencedirect.com/science/article/abs/pii/S2214212625003424>
 - D-CIPHER: <https://arxiv.org/abs/2502.10931>
+
+
+## 2026-12-31 会话/题目 UI 复用调研
+
+- **assistant-ui** (MIT, 13.8k): `ThreadListPrimitive` / `ThreadListSidebar` / `RemoteThreadListAdapter`；shadcn/Radix 风格，适合会话列表与 thread 切换；需要适配 ARTEX 的 task activity 数据而非标准 messages。https://github.com/assistant-ui/assistant-ui
+- **vercel/chatbot** (Apache-2.0, 21.1k): `components/chat/app-sidebar.tsx`、`sidebar-history.tsx`、`sidebar-history-item.tsx`；Next.js App Router + shadcn/Radix，技术栈最接近；可借侧栏历史/单会话路由结构，需去除 Auth/Drizzle/AI SDK 依赖。https://github.com/vercel/chatbot
+- **langchain-ai/agent-chat-ui** (MIT, 3.2k): `src/components/thread/history/index.tsx`；agent thread 历史/切换参考，绑定 LangGraph。https://github.com/langchain-ai/agent-chat-ui
+- **AnythingLLM** (MIT, 69.8k): Workspace → Threads 隔离模型，最接近「题目 → attempt/专家会话」；React/Vite，非 Next/shadcn，只借设计。https://github.com/Mintplex-Labs/anything-llm
+- **LibreChat** (MIT, 48.8k): 成熟会话管理；React/MUI，体量大，借设计。https://github.com/LibreChat-AI/LibreChat
+- **CTFd** (Apache-2.0, 7k): challenge board 卡片/分类/solved 设计；Flask/Jinja，不直接搬 React。https://github.com/CTFd/CTFd
+- **GZCTF** (AGPL-3.0 + addendum, 1.6k): 题单卡片/分类/已解反馈设计；代码不建议复制。https://github.com/GZTimeWalker/GZCTF
+- 结论：不整体引入框架，保留 ARTEX `ChatView`/`Transcript`；借 Vercel Chatbot 的侧栏历史和 AnythingLLM 的 workspace→thread 隔离模型。
