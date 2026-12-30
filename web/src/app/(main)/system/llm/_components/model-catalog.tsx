@@ -12,7 +12,6 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { intlLocale, t } from "@/i18n";
 
 import { contextLabel, MODEL_CATALOG, type ModelPreset, type profileWindow } from "../_state/model-catalog";
 
@@ -23,14 +22,14 @@ export function ModelCatalog({ onPick }: { onPick: (preset: ModelPreset) => void
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" size="sm" className="shrink-0">
           <BookOpenIcon />
-          {t("Catalog")}
+          {"Catalog"}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[min(22rem,calc(100vw-2rem))] p-0">
-        <Command label={t("Search models")}>
-          <CommandInput placeholder={t("Search {count} models…", { count: MODEL_CATALOG.length })} />
+        <Command label={"Search models"}>
+          <CommandInput placeholder={`Search ${String(MODEL_CATALOG.length)} models…`} />
           <CommandList className="overscroll-contain">
-            <CommandEmpty>{t("No results found.")}</CommandEmpty>
+            <CommandEmpty>{"No results found."}</CommandEmpty>
             {MODEL_CATALOG.map((preset) => (
               <CommandItem
                 key={preset.id}
@@ -44,9 +43,7 @@ export function ModelCatalog({ onPick }: { onPick: (preset: ModelPreset) => void
                 <div className="min-w-0">
                   <div className="font-medium">
                     {preset.name}
-                    {preset.deprecated && (
-                      <span className="ms-1 text-muted-foreground text-xs">({t("Deprecated")})</span>
-                    )}
+                    {preset.deprecated && <span className="ms-1 text-muted-foreground text-xs">({"Deprecated"})</span>}
                   </div>
                   <div className="truncate font-mono text-muted-foreground text-xs">{preset.id}</div>
                 </div>
@@ -61,20 +58,18 @@ export function ModelCatalog({ onPick }: { onPick: (preset: ModelPreset) => void
 }
 
 export function ProfileWindowHint({ info, onUse }: { info: ReturnType<typeof profileWindow>; onUse: () => void }) {
-  const source = info.reported ? t("From API") : t("Catalog");
-  const configured = Number(info.cw) > 0 ? t("Manual") : t("Default");
+  const source = info.reported ? "From API" : "Catalog";
+  const configured = Number(info.cw) > 0 ? "Manual" : "Default";
   const current = info.automatic ? source : configured;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-xs" aria-live="polite">
       <span>
-        {t("Context: {size}", { size: contextLabel(info.contextK) })} · {current}
+        {`Context: ${String(contextLabel(info.contextK))}`} · {current}
       </span>
-      {info.maxOutput != null && (
-        <span>{t("Output limit: {tokens}", { tokens: info.maxOutput.toLocaleString(intlLocale) })}</span>
-      )}
+      {info.maxOutput != null && <span>{`Output limit: ${String(info.maxOutput.toLocaleString("en-US"))}`}</span>}
       {!!info.suggestedK && info.contextK !== info.suggestedK && (
         <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={onUse}>
-          {t("Use {size} ({source})", { size: contextLabel(info.suggestedK), source })}
+          {`Use ${String(contextLabel(info.suggestedK))} (${String(source)})`}
         </Button>
       )}
     </div>

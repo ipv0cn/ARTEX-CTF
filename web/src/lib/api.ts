@@ -10,7 +10,6 @@ import type { LLMCachePolicy, LLMPolicyInput } from "@/lib/types";
 // a few fields the backend serializes differently (e.g. created_at as a unix int)
 // are passed through and formatted at the call site.
 
-import { t } from "@/i18n";
 import { ApiError, apiFetch, errorMessage, getToken } from "@/lib/api-fetch";
 import { clearSession } from "@/lib/auth";
 import type { ChatMention } from "@/lib/chat-mentions";
@@ -481,8 +480,8 @@ export const api = {
     if (typeof task?.id !== "string" || !task.id.trim() || !confirmed) {
       throw new UnconfirmedTaskCreationError(
         heavy
-          ? t("The server did not confirm the heavy profile. Check the task list before retrying.")
-          : t("Task creation could not be confirmed. Check the task list before retrying."),
+          ? "The server did not confirm the heavy profile. Check the task list before retrying."
+          : "Task creation could not be confirmed. Check the task list before retrying.",
       );
     }
     return task;
@@ -714,7 +713,7 @@ export const api = {
   workspaceUpload: async (dir: string, files: File[], options?: UploadOptions) => {
     const totalSize = files.reduce((total, file) => total + file.size, 0);
     if (totalSize > MAX_CHAT_UPLOAD_BYTES) {
-      throw new Error(t("Files exceed the 512 MiB upload limit (combined size)."));
+      throw new Error("Files exceed the 512 MiB upload limit (combined size).");
     }
     if (shouldUseChunkedUpload(files, options?.threshold)) {
       const results = await uploadFilesChunked<{ uploaded: number }>(
@@ -730,12 +729,12 @@ export const api = {
       method: "POST",
       body: fd,
     });
-    if (!r.ok) throw new Error(t("Upload failed: {error}", { error: r.status }));
+    if (!r.ok) throw new Error(`Upload failed: ${String(r.status)}`);
     return r.json() as Promise<{ uploaded: number }>;
   },
   workspaceDownload: async (path: string) => {
     const r = await apiFetch(`/workspace/download?path=${encodeURIComponent(path)}`);
-    if (!r.ok) throw new Error(t("Download failed: {error}", { error: r.status }));
+    if (!r.ok) throw new Error(`Download failed: ${String(r.status)}`);
     const blob = await r.blob();
     const objUrl = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -752,7 +751,7 @@ export const api = {
   // same-origin page if its object URL is opened in a tab.
   workspaceImage: async (path: string, type: string, maxBytes: number, signal?: AbortSignal) => {
     const r = await apiFetch(`/workspace/download?path=${encodeURIComponent(path)}`, { signal });
-    if (!r.ok) throw new Error(await errorMessage(r, t("Download failed: {error}", { error: r.status })));
+    if (!r.ok) throw new Error(await errorMessage(r, `Download failed: ${String(r.status)}`));
     if (Number(r.headers.get("Content-Length")) > maxBytes) {
       await r.body?.cancel();
       return null;
@@ -768,7 +767,7 @@ export const api = {
       signal,
       headers: { Range: `bytes=-${maxBytes}` },
     });
-    if (!r.ok) throw new Error(await errorMessage(r, t("Download failed: {error}", { error: r.status })));
+    if (!r.ok) throw new Error(await errorMessage(r, `Download failed: ${String(r.status)}`));
     const chunks = await readBodyCapped(r, maxBytes);
     return chunks && new Uint8Array(await new Blob(chunks).arrayBuffer());
   },
@@ -878,7 +877,7 @@ export const api = {
       for (const [k, v] of findingFilterParams(opts.filters)) p.set(k, v);
     }
     const r = await apiFetch(`/exploration/findings/export?${p.toString()}`);
-    if (!r.ok) throw new Error(t("Export failed: {error}", { error: r.status }));
+    if (!r.ok) throw new Error(`Export failed: ${String(r.status)}`);
     const blob = await r.blob();
     // Prefer the backend's Content-Disposition for the filename; fall back to a default name.
     const disp = r.headers.get("Content-Disposition") ?? "";
@@ -951,8 +950,8 @@ export const api = {
       `/exploration/findings/${id}/traffic/${bindingId}/body?side=${side}&download=1${contextTask ? `&context_task=${encodeURIComponent(contextTask)}` : ""}`,
     );
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: t("Download failed") }));
-      throw new Error(error.error ?? t("Download failed"));
+      const error = await response.json().catch(() => ({ error: "Download failed" }));
+      throw new Error(error.error ?? "Download failed");
     }
     const blob = await response.blob();
     const url = URL.createObjectURL(blob);
@@ -1009,7 +1008,7 @@ export const api = {
     const path = findingPoCBundlePath(id, format, contextTask);
     const r = await apiFetch(path);
     if (!r.ok) {
-      throw new ApiError(await errorMessage(r, t("Download failed: {error}", { error: r.status })), r.status);
+      throw new ApiError(await errorMessage(r, `Download failed: ${String(r.status)}`), r.status);
     }
     const blob = await r.blob();
     const filename = pocDownloadFilename(id, format, r.headers.get("Content-Disposition"));
@@ -1176,7 +1175,7 @@ export const api = {
   // The JSON-only `get` cannot carry binary, hence the direct fetch.
   trafficBlob: async (hash: string) => {
     const r = await apiFetch(`/traffic/blob?hash=${encodeURIComponent(hash)}`);
-    if (!r.ok) throw new Error(t("Blob download failed: {error}", { error: r.status }));
+    if (!r.ok) throw new Error(`Blob download failed: ${String(r.status)}`);
     return new Uint8Array(await r.arrayBuffer());
   },
   // Re-sends an edited request through the proxy (bypasses capture rewrite rules
@@ -1241,7 +1240,7 @@ export const api = {
       } catch {
         // Keep status fallback.
       }
-      throw new ApiError(t("HAR export failed: {error}", { error: msg }), r.status);
+      throw new ApiError(`HAR export failed: ${String(msg)}`, r.status);
     }
     const blob = await r.blob();
     const exported = Number(r.headers.get("X-ARTEX-HAR-Exported") ?? "0") || 0;
@@ -1379,7 +1378,7 @@ export const api = {
     ),
   report: async (task?: string) => {
     const r = await apiFetch(`/report${tq(task)}`);
-    if (!r.ok) throw new Error(t("Report failed: {error}", { error: r.status }));
+    if (!r.ok) throw new Error(`Report failed: ${String(r.status)}`);
     return r.text();
   },
   chatMentions: (kind: string, query: string, signal?: AbortSignal, cursor = "") =>
@@ -1394,7 +1393,7 @@ export const api = {
   chatUpload: async (scope: "task" | "session" | "staging", id: string, files: File[], options?: UploadOptions) => {
     const totalSize = files.reduce((total, file) => total + file.size, 0);
     if (totalSize > MAX_CHAT_UPLOAD_BYTES) {
-      throw new Error(t("Files exceed the 512 MiB upload limit (combined size)."));
+      throw new Error("Files exceed the 512 MiB upload limit (combined size).");
     }
     if (shouldUseChunkedUpload(files, options?.threshold)) {
       const results = await uploadFilesChunked<{ attachment: ChatAttachment }>(
@@ -1410,7 +1409,7 @@ export const api = {
       method: "POST",
       body: fd,
     });
-    if (!r.ok) throw new Error(t("Upload failed: {error}", { error: `${r.status} ${await r.text()}` }));
+    if (!r.ok) throw new Error(`Upload failed: ${String(`${r.status} ${await r.text()}`)}`);
     return r.json() as Promise<{ attachments: ChatAttachment[] }>;
   },
   stopChat: (taskId: string) => post<{ status: string }>(`/tasks/${taskId}/chat/stop`, {}),
@@ -1710,7 +1709,7 @@ export const api = {
       body: fd,
     });
     const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(body?.error || t("Upload failed ({status})", { status: r.status }));
+    if (!r.ok) throw new Error(body?.error || `Upload failed (${String(r.status)})`);
     return body;
   },
   deleteSkill: (name: string) => del<{ deleted: string }>(`/skills/${name}`),

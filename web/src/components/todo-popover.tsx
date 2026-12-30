@@ -5,7 +5,6 @@ import * as React from "react";
 import { ListTodo } from "lucide-react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 // TodoPopover shows the latest TodoWrite state of a session (chat conversation or
@@ -35,7 +34,7 @@ export function TodoPopover({
       const parsed = JSON.parse(start >= 0 ? detail.slice(start) : detail);
       setTodos(Array.isArray(parsed?.todos) ? parsed.todos : []);
     } catch {
-      setErr(t("Failed to parse todos"));
+      setErr("Failed to parse todos");
       setTodos(null);
     } finally {
       setLoading(false);
@@ -55,26 +54,24 @@ export function TodoPopover({
         <button
           type="button"
           disabled={disabled}
-          title={disabled ? t("No todos in this session") : t("View latest todos")}
+          title={disabled ? "No todos in this session" : "View latest todos"}
           className="text-muted-foreground/70 hover:text-primary flex items-center gap-0.5 text-xs disabled:pointer-events-none disabled:opacity-40"
         >
           <ListTodo className="size-3" />
-          {t("Todo")}
+          {"Todo"}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-80 w-80 overflow-auto p-2" aria-label={t("Latest todos")}>
+      <PopoverContent align="end" className="max-h-80 w-80 overflow-auto p-2" aria-label={"Latest todos"}>
         <p className="text-muted-foreground px-1 pb-1 text-[11px] font-medium">
-          {t("Latest todos")}
-          {loading ? ` · ${t("Loading…")}` : ""}
+          {"Latest todos"}
+          {loading ? ` · ${"Loading…"}` : ""}
         </p>
         {err && (
           <p role="alert" className="text-destructive px-1 text-xs">
             {err}
           </p>
         )}
-        {todos && todos.length === 0 && !loading && (
-          <p className="text-muted-foreground px-1 text-xs">{t("(empty)")}</p>
-        )}
+        {todos && todos.length === 0 && !loading && <p className="text-muted-foreground px-1 text-xs">{"(empty)"}</p>}
         <ul className="space-y-0.5">
           {(todos ?? []).map((todo, i) => (
             <li
@@ -88,11 +85,7 @@ export function TodoPopover({
                 {MARK[todo.status] ?? "☐"}
               </span>
               <span className="sr-only">
-                {todo.status === "completed"
-                  ? t("Completed")
-                  : todo.status === "in_progress"
-                    ? t("In progress")
-                    : t("Pending")}
+                {todo.status === "completed" ? "Completed" : todo.status === "in_progress" ? "In progress" : "Pending"}
                 {": "}
               </span>
               <span className="break-words">{todo.content}</span>

@@ -34,7 +34,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useRecordHistory } from "@/hooks/use-record-history";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatShortDateTime, formatTokens } from "@/lib/format";
 import type { LLMRecordItem } from "@/lib/types";
@@ -79,7 +78,7 @@ function CopyButton({ text }: { text: string }) {
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), 1500);
     } else {
-      toast.error(t("Copy failed; select the text manually to copy"));
+      toast.error("Copy failed; select the text manually to copy");
     }
   };
 
@@ -89,7 +88,7 @@ function CopyButton({ text }: { text: string }) {
       size="icon"
       className="size-5 shrink-0"
       disabled={disabled}
-      title={copied ? t("Copied") : t("Copy content")}
+      title={copied ? "Copied" : "Copy content"}
       onClick={copy}
     >
       {copied ? <CheckIcon className="size-3 text-emerald-600" /> : <CopyIcon className="size-3" />}
@@ -158,7 +157,7 @@ export default function LLMRecordsPage() {
       .catch((e) => {
         if (!alive) return;
         const message = e instanceof Error ? e.message : String(e);
-        toast.error(t("Failed to load: {error}", { error: message }));
+        toast.error(`Failed to load: ${String(message)}`);
       })
       .finally(() => {
         if (alive) setSettingsLoading(false);
@@ -175,7 +174,7 @@ export default function LLMRecordsPage() {
       dispatch({ type: "recordingSaved", enabled: !!s.llm_record });
     } catch {
       dispatch({ type: "recordingSaveFailed", on }); // revert on failure
-      toast.error(t("Failed to save"));
+      toast.error("Failed to save");
     } finally {
       dispatch({ type: "recordingToggleFinished" });
     }
@@ -207,7 +206,7 @@ export default function LLMRecordsPage() {
         if (!alive) return;
         const message = e instanceof Error ? e.message : String(e);
         dispatch({ type: "recordsFailed", requestId, error: message });
-        toast.error(t("Failed to load: {error}", { error: message }));
+        toast.error(`Failed to load: ${String(message)}`);
       });
     return () => {
       alive = false;
@@ -242,7 +241,7 @@ export default function LLMRecordsPage() {
       })
       .catch((e) => {
         const message = e instanceof Error ? e.message : String(e);
-        toast.error(t("Delete failed: {error}", { error: message }));
+        toast.error(`Delete failed: ${String(message)}`);
       })
       .finally(() => dispatch({ type: "request/finished", key: "deleteTask" }));
   };
@@ -278,23 +277,21 @@ export default function LLMRecordsPage() {
 
   function emptyTableContent() {
     if (status === "loading") {
-      return <Loader2Icon aria-label={t("Loading…")} className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />;
+      return <Loader2Icon aria-label={"Loading…"} className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />;
     }
     if (status === "failed") {
       return (
         <div className="flex flex-col items-center gap-2 text-destructive">
-          <span role="alert">
-            {listError ? t("Failed to load: {error}", { error: listError }) : t("Failed to load")}
-          </span>
+          <span role="alert">{listError ? `Failed to load: ${String(listError)}` : "Failed to load"}</span>
           <Button size="sm" variant="outline" onClick={() => dispatch({ type: "recordsRetried" })}>
-            {t("Retry")}
+            {"Retry"}
           </Button>
         </div>
       );
     }
     return !recKnown || recEnabled
-      ? t("No LLM call records yet")
-      : t("LLM call recording is off. Turn on the Recording toggle above to start capturing calls.");
+      ? "No LLM call records yet"
+      : "LLM call recording is off. Turn on the Recording toggle above to start capturing calls.";
   }
 
   function renderDetailBody(text: string, highlightError = false) {
@@ -302,14 +299,14 @@ export default function LLMRecordsPage() {
       return (
         <div className="flex items-center gap-2 p-3 text-muted-foreground text-xs">
           <Loader2Icon className="size-3.5 animate-spin" />
-          {t("Loading…")}
+          {"Loading…"}
         </div>
       );
     }
     if (detailError) {
       return (
         <div role="alert" className="p-3 text-destructive text-xs">
-          {t("Failed to load details: {error}", { error: detailError })}
+          {`Failed to load details: ${String(detailError)}`}
         </div>
       );
     }
@@ -320,7 +317,7 @@ export default function LLMRecordsPage() {
           highlightError && "text-red-600 dark:text-red-400",
         )}
       >
-        {text.length > 0 ? text : t("(empty)")}
+        {text.length > 0 ? text : "(empty)"}
       </pre>
     );
   }
@@ -331,7 +328,7 @@ export default function LLMRecordsPage() {
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <RadioIcon className="h-5 w-5 text-muted-foreground" />
-          <h1 className="text-xl font-semibold tracking-tight">{t("LLM recording")}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{"LLM recording"}</h1>
           <Badge variant="secondary">{total}</Badge>
         </div>
       </div>
@@ -341,28 +338,28 @@ export default function LLMRecordsPage() {
         <div className="relative max-w-sm flex-1">
           <SearchIcon className="absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder={t("Search Session ID...")}
-            aria-label={t("Search Session ID...")}
+            placeholder={"Search Session ID..."}
+            aria-label={"Search Session ID..."}
             value={session}
             onChange={(e) => dispatch({ type: "sessionChanged", session: e.target.value })}
             className="h-8 ps-8"
           />
         </div>
         <Input
-          placeholder={t("Model")}
-          aria-label={t("Model")}
+          placeholder={"Model"}
+          aria-label={"Model"}
           className="h-8 w-48"
           value={model}
           onChange={(e) => dispatch({ type: "modelFilterChanged", model: e.target.value })}
         />
         <Select value={pickedTask} onValueChange={(task) => dispatch({ type: "taskFilterChanged", task })}>
-          <SelectTrigger size="sm" className="w-56" aria-label={t("Select a task…")}>
-            <SelectValue placeholder={t("Select a task…")} />
+          <SelectTrigger size="sm" className="w-56" aria-label={"Select a task…"}>
+            <SelectValue placeholder={"Select a task…"} />
           </SelectTrigger>
           <SelectContent>
             {tasks.length === 0 ? (
               <SelectItem value="__none__" disabled>
-                {t("No task records yet")}
+                {"No task records yet"}
               </SelectItem>
             ) : (
               tasks.map((t) => (
@@ -379,23 +376,23 @@ export default function LLMRecordsPage() {
           size="sm"
           className="h-8"
           disabled={!canDelete}
-          title={pickedTask ? undefined : t("Select a task above first")}
+          title={pickedTask ? undefined : "Select a task above first"}
           onClick={() => dispatch({ type: "deleteDialogOpenChanged", open: true })}
         >
           <Trash2Icon className="size-3.5" />
-          {t("Delete task conversations")}
+          {"Delete task conversations"}
         </Button>
         <Select
           value={String(size)}
           onValueChange={(v) => dispatch({ type: "pagination/sizeChanged", size: Number(v) })}
         >
-          <SelectTrigger size="sm" className="w-28" aria-label={t("Rows per page")}>
+          <SelectTrigger size="sm" className="w-28" aria-label={"Rows per page"}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {PAGE_SIZES.map((n) => (
               <SelectItem key={n} value={String(n)}>
-                {t("{count} / page", { count: n })}
+                {`${String(n)} / page`}
               </SelectItem>
             ))}
           </SelectContent>
@@ -417,7 +414,7 @@ export default function LLMRecordsPage() {
               recEnabled ? "text-foreground" : "text-muted-foreground",
             )}
           >
-            {recEnabled ? t("Recording") : t("Off")}
+            {recEnabled ? "Recording" : "Off"}
           </label>
         </div>
 
@@ -430,7 +427,7 @@ export default function LLMRecordsPage() {
             size="icon"
             className="size-8"
             disabled={page <= 0}
-            aria-label={t("Previous page")}
+            aria-label={"Previous page"}
             onClick={() => dispatch({ type: "pagination/pageChanged", page: page - 1 })}
           >
             <ChevronLeftIcon />
@@ -443,7 +440,7 @@ export default function LLMRecordsPage() {
             size="icon"
             className="size-8"
             disabled={page + 1 >= totalPages}
-            aria-label={t("Next page")}
+            aria-label={"Next page"}
             onClick={() => dispatch({ type: "pagination/pageChanged", page: Math.min(totalPages - 1, page + 1) })}
           >
             <ChevronRightIcon />
@@ -458,14 +455,14 @@ export default function LLMRecordsPage() {
             <Table>
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow>
-                  <TableHead className="w-[130px]">{t("Time")}</TableHead>
-                  <TableHead className="w-[60px]">{t("Task")}</TableHead>
-                  <TableHead className="w-[90px]">{t("Worker")}</TableHead>
-                  <TableHead className="w-[100px]">{t("Profile")}</TableHead>
-                  <TableHead className="w-[140px]">{t("Model")}</TableHead>
-                  <TableHead className="w-[70px]">{t("Latency")}</TableHead>
-                  <TableHead className="w-[90px]">{t("Tokens")}</TableHead>
-                  <TableHead className="w-[60px]">{t("Status")}</TableHead>
+                  <TableHead className="w-[130px]">{"Time"}</TableHead>
+                  <TableHead className="w-[60px]">{"Task"}</TableHead>
+                  <TableHead className="w-[90px]">{"Worker"}</TableHead>
+                  <TableHead className="w-[100px]">{"Profile"}</TableHead>
+                  <TableHead className="w-[140px]">{"Model"}</TableHead>
+                  <TableHead className="w-[70px]">{"Latency"}</TableHead>
+                  <TableHead className="w-[90px]">{"Tokens"}</TableHead>
+                  <TableHead className="w-[60px]">{"Status"}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -512,11 +509,11 @@ export default function LLMRecordsPage() {
                       <TableCell>
                         {rec.status === "ok" ? (
                           <Badge variant="secondary" className="text-xs text-emerald-600">
-                            {t("OK")}
+                            {"OK"}
                           </Badge>
                         ) : (
                           <Badge variant="destructive" className="text-xs">
-                            {t("Error")}
+                            {"Error"}
                           </Badge>
                         )}
                       </TableCell>
@@ -544,7 +541,7 @@ export default function LLMRecordsPage() {
               </Badge>
               {selected.task_id && (
                 <Badge variant="outline" className="text-xs font-mono">
-                  {t("Task #{id}", { id: selected.task_id })}
+                  {`Task #${String(selected.task_id)}`}
                 </Badge>
               )}
               <span className="text-xs text-muted-foreground">{formatShortDateTime(selected.ts)}</span>
@@ -553,11 +550,11 @@ export default function LLMRecordsPage() {
               </span>
               {selected.status === "ok" ? (
                 <Badge variant="secondary" className="text-xs text-emerald-600">
-                  {t("OK")}
+                  {"OK"}
                 </Badge>
               ) : (
                 <Badge variant="destructive" className="text-xs">
-                  {t("Error")}
+                  {"Error"}
                 </Badge>
               )}
               {/* Raw view toggle. Old records have no raw data; disable it rather than silently
@@ -569,18 +566,18 @@ export default function LLMRecordsPage() {
                 disabled={!hasRaw}
                 title={
                   hasRaw
-                    ? t("View the raw HTTP actually exchanged with the provider")
-                    : t("This record was captured before the feature launched; no raw data")
+                    ? "View the raw HTTP actually exchanged with the provider"
+                    : "This record was captured before the feature launched; no raw data"
                 }
                 onClick={() => dispatch({ type: "rawViewToggled" })}
               >
-                {t("Raw")}
+                {"Raw"}
               </Button>
               <Button
                 variant="ghost"
                 size="icon"
                 className="size-7 shrink-0"
-                aria-label={t("Close")}
+                aria-label={"Close"}
                 onClick={() => selectRecord(null)}
               >
                 <XIcon />
@@ -590,7 +587,7 @@ export default function LLMRecordsPage() {
             <div className="grid min-h-0 flex-1 grid-cols-2 divide-x">
               <div className="flex min-h-0 min-w-0 flex-col">
                 <div className="flex items-center gap-2 border-b py-0.5 pe-1.5 ps-3 text-[11px] font-medium text-muted-foreground">
-                  <span>{showRaw ? t("Request · raw") : t("Request")}</span>
+                  <span>{showRaw ? "Request · raw" : "Request"}</span>
                   <CopyButton text={reqText || ""} />
                 </div>
                 <ScrollToEndArea contentKey={reqText} className="min-h-0 flex-1">
@@ -599,7 +596,7 @@ export default function LLMRecordsPage() {
               </div>
               <div className="flex min-h-0 min-w-0 flex-col">
                 <div className="flex items-center gap-2 border-b py-0.5 pe-1.5 ps-3 text-[11px] font-medium text-muted-foreground">
-                  <span>{showRaw ? t("Response · raw (SSE)") : t("Response")}</span>
+                  <span>{showRaw ? "Response · raw (SSE)" : "Response"}</span>
                   <CopyButton text={respText || ""} />
                 </div>
                 <ScrollToEndArea contentKey={respText} className="min-h-0 flex-1">
@@ -614,17 +611,15 @@ export default function LLMRecordsPage() {
       <AlertDialog open={deleteOpen} onOpenChange={(open) => dispatch({ type: "deleteDialogOpenChanged", open })}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t('Delete all LLM conversations for task "{task}"?', { task: pickedTask })}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{`Delete all LLM conversations for task "${String(pickedTask)}"?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t(
-                "This will permanently delete all LLM call records for this task (including raw requests/responses). This action cannot be undone.",
-              )}
+              {
+                "This will permanently delete all LLM call records for this task (including raw requests/responses). This action cannot be undone."
+              }
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleting}>{"Cancel"}</AlertDialogCancel>
             <AlertDialogAction
               onClick={(e) => {
                 e.preventDefault();
@@ -633,7 +628,7 @@ export default function LLMRecordsPage() {
               disabled={!canDelete}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {deleting ? t("Deleting…") : t("Confirm delete")}
+              {deleting ? "Deleting…" : "Confirm delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

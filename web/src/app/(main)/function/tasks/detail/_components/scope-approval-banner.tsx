@@ -7,7 +7,6 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
 import { pendingScopeApprovals, type ScopeApproval } from "@/lib/scope-approval";
@@ -85,14 +84,14 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
         wrote = true;
       }
       if (wrote) {
-        toast.success(t("Scope approved. Worker egress opens on the task's next command."));
+        toast.success("Scope approved. Worker egress opens on the task's next command.");
       } else {
         // Another operator approved or removed every selected entry before the
         // fresh read; do not claim a grant this click did not create.
-        toast.info(t("Scope was already approved or is no longer pending."));
+        toast.info("Scope was already approved or is no longer pending.");
       }
     } catch {
-      toast.error(t("Failed to approve scope."));
+      toast.error("Failed to approve scope.");
     } finally {
       // Approve all can fail part way; always show what the server now holds, and a
       // failed refresh must not turn a successful approval into an error toast.
@@ -117,22 +116,19 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
       className="fade-in slide-in-from-top-1 flex shrink-0 animate-in flex-wrap items-center gap-x-2 gap-y-1 border-amber-500/40 border-b bg-amber-500/10 px-4 py-1.5 text-amber-900 text-xs duration-200 dark:text-amber-200"
     >
       <ShieldAlertIcon className="size-3.5 shrink-0" />
-      <span className="font-semibold">{t("Scope approval needed")}</span>
+      <span className="font-semibold">{"Scope approval needed"}</span>
       <span>
-        {t(
-          "Unapproved scope entries: {count}. Worker egress is deny-by-default, and an unapproved entry grants nothing until an operator approves it.",
-          { count: pending.length },
-        )}
+        {`Unapproved scope entries: ${String(pending.length)}. Worker egress is deny-by-default, and an unapproved entry grants nothing until an operator approves it.`}
       </span>
       {collapsible && (
         <Button size="xs" variant="outline" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>
           <ChevronDownIcon className={cn("transition-transform", expanded && "rotate-180")} />
-          {expanded ? t("Collapse") : t("Expand")}
+          {expanded ? "Collapse" : "Expand"}
         </Button>
       )}
       {pending.length > 1 && (
         <Button size="xs" disabled={busy} onClick={() => void approve(pending)}>
-          {t("Approve all")}
+          {"Approve all"}
         </Button>
       )}
       <div
@@ -149,17 +145,17 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
             <span className="font-mono">{target.label}</span>
             {target.port ? (
               <Badge variant="secondary" className="h-4 px-1 font-mono text-[10px]">
-                {t("Port {port}", { port: target.port })}
+                {`Port ${String(target.port)}`}
               </Badge>
             ) : null}
             <Button
               size="xs"
               variant="outline"
               disabled={busy}
-              aria-label={t("Approve {value}", { value: target.label })}
+              aria-label={`Approve ${String(target.label)}`}
               onClick={() => void approve([target])}
             >
-              {t("Approve")}
+              {"Approve"}
             </Button>
           </span>
         ))}

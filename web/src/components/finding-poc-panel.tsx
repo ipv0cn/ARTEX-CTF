@@ -37,7 +37,6 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { intlLocale, t } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
 import {
   buildVerifyReplayRequest,
@@ -64,9 +63,9 @@ import type {
 import { cn } from "@/lib/utils";
 
 function completenessLabel(completeness: PoCCompleteness): string {
-  if (completeness === "executable") return t("Executable");
-  if (completeness === "partial") return t("Partial");
-  return t("Narrative only");
+  if (completeness === "executable") return "Executable";
+  if (completeness === "partial") return "Partial";
+  return "Narrative only";
 }
 
 function completenessBadgeClass(completeness: PoCCompleteness): string | undefined {
@@ -77,9 +76,9 @@ function completenessBadgeClass(completeness: PoCCompleteness): string | undefin
 }
 
 function verdictLabel(verdict: VerifyReplayVerdict): string {
-  if (verdict === "reproduced") return t("Still reproducible");
-  if (verdict === "not_reproduced") return t("Not reproduced");
-  return t("Inconclusive");
+  if (verdict === "reproduced") return "Still reproducible";
+  if (verdict === "not_reproduced") return "Not reproduced";
+  return "Inconclusive";
 }
 
 function verdictBadgeClass(verdict: VerifyReplayVerdict): string | undefined {
@@ -100,7 +99,7 @@ function verdictContainerClass(verdict: VerifyReplayVerdict): string {
 
 function formatStepTime(ts: string): string {
   const date = new Date(ts);
-  return Number.isNaN(date.getTime()) ? ts : date.toLocaleString(intlLocale);
+  return Number.isNaN(date.getTime()) ? ts : date.toLocaleString("en-US");
 }
 
 function keyedItems(items: string[], prefix: string): Array<{ key: string; value: string }> {
@@ -119,18 +118,18 @@ function StepPreviewCard({ step }: { step: PoCStep }) {
     <div className="flex min-w-0 flex-col gap-2 rounded-md border p-3 text-xs">
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge variant="outline">
-          #{step.index + 1} · {step.role || t("Step")}
+          #{step.index + 1} · {step.role || "Step"}
         </Badge>
         <Badge variant="secondary" className="font-mono">
           {step.method}
         </Badge>
         {step.mutating ? (
           <Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-400">
-            {t("Mutating")}
+            {"Mutating"}
           </Badge>
         ) : null}
-        {step.non_replayable ? <Badge variant="destructive">{t("Non-replayable")}</Badge> : null}
-        {step.weak_assertion ? <Badge variant="outline">{t("Weak assertion")}</Badge> : null}
+        {step.non_replayable ? <Badge variant="destructive">{"Non-replayable"}</Badge> : null}
+        {step.weak_assertion ? <Badge variant="outline">{"Weak assertion"}</Badge> : null}
       </div>
       <div className="break-all font-mono text-xs">{target}</div>
       {step.note ? <p className="whitespace-pre-wrap text-muted-foreground">{step.note}</p> : null}
@@ -144,7 +143,7 @@ function StepPreviewCard({ step }: { step: PoCStep }) {
       <div className="flex flex-wrap gap-1.5 text-muted-foreground">
         {expected.status_code !== undefined ? (
           <span className="rounded bg-muted px-1.5 py-0.5 font-mono">
-            {t("Expected HTTP {status}", { status: expected.status_code })}
+            {`Expected HTTP ${String(expected.status_code)}`}
           </span>
         ) : null}
         {expected.content_type_prefix ? (
@@ -155,17 +154,17 @@ function StepPreviewCard({ step }: { step: PoCStep }) {
         ) : null}
         {expected.min_response_bytes !== undefined && expected.min_response_bytes > 0 ? (
           <span className="rounded bg-muted px-1.5 py-0.5 font-mono">
-            {t("Min bytes: {bytes}", { bytes: expected.min_response_bytes })}
+            {`Min bytes: ${String(expected.min_response_bytes)}`}
           </span>
         ) : null}
         {expected.body_contains?.length ? (
           <span className="rounded bg-muted px-1.5 py-0.5">
-            {t("Body contains ({count})", { count: expected.body_contains.length })}
+            {`Body contains (${String(expected.body_contains.length)})`}
           </span>
         ) : null}
         {expected.body_not_contains?.length ? (
           <span className="rounded bg-muted px-1.5 py-0.5">
-            {t("Body excludes ({count})", { count: expected.body_not_contains.length })}
+            {`Body excludes (${String(expected.body_not_contains.length)})`}
           </span>
         ) : null}
       </div>
@@ -179,50 +178,45 @@ function StepEvalCard({ step }: { step: StepEvalResult }) {
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge variant={step.passed ? "secondary" : "destructive"} className="gap-1">
           {step.passed ? <CheckCircle2Icon className="size-3" /> : <XCircleIcon className="size-3" />}
-          {step.passed ? t("Passed") : t("Failed")}
+          {step.passed ? "Passed" : "Failed"}
         </Badge>
         <Badge variant="outline">
-          #{step.index + 1} · {step.role || t("Step")}
+          #{step.index + 1} · {step.role || "Step"}
         </Badge>
         <Badge variant="secondary" className="font-mono">
           {step.method}
         </Badge>
-        {step.weak_assertion ? <Badge variant="outline">{t("Weak assertion")}</Badge> : null}
-        <span className="ms-auto text-muted-foreground tabular-nums">{t("{ms} ms", { ms: step.latency_ms })}</span>
+        {step.weak_assertion ? <Badge variant="outline">{"Weak assertion"}</Badge> : null}
+        <span className="ms-auto text-muted-foreground tabular-nums">{`${String(step.latency_ms)} ms`}</span>
       </div>
       <div className="break-all font-mono text-xs">{step.path}</div>
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
         {step.expected_status !== undefined || step.observed_status !== undefined ? (
           <span className="tabular-nums">
-            {t("Status: expected {expected}, observed {observed}", {
-              expected: step.expected_status ?? "—",
-              observed: step.observed_status ?? "—",
-            })}
+            {`Status: expected ${String(step.expected_status ?? "—")}, observed ${String(step.observed_status ?? "—")}`}
           </span>
         ) : null}
         <span className="tabular-nums">
-          {t("Response bytes: {bytes}", { bytes: step.observed_bytes })}
+          {`Response bytes: ${String(step.observed_bytes)}`}
           {step.expected_min_bytes !== undefined && step.expected_min_bytes > 0
-            ? ` (${t("min {bytes}", { bytes: step.expected_min_bytes })})`
+            ? ` (${`min ${String(step.expected_min_bytes)}`})`
             : ""}
         </span>
         {step.expected_content_type ? (
           <span className="break-all font-mono">
-            {t("Content-Type: {observed}", {
-              observed: step.observed_content_type ? step.observed_content_type : "—",
-            })}
+            {`Content-Type: ${String(step.observed_content_type ? step.observed_content_type : "—")}`}
           </span>
         ) : null}
         {step.expected_location_prefix ? (
           <span>
-            {step.observed_location_matched ? t("Location matched") : t("Location mismatch")} (
+            {step.observed_location_matched ? "Location matched" : "Location mismatch"} (
             <code className="break-all">{step.expected_location_prefix}</code>)
           </span>
         ) : null}
       </div>
       {step.matched_markers?.length ? (
         <div className="flex flex-wrap items-center gap-1">
-          <span className="text-muted-foreground">{t("Matched markers:")}</span>
+          <span className="text-muted-foreground">{"Matched markers:"}</span>
           {keyedItems(step.matched_markers, `${step.index}-m`).map((item) => (
             <code
               key={item.key}
@@ -235,7 +229,7 @@ function StepEvalCard({ step }: { step: StepEvalResult }) {
       ) : null}
       {step.missing_markers?.length ? (
         <div className="flex flex-wrap items-center gap-1">
-          <span className="text-muted-foreground">{t("Missing markers:")}</span>
+          <span className="text-muted-foreground">{"Missing markers:"}</span>
           {keyedItems(step.missing_markers, `${step.index}-miss`).map((item) => (
             <code key={item.key} className="break-all rounded bg-destructive/15 px-1.5 py-0.5 text-destructive">
               {item.value}
@@ -245,7 +239,7 @@ function StepEvalCard({ step }: { step: StepEvalResult }) {
       ) : null}
       {step.forbidden_markers_found?.length ? (
         <div className="flex flex-wrap items-center gap-1">
-          <span className="text-muted-foreground">{t("Forbidden markers found:")}</span>
+          <span className="text-muted-foreground">{"Forbidden markers found:"}</span>
           {keyedItems(step.forbidden_markers_found, `${step.index}-forb`).map((item) => (
             <code key={item.key} className="break-all rounded bg-destructive/15 px-1.5 py-0.5 text-destructive">
               {item.value}
@@ -310,16 +304,13 @@ function VerifyReplayDialog({
     if (submitLock.current) return;
     setError("");
     if (summary.hasMutating && !allowMutating) {
-      setError(t("Confirm that mutating HTTP steps are allowed before running replay."));
+      setError("Confirm that mutating HTTP steps are allowed before running replay.");
       return;
     }
     const parsedTimeout = parsePoCTimeoutInput(timeoutInput);
     if (parsedTimeout === null) {
       setError(
-        t("Timeout must be an integer between {min} and {max} seconds.", {
-          min: POC_MIN_TIMEOUT_SECONDS,
-          max: POC_MAX_TIMEOUT_SECONDS,
-        }),
+        `Timeout must be an integer between ${String(POC_MIN_TIMEOUT_SECONDS)} and ${String(POC_MAX_TIMEOUT_SECONDS)} seconds.`,
       );
       return;
     }
@@ -330,11 +321,11 @@ function VerifyReplayDialog({
       parameters: params,
     });
     if (missingRequired.length > 0) {
-      setError(t("Fill in required parameters: {names}", { names: missingRequired.join(", ") }));
+      setError(`Fill in required parameters: ${String(missingRequired.join(", "))}`);
       return;
     }
     if (invalidParamNames.length > 0) {
-      setError(t("Invalid parameter names: {names}", { names: invalidParamNames.join(", ") }));
+      setError(`Invalid parameter names: ${String(invalidParamNames.join(", "))}`);
       return;
     }
     submitLock.current = true;
@@ -344,11 +335,11 @@ function VerifyReplayDialog({
       setParamValues({});
       onVerified(response);
       onClose();
-      toast.success(t("Verification finished: {verdict}", { verdict: verdictLabel(response.verdict) }));
+      toast.success(`Verification finished: ${String(verdictLabel(response.verdict))}`);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : t("Verification failed");
+      const msg = e instanceof Error ? e.message : "Verification failed";
       setError(msg);
-      toast.error(t("Verification failed: {error}", { error: msg }));
+      toast.error(`Verification failed: ${String(msg)}`);
     } finally {
       submitLock.current = false;
       setSubmitting(false);
@@ -359,24 +350,21 @@ function VerifyReplayDialog({
     <Dialog open onOpenChange={(open) => !open && closeAndClear()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{t("Verify fix via deterministic replay")}</DialogTitle>
+          <DialogTitle>{"Verify fix via deterministic replay"}</DialogTitle>
           <DialogDescription className="break-words">
-            {t(
-              "Replays the recorded PoC HTTP steps directly against the target and evaluates each step's expected assertions without invoking an LLM.",
-            )}
+            {
+              "Replays the recorded PoC HTTP steps directly against the target and evaluates each step's expected assertions without invoking an LLM."
+            }
           </DialogDescription>
         </DialogHeader>
         <FieldGroup>
           {summary.hasMutating ? (
             <Alert className="border-amber-500/40 bg-amber-500/5">
               <ShieldAlertIcon className="text-amber-700 dark:text-amber-400" />
-              <AlertTitle>{t("Mutating requests detected")}</AlertTitle>
+              <AlertTitle>{"Mutating requests detected"}</AlertTitle>
               <AlertDescription className="flex flex-col gap-2 text-foreground">
                 <span>
-                  {t(
-                    "This bundle contains {count} mutating HTTP step(s) that may modify target state. Opt in explicitly before sending.",
-                    { count: summary.mutatingStepCount },
-                  )}
+                  {`This bundle contains ${String(summary.mutatingStepCount)} mutating HTTP step(s) that may modify target state. Opt in explicitly before sending.`}
                 </span>
                 <div className="flex items-start gap-2 pt-1">
                   <Checkbox
@@ -386,7 +374,7 @@ function VerifyReplayDialog({
                     onCheckedChange={(checked) => setAllowMutating(checked === true)}
                   />
                   <Label htmlFor={allowMutatingId} className="cursor-pointer font-medium text-xs leading-5">
-                    {t("Allow mutating HTTP steps during replay")}
+                    {"Allow mutating HTTP steps during replay"}
                   </Label>
                 </div>
               </AlertDescription>
@@ -396,9 +384,9 @@ function VerifyReplayDialog({
           {params.length > 0 ? (
             <div className="flex flex-col gap-3 rounded-lg border p-3">
               <div className="flex flex-col gap-0.5">
-                <span className="font-medium text-sm">{t("Runtime parameters")}</span>
+                <span className="font-medium text-sm">{"Runtime parameters"}</span>
                 <span className="text-muted-foreground text-xs">
-                  {t("Parameter values stay in memory only and are cleared when this dialog closes.")}
+                  {"Parameter values stay in memory only and are cleared when this dialog closes."}
                 </span>
               </div>
               {params.map((param) => {
@@ -408,7 +396,7 @@ function VerifyReplayDialog({
                     <FieldLabel htmlFor={inputId} className="flex flex-wrap items-center gap-1.5">
                       <code className="break-all font-mono text-xs">{param.name}</code>
                       <Badge variant={param.required ? "secondary" : "outline"} className="text-[11px]">
-                        {param.required ? t("Required") : t("Optional")}
+                        {param.required ? "Required" : "Optional"}
                       </Badge>
                     </FieldLabel>
                     <Input
@@ -432,7 +420,7 @@ function VerifyReplayDialog({
           ) : null}
 
           <Field data-disabled={submitting}>
-            <FieldLabel htmlFor={timeoutId}>{t("Timeout (seconds)")}</FieldLabel>
+            <FieldLabel htmlFor={timeoutId}>{"Timeout (seconds)"}</FieldLabel>
             <Input
               id={timeoutId}
               type="number"
@@ -444,11 +432,7 @@ function VerifyReplayDialog({
               onChange={(e) => setTimeoutInput(e.target.value)}
             />
             <FieldDescription>
-              {t("Per-step HTTP timeout between {min} and {max} seconds (default {def}).", {
-                min: POC_MIN_TIMEOUT_SECONDS,
-                max: POC_MAX_TIMEOUT_SECONDS,
-                def: POC_DEFAULT_TIMEOUT_SECONDS,
-              })}
+              {`Per-step HTTP timeout between ${String(POC_MIN_TIMEOUT_SECONDS)} and ${String(POC_MAX_TIMEOUT_SECONDS)} seconds (default ${String(POC_DEFAULT_TIMEOUT_SECONDS)}).`}
             </FieldDescription>
           </Field>
 
@@ -460,7 +444,7 @@ function VerifyReplayDialog({
         </FieldGroup>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={submitting} onClick={closeAndClear}>
-            {t("Cancel")}
+            {"Cancel"}
           </Button>
           <Button
             type="button"
@@ -468,7 +452,7 @@ function VerifyReplayDialog({
             onClick={() => void runVerification()}
           >
             {submitting ? <Spinner data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
-            {submitting ? t("Verifying…") : t("Run verification")}
+            {submitting ? "Verifying…" : "Run verification"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -533,9 +517,9 @@ function FindingPoCPanelInner({
     setDownloading(format);
     try {
       const { filename } = await api.downloadFindingPoC(findingId, format, contextTaskId);
-      toast.success(t("Downloaded {filename}", { filename }));
+      toast.success(`Downloaded ${String(filename)}`);
     } catch (e) {
-      toast.error(t("Download failed: {error}", { error: e instanceof Error ? e.message : String(e) }));
+      toast.error(`Download failed: ${String(e instanceof Error ? e.message : String(e))}`);
     } finally {
       setDownloading(null);
     }
@@ -549,7 +533,7 @@ function FindingPoCPanelInner({
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle className="flex items-center gap-2">
                 <FlaskConicalIcon className="size-4 text-primary" />
-                {t("Proof-of-Concept bundle")}
+                {"Proof-of-Concept bundle"}
               </CardTitle>
               {bundle ? (
                 <Badge
@@ -561,22 +545,20 @@ function FindingPoCPanelInner({
               ) : null}
               {summary?.hasMutating ? (
                 <Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-400">
-                  {t("Mutating steps")}
+                  {"Mutating steps"}
                 </Badge>
               ) : null}
             </div>
             <CardDescription>
-              {t(
-                "Export standalone reproduction scripts or replay recorded HTTP steps deterministically to verify a fix.",
-              )}
+              {
+                "Export standalone reproduction scripts or replay recorded HTTP steps deterministically to verify a fix."
+              }
             </CardDescription>
             {bundle && summary ? (
               <div className="flex flex-wrap items-center gap-2 pt-0.5 text-muted-foreground text-xs">
-                <span className="tabular-nums">{t("{count} steps", { count: summary.stepCount })}</span>
+                <span className="tabular-nums">{`${String(summary.stepCount)} steps`}</span>
                 {summary.nonReplayableStepCount > 0 ? (
-                  <span className="tabular-nums">
-                    · {t("{count} replayable", { count: summary.replayableStepCount })}
-                  </span>
+                  <span className="tabular-nums">· {`${String(summary.replayableStepCount)} replayable`}</span>
                 ) : null}
                 {bundle.target_origin ? (
                   <code className="max-w-full break-all rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
@@ -593,7 +575,7 @@ function FindingPoCPanelInner({
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={t("Download Python PoC script")}
+                aria-label={"Download Python PoC script"}
                 disabled={downloading !== null || !data.repro_py}
                 onClick={() => void handleDownload("python")}
               >
@@ -602,13 +584,13 @@ function FindingPoCPanelInner({
                 ) : (
                   <DownloadIcon data-icon="inline-start" />
                 )}
-                {t("Download .py")}
+                {"Download .py"}
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={t("Download shell PoC script")}
+                aria-label={"Download shell PoC script"}
                 disabled={downloading !== null || !data.repro_sh}
                 onClick={() => void handleDownload("shell")}
               >
@@ -617,13 +599,13 @@ function FindingPoCPanelInner({
                 ) : (
                   <DownloadIcon data-icon="inline-start" />
                 )}
-                {t("Download .sh")}
+                {"Download .sh"}
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={t("Download PoC ZIP archive")}
+                aria-label={"Download PoC ZIP archive"}
                 disabled={downloading !== null}
                 onClick={() => void handleDownload("zip")}
               >
@@ -632,7 +614,7 @@ function FindingPoCPanelInner({
                 ) : (
                   <DownloadIcon data-icon="inline-start" />
                 )}
-                {t("Download .zip")}
+                {"Download .zip"}
               </Button>
               {!readOnly ? (
                 <Button
@@ -641,13 +623,13 @@ function FindingPoCPanelInner({
                   disabled={!summary.canVerifyReplay}
                   title={
                     !summary.canVerifyReplay
-                      ? t("Deterministic replay requires at least one replayable HTTP step.")
+                      ? "Deterministic replay requires at least one replayable HTTP step."
                       : undefined
                   }
                   onClick={() => setVerifyOpen(true)}
                 >
                   <PlayIcon data-icon="inline-start" />
-                  {t("Verify fix")}
+                  {"Verify fix"}
                 </Button>
               ) : null}
             </div>
@@ -661,11 +643,11 @@ function FindingPoCPanelInner({
         {unavailable ? (
           <Empty>
             <EmptyHeader>
-              <EmptyTitle>{t("PoC bundle unavailable")}</EmptyTitle>
-              <EmptyDescription>{t("This server does not expose a PoC bundle for this finding yet.")}</EmptyDescription>
+              <EmptyTitle>{"PoC bundle unavailable"}</EmptyTitle>
+              <EmptyDescription>{"This server does not expose a PoC bundle for this finding yet."}</EmptyDescription>
             </EmptyHeader>
             <Button type="button" variant="outline" size="sm" onClick={() => void pocQuery.refetch()}>
-              {t("Retry")}
+              {"Retry"}
             </Button>
           </Empty>
         ) : null}
@@ -673,9 +655,9 @@ function FindingPoCPanelInner({
         {errorMessage ? (
           <Alert variant="destructive">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-              <span className="break-words">{t("Failed to load PoC bundle: {error}", { error: errorMessage })}</span>
+              <span className="break-words">{`Failed to load PoC bundle: ${String(errorMessage)}`}</span>
               <Button type="button" variant="outline" size="sm" onClick={() => void pocQuery.refetch()}>
-                {t("Retry")}
+                {"Retry"}
               </Button>
             </AlertDescription>
           </Alert>
@@ -684,7 +666,7 @@ function FindingPoCPanelInner({
         {bundle?.warnings?.length ? (
           <Alert className="border-amber-500/40 bg-amber-500/5">
             <TriangleAlertIcon className="text-amber-700 dark:text-amber-400" />
-            <AlertTitle>{t("Bundle warnings")}</AlertTitle>
+            <AlertTitle>{"Bundle warnings"}</AlertTitle>
             <AlertDescription className="text-foreground">
               <ul className="list-disc space-y-1 ps-4">
                 {keyedItems(bundle.warnings, "warn").map((item) => (
@@ -700,11 +682,9 @@ function FindingPoCPanelInner({
         {data && bundle && summary && summary.stepCount === 0 ? (
           <Empty>
             <EmptyHeader>
-              <EmptyTitle>{t("No replayable PoC steps")}</EmptyTitle>
+              <EmptyTitle>{"No replayable PoC steps"}</EmptyTitle>
               <EmptyDescription>
-                {t(
-                  "Link HTTP traffic evidence to generate executable reproduction scripts and 1-click fix verification.",
-                )}
+                {"Link HTTP traffic evidence to generate executable reproduction scripts and 1-click fix verification."}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -725,7 +705,7 @@ function FindingPoCPanelInner({
                 {verdictLabel(latestResult.verdict)}
               </Badge>
               <span className="text-muted-foreground text-xs tabular-nums">
-                {t("{ms} ms", { ms: latestResult.duration_ms })}
+                {`${String(latestResult.duration_ms)} ms`}
               </span>
               {latestResult.verified_at ? (
                 <span className="text-muted-foreground text-xs tabular-nums">
@@ -740,7 +720,7 @@ function FindingPoCPanelInner({
               <Alert className="border-amber-500/40 bg-amber-500/10">
                 <TriangleAlertIcon className="text-amber-700 dark:text-amber-400" />
                 <AlertDescription className="text-foreground">
-                  {t("Partial traffic was sent before verification stopped.")}
+                  {"Partial traffic was sent before verification stopped."}
                 </AlertDescription>
               </Alert>
             ) : null}
@@ -759,7 +739,7 @@ function FindingPoCPanelInner({
             <CollapsibleTrigger asChild>
               <Button type="button" variant="ghost" size="sm" className="-ms-2">
                 <ChevronDownIcon className={cn("transition-transform", previewOpen && "rotate-180")} />
-                {previewOpen ? t("Hide preview") : t("Preview PoC")}
+                {previewOpen ? "Hide preview" : "Preview PoC"}
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="mt-2 min-w-0">
@@ -767,19 +747,19 @@ function FindingPoCPanelInner({
                 <TabsList className="max-w-full flex-wrap">
                   <TabsTrigger value="python">repro.py</TabsTrigger>
                   <TabsTrigger value="shell">repro.sh</TabsTrigger>
-                  <TabsTrigger value="steps">{t("Steps ({count})", { count: summary.stepCount })}</TabsTrigger>
+                  <TabsTrigger value="steps">{`Steps (${String(summary.stepCount)})`}</TabsTrigger>
                 </TabsList>
                 <TabsContent value="python" className="min-w-0 space-y-2">
                   <div className="flex justify-end">
                     <CopyButton
                       text={data.repro_py}
                       size="xs"
-                      label={t("Copy script")}
-                      successMessage={t("Python PoC copied")}
+                      label={"Copy script"}
+                      successMessage={"Python PoC copied"}
                     />
                   </div>
                   <pre className="max-h-80 overflow-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-5">
-                    {data.repro_py || t("No Python script generated.")}
+                    {data.repro_py || "No Python script generated."}
                   </pre>
                 </TabsContent>
                 <TabsContent value="shell" className="min-w-0 space-y-2">
@@ -787,19 +767,19 @@ function FindingPoCPanelInner({
                     <CopyButton
                       text={data.repro_sh}
                       size="xs"
-                      label={t("Copy script")}
-                      successMessage={t("Shell PoC copied")}
+                      label={"Copy script"}
+                      successMessage={"Shell PoC copied"}
                     />
                   </div>
                   <pre className="max-h-80 overflow-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-5">
-                    {data.repro_sh || t("No shell script generated.")}
+                    {data.repro_sh || "No shell script generated."}
                   </pre>
                 </TabsContent>
                 <TabsContent value="steps" className="min-w-0 space-y-2">
                   {bundle.steps.length > 0 ? (
                     bundle.steps.map((step) => <StepPreviewCard key={`${step.binding_id}-${step.index}`} step={step} />)
                   ) : (
-                    <p className="text-muted-foreground text-sm">{t("No replayable PoC steps")}</p>
+                    <p className="text-muted-foreground text-sm">{"No replayable PoC steps"}</p>
                   )}
                 </TabsContent>
               </Tabs>

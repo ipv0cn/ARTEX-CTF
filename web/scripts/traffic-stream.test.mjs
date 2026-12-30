@@ -87,7 +87,6 @@ function loadModule(file) {
     exports,
     ...globals,
     require: (name) => {
-      if (name === "@/i18n") return { t: (key) => key };
       const base = name.startsWith("@/")
         ? path.join(web, "src", name.slice(2))
         : path.resolve(path.dirname(file), name);

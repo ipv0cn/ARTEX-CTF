@@ -3,7 +3,6 @@
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
-import { intlLocale, t } from "@/i18n";
 import { http } from "@/lib/api";
 import type { DreamerPage } from "@/lib/dreamer";
 import { setVisibleInterval } from "@/lib/polling";
@@ -46,9 +45,9 @@ export function DreamerFacts({ taskId, live }: { taskId: string; live: boolean }
   }, [taskId, before, live, reload]);
 
   return (
-    <section className="space-y-3 border-b px-4 py-3" data-testid="dreamer-facts" aria-label={t("Dreamer candidates")}>
+    <section className="space-y-3 border-b px-4 py-3" data-testid="dreamer-facts" aria-label={"Dreamer candidates"}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium text-sm">{t("Dreamer candidates")}</h3>
+        <h3 className="font-medium text-sm">{"Dreamer candidates"}</h3>
         <Button
           size="sm"
           variant="ghost"
@@ -61,41 +60,41 @@ export function DreamerFacts({ taskId, live }: { taskId: string; live: boolean }
             setReload((n) => n + 1);
           }}
         >
-          {t("Reload")}
+          {"Reload"}
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        {t(
-          "When enabled, Dreamer automatically adds new candidates to this task as unverified facts or open intents. Turning it off leaves existing candidates and task records in place.",
-        )}
+        {
+          "When enabled, Dreamer automatically adds new candidates to this task as unverified facts or open intents. Turning it off leaves existing candidates and task records in place."
+        }
       </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
-          {t("Could not load Dreamer candidates. Reload to retry.")}
+          {"Could not load Dreamer candidates. Reload to retry."}
         </p>
       )}
-      {!page && !error && <p className="text-xs">{t("Loading…")}</p>}
-      {page?.items.length === 0 && <p className="text-xs text-muted-foreground">{t("No Dreamer candidates yet.")}</p>}
+      {!page && !error && <p className="text-xs">{"Loading…"}</p>}
+      {page?.items.length === 0 && <p className="text-xs text-muted-foreground">{"No Dreamer candidates yet."}</p>}
       {page?.items.map((batch) => (
         <div key={batch.id} className="space-y-2">
           <p className="text-xs text-muted-foreground">
-            Dreamer #{batch.id} · {new Date(batch.created_at).toLocaleString(intlLocale)}
+            Dreamer #{batch.id} · {new Date(batch.created_at).toLocaleString("en-US")}
           </p>
           {batch.proposals.map((proposal, index) => (
             <details key={`${batch.id}-${index}`} className="rounded-md border p-3">
               <summary className="cursor-pointer break-words text-sm">
                 <span className="me-2 rounded bg-muted px-1.5 text-xs">
                   {proposal.kind === "relation"
-                    ? t("Inferred connection")
+                    ? "Inferred connection"
                     : proposal.kind === "candidate_fact"
-                      ? t("Recovered observation")
-                      : t("Information gap")}
+                      ? "Recovered observation"
+                      : "Information gap"}
                 </span>
                 {proposal.text}
               </summary>
               {proposal.record_id && (
                 <p className="mt-2 text-xs text-muted-foreground">
-                  {t("Node")} #{proposal.record_id}
+                  {"Node"} #{proposal.record_id}
                 </p>
               )}
               {proposal.kind === "relation" && (
@@ -103,7 +102,7 @@ export function DreamerFacts({ taskId, live }: { taskId: string; live: boolean }
                   #{proposal.from_fact_id} → #{proposal.to_fact_id} · {proposal.relation}
                 </p>
               )}
-              <h4 className="mt-3 text-xs font-medium">{t("Source snapshots")}</h4>
+              <h4 className="mt-3 text-xs font-medium">{"Source snapshots"}</h4>
               {proposal.evidence.map((evidence, i) => {
                 const source = batch.sources.find((s) => s.kind === evidence.kind && s.id === evidence.id);
                 return (
@@ -112,15 +111,15 @@ export function DreamerFacts({ taskId, live }: { taskId: string; live: boolean }
                     className="mt-2 min-w-0 space-y-1 border-s-2 ps-3 text-xs"
                   >
                     <p>
-                      {evidence.kind === "fact" ? t("Fact") : t("Activity")} #{evidence.id} · {source?.origin}
+                      {evidence.kind === "fact" ? "Fact" : "Activity"} #{evidence.id} · {source?.origin}
                     </p>
                     {source?.recorded_at && (
-                      <p className="text-muted-foreground">{new Date(source.recorded_at).toLocaleString(intlLocale)}</p>
+                      <p className="text-muted-foreground">{new Date(source.recorded_at).toLocaleString("en-US")}</p>
                     )}
                     <blockquote className="whitespace-pre-wrap break-words">{evidence.quote}</blockquote>
                     <details>
-                      <summary className="cursor-pointer text-muted-foreground">{t("Original excerpt")}</summary>
-                      <p className="mt-1 whitespace-pre-wrap break-words">{source?.text ?? t("Source unavailable")}</p>
+                      <summary className="cursor-pointer text-muted-foreground">{"Original excerpt"}</summary>
+                      <p className="mt-1 whitespace-pre-wrap break-words">{source?.text ?? "Source unavailable"}</p>
                     </details>
                   </div>
                 );
@@ -139,7 +138,7 @@ export function DreamerFacts({ taskId, live }: { taskId: string; live: boolean }
             setError(false);
           }}
         >
-          {t("Older candidates")}
+          {"Older candidates"}
         </Button>
       )}
     </section>

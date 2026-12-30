@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { ExplorationGraph } from "@/components/exploration-graph";
 import { ReadErrorNotice } from "@/components/read-error-notice";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/query/keys";
 import type { Edge, TaskNode } from "@/lib/types";
@@ -35,9 +34,9 @@ export function FindingLineageView({ findingId }: { findingId: string }) {
   if (loaded && nodes.length === 0) {
     return (
       <p className="text-muted-foreground p-6 text-sm">
-        {t(
-          "No lineage to display (this vulnerability is not linked to an exploration node, or its task has been deleted).",
-        )}
+        {
+          "No lineage to display (this vulnerability is not linked to an exploration node, or its task has been deleted)."
+        }
       </p>
     );
   }
@@ -49,7 +48,7 @@ export function FindingLineageView({ findingId }: { findingId: string }) {
         nodes={nodes}
         edges={edges}
         className="h-[68vh]"
-        emptyHint={loaded ? t("No lineage") : t("Loading…")}
+        emptyHint={loaded ? "No lineage" : "Loading…"}
       />
     </>
   );

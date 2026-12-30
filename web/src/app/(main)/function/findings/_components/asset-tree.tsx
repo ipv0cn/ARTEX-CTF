@@ -18,7 +18,6 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { t } from "@/i18n";
 import type { FindingAssetKind, FindingAssetNode } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -35,14 +34,14 @@ const KIND_ICON: Record<FindingAssetKind, LucideIcon> = {
 };
 
 const KIND_LABEL: Record<FindingAssetKind, string> = {
-  company: t("Company"),
-  root_domain: t("Root domain"),
-  subdomain: t("Subdomain"),
+  company: "Company",
+  root_domain: "Root domain",
+  subdomain: "Subdomain",
   ip: "IP",
-  app: t("App"),
-  service: t("Service"),
-  endpoint: t("Endpoint"),
-  none: t("Unlinked"),
+  app: "App",
+  service: "Service",
+  endpoint: "Endpoint",
+  none: "Unlinked",
 };
 
 // TreeNode is the tree assembled from the node array. The backend already sorts by "most findings under the same parent first",
@@ -234,9 +233,9 @@ export function AssetTree({
     [isExpanded],
   );
 
-  let emptyHint = t("No findings are linked to assets under the current filters.");
-  if (loading) emptyHint = t("Loading…");
-  else if (searching) emptyHint = t("No matching assets.");
+  let emptyHint = "No findings are linked to assets under the current filters.";
+  if (loading) emptyHint = "Loading…";
+  else if (searching) emptyHint = "No matching assets.";
 
   const rows: React.ReactNode[] = [];
   const pushRows = (list: TreeNode[]) => {
@@ -265,8 +264,8 @@ export function AssetTree({
             type="search"
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
-            placeholder={t("Filter assets")}
-            aria-label={t("Filter assets")}
+            placeholder={"Filter assets"}
+            aria-label={"Filter assets"}
           />
           <InputGroupAddon>
             <SearchIcon aria-hidden="true" />
@@ -279,8 +278,8 @@ export function AssetTree({
             className="size-8 shrink-0 text-muted-foreground"
             onClick={onRefresh}
             disabled={loading}
-            aria-label={t("Refresh asset tree")}
-            title={t("Refresh asset tree")}
+            aria-label={"Refresh asset tree"}
+            title={"Refresh asset tree"}
           >
             <RefreshCwIcon className={cn("size-4", loading && "animate-spin")} />
           </Button>
@@ -295,7 +294,7 @@ export function AssetTree({
           selected === null ? "bg-accent font-medium" : "hover:bg-accent/50",
         )}
       >
-        <span>{t("All assets")}</span>
+        <span>{"All assets"}</span>
         <span className="text-xs tabular-nums text-muted-foreground">{findingTotal}</span>
       </button>
 
@@ -308,10 +307,7 @@ export function AssetTree({
 
       {truncated && (
         <p className="px-1 text-xs text-muted-foreground">
-          {t(
-            "Too many assets; the {kinds} levels are hidden (their counts still roll up into the parents). Narrow with the filters or the filter box to see the full hierarchy.",
-            { kinds: (droppedKinds ?? []).map((k) => KIND_LABEL[k as FindingAssetKind] ?? k).join(" / ") },
-          )}
+          {`Too many assets; the ${String((droppedKinds ?? []).map((k) => KIND_LABEL[k as FindingAssetKind] ?? k).join(" / "))} levels are hidden (their counts still roll up into the parents). Narrow with the filters or the filter box to see the full hierarchy.`}
         </p>
       )}
     </div>
@@ -346,7 +342,7 @@ function AssetTreeRow({
           type="button"
           onClick={onToggle}
           className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
-          aria-label={open ? t("Collapse") : t("Expand")}
+          aria-label={open ? "Collapse" : "Expand"}
           aria-expanded={open}
         >
           <ChevronRightIcon className={cn("size-3.5 transition-transform", open && "rotate-90")} />
@@ -365,16 +361,16 @@ function AssetTreeRow({
       </button>
       <span className="flex shrink-0 items-center gap-1 text-xs tabular-nums">
         {node.critical > 0 && (
-          <span className="text-rose-600" title={t("Critical {count}", { count: node.critical })}>
+          <span className="text-rose-600" title={`Critical ${String(node.critical)}`}>
             {node.critical}
           </span>
         )}
         {node.high > 0 && (
-          <span className="text-red-500" title={t("High {count}", { count: node.high })}>
+          <span className="text-red-500" title={`High ${String(node.high)}`}>
             {node.high}
           </span>
         )}
-        <span className="text-muted-foreground" title={t("{count} findings total", { count: node.total })}>
+        <span className="text-muted-foreground" title={`${String(node.total)} findings total`}>
           {node.total}
         </span>
       </span>

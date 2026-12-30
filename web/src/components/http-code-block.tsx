@@ -6,7 +6,6 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { t } from "@/i18n";
 import { httpStatusTone } from "@/lib/status";
 import { cn, copyText } from "@/lib/utils";
 
@@ -111,7 +110,7 @@ export function HttpCodeBlock({ raw }: { raw: string }) {
   const [copiedValue, setCopiedValue] = React.useState<string | null>(null);
   const attempt = React.useRef(0);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const value = raw || t("(empty)");
+  const value = raw || "(empty)";
   const copied = copiedValue !== null && copiedValue === value;
   const lines = value.replaceAll("\r\n", "\n").split("\n");
   const separator = lines.indexOf("");
@@ -137,7 +136,7 @@ export function HttpCodeBlock({ raw }: { raw: string }) {
       timer.current = setTimeout(() => setCopiedValue(null), 1500);
       return;
     }
-    toast.error(t("Copy failed; use Ctrl/Cmd+A then copy"));
+    toast.error("Copy failed; use Ctrl/Cmd+A then copy");
   };
 
   const renderLine = (line: string, index: number) => {
@@ -156,14 +155,14 @@ export function HttpCodeBlock({ raw }: { raw: string }) {
               type="button"
               variant="ghost"
               size="icon-xs"
-              aria-label={wrapLines ? t("Disable word wrap") : t("Enable word wrap")}
+              aria-label={wrapLines ? "Disable word wrap" : "Enable word wrap"}
               aria-pressed={wrapLines}
               onClick={() => setWrapLines((current) => !current)}
             >
               <WrapTextIcon />
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="bottom">{wrapLines ? t("Disable word wrap") : t("Enable word wrap")}</TooltipContent>
+          <TooltipContent side="bottom">{wrapLines ? "Disable word wrap" : "Enable word wrap"}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -171,19 +170,19 @@ export function HttpCodeBlock({ raw }: { raw: string }) {
               type="button"
               variant="ghost"
               size="icon-xs"
-              aria-label={copied ? t("Message copied") : t("Copy message")}
+              aria-label={copied ? "Message copied" : "Copy message"}
               onClick={() => void copyPacket()}
             >
               {copied ? <CheckIcon /> : <CopyIcon />}
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="bottom">{copied ? t("Copied") : t("Copy message")}</TooltipContent>
+          <TooltipContent side="bottom">{copied ? "Copied" : "Copy message"}</TooltipContent>
         </Tooltip>
       </div>
       {/* biome-ignore lint/a11y/useSemanticElements: textarea cannot preserve line numbers and syntax-highlighting markup. */}
       <div
         role="textbox"
-        aria-label={t("HTTP message code")}
+        aria-label={"HTTP message code"}
         aria-multiline="true"
         aria-readonly="true"
         tabIndex={0}

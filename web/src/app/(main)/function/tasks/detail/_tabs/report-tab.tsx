@@ -21,7 +21,6 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -56,18 +55,18 @@ function ReportContents({
 
   return (
     <nav
-      aria-label={t("Table of contents")}
+      aria-label={"Table of contents"}
       className="flex @3xl:h-(--reader-height) @3xl:w-60 min-w-0 @3xl:shrink-0 flex-col gap-2 @3xl:border-e border-b @3xl:border-b-0 bg-muted/25 p-3"
     >
       <div className="@3xl:flex hidden items-center gap-2 px-2 py-1 font-medium text-muted-foreground text-xs">
-        <ListTreeIcon className="size-4" /> {t("Table of contents")}
+        <ListTreeIcon className="size-4" /> {"Table of contents"}
       </div>
       {sections.length > 8 && (
         <Input
           type="search"
           className="@3xl:block hidden h-8 bg-background"
-          placeholder={t("Search")}
-          aria-label={t("Search")}
+          placeholder={"Search"}
+          aria-label={"Search"}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -92,16 +91,16 @@ function ReportContents({
             <span className="line-clamp-3 [overflow-wrap:anywhere]">{title}</span>
           </button>
         ))}
-        {!visible.length && <p className="p-2 text-muted-foreground text-xs">{t("No results found.")}</p>}
+        {!visible.length && <p className="p-2 text-muted-foreground text-xs">{"No results found."}</p>}
       </div>
       <NativeSelect
-        aria-label={t("Table of contents")}
+        aria-label={"Table of contents"}
         className="@3xl:hidden w-full min-w-0"
         value={active}
         onChange={(event) => jump(Number(event.target.value))}
       >
         <option value={-1} disabled>
-          {t("Table of contents")}
+          {"Table of contents"}
         </option>
         {sections.map(({ index, title, level }) => (
           <option value={index} key={index}>
@@ -174,7 +173,7 @@ function ReportReader({ report, viewport }: { report: string; viewport: React.Re
       {sections.length > 1 && <ReportContents sections={sections} active={active} jump={jump} />}
       <article
         ref={viewport}
-        aria-label={t("Report")}
+        aria-label={"Report"}
         onScroll={trackSection}
         className={cn(
           "relative h-(--reader-height) min-w-0 @3xl:flex-1 overflow-auto @3xl:px-8 px-4 py-5 [overflow-wrap:anywhere]",
@@ -213,15 +212,15 @@ export function ReportTab({ taskId }: { taskId: string }) {
     gcTime: 0,
   });
   const [raw, setRaw] = React.useState(false);
-  const toggleLabel = raw ? t("Preview") : t("View source");
+  const toggleLabel = raw ? "Preview" : "View source";
   const available = !!report.trim();
-  const refreshLabel = isError ? t("Retry") : t("Refresh");
+  const refreshLabel = isError ? "Retry" : "Refresh";
 
   return (
     <Card className="@container min-w-0 gap-0 py-0 [--reader-height:clamp(20rem,calc(100dvh-var(--task-header-h,10rem)-10rem),70dvh)]">
       <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b py-3">
         <CardTitle className="flex items-center gap-2 text-sm">
-          <FileTextIcon className="size-4 shrink-0" /> {t("Penetration test report (Markdown)")}
+          <FileTextIcon className="size-4 shrink-0" /> {"Penetration test report (Markdown)"}
         </CardTitle>
         <div className="flex flex-wrap items-center gap-1">
           {available && (
@@ -229,8 +228,8 @@ export function ReportTab({ taskId }: { taskId: string }) {
               <Button
                 size="icon-sm"
                 variant="ghost"
-                title={t("Back to top")}
-                aria-label={t("Back to top")}
+                title={"Back to top"}
+                aria-label={"Back to top"}
                 onClick={() => viewport.current?.scrollTo({ top: 0 })}
               >
                 <ArrowUpToLineIcon />
@@ -238,8 +237,8 @@ export function ReportTab({ taskId }: { taskId: string }) {
               <Button
                 size="icon-sm"
                 variant="ghost"
-                title={t("Scroll to end")}
-                aria-label={t("Scroll to end")}
+                title={"Scroll to end"}
+                aria-label={"Scroll to end"}
                 onClick={() => viewport.current?.scrollTo({ top: viewport.current.scrollHeight })}
               >
                 <ArrowDownToLineIcon />
@@ -268,9 +267,9 @@ export function ReportTab({ taskId }: { taskId: string }) {
                 {raw ? <BookOpenIcon /> : <CodeIcon />}
                 <span className="@3xl:inline hidden">{toggleLabel}</span>
               </Button>
-              <CopyButton text={report} successMessage={t("Markdown copied")} />
-              <Button size="sm" aria-label={`${t("Download")} .md`} onClick={() => downloadReport(taskId, report)}>
-                <DownloadIcon /> <span className="@sm:inline hidden">{t("Download")}</span> .md
+              <CopyButton text={report} successMessage={"Markdown copied"} />
+              <Button size="sm" aria-label={`${"Download"} .md`} onClick={() => downloadReport(taskId, report)}>
+                <DownloadIcon /> <span className="@sm:inline hidden">{"Download"}</span> .md
               </Button>
             </>
           )}
@@ -278,12 +277,12 @@ export function ReportTab({ taskId }: { taskId: string }) {
       </CardHeader>
       {isError && (
         <p role="alert" className="border-b bg-destructive/5 px-4 py-3 text-destructive text-sm">
-          {available ? t("Refresh failed. Showing the previous report.") : t("Could not load the report.")}
+          {available ? "Refresh failed. Showing the previous report." : "Could not load the report."}
         </p>
       )}
       {available && !raw && <ReportReader key={taskId} report={report} viewport={viewport} />}
       {available && raw && (
-        <article ref={viewport} aria-label={t("Source")} className="h-(--reader-height) overflow-auto bg-muted/25 p-4">
+        <article ref={viewport} aria-label={"Source"} className="h-(--reader-height) overflow-auto bg-muted/25 p-4">
           <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed [overflow-wrap:anywhere]">{report}</pre>
         </article>
       )}
@@ -293,7 +292,7 @@ export function ReportTab({ taskId }: { taskId: string }) {
           className="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground text-sm"
         >
           <FileTextIcon className="size-8 opacity-40" />
-          {isFetching ? t("Loading…") : t("No report yet")}
+          {isFetching ? "Loading…" : "No report yet"}
         </div>
       )}
     </Card>

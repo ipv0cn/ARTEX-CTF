@@ -29,7 +29,6 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
-import { intlLocale, t } from "@/i18n";
 import { api, type TaskEgressView } from "@/lib/api";
 import {
   canSubmitWaiver,
@@ -81,26 +80,26 @@ function cacheHitRate(cacheRead: number, input: number): string {
 function scopeValue(row: TaskScopeRow): string {
   const formatted = formatScopeRowLabel(row);
   if (formatted) return formatted;
-  if (row.company_id) return row.company_name?.trim() ? row.company_name : t("Company #{id}", { id: row.company_id });
+  if (row.company_id) return row.company_name?.trim() ? row.company_name : `Company #${String(row.company_id)}`;
   return "—";
 }
 
 const SCOPE_KIND_LABELS: Record<TaskScopeRow["kind"], string> = {
-  company: t("Company"),
-  root_domain: t("Root domain"),
-  subdomain: t("Subdomain"),
-  exact_host: t("Exact host"),
+  company: "Company",
+  root_domain: "Root domain",
+  subdomain: "Subdomain",
+  exact_host: "Exact host",
   ip: "IP",
   cidr: "CIDR",
   icp: "ICP",
-  keyword: t("Keyword"),
+  keyword: "Keyword",
 };
 
 const SCOPE_SOURCE_LABELS: Record<TaskScopeRow["source"], string> = {
-  auto: t("Auto"),
-  agent: t("Agent"),
-  manual: t("Manual"),
-  turbo: t("Turbo"),
+  auto: "Auto",
+  agent: "Agent",
+  manual: "Manual",
+  turbo: "Turbo",
 };
 
 function StatCard({
@@ -190,7 +189,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       dispatch({ type: "goalAdded" });
       await loadGoals();
     } catch (e) {
-      dispatch({ type: "request/failed", key: "goals", error: e instanceof Error ? e.message : t("Failed to add") });
+      dispatch({ type: "request/failed", key: "goals", error: e instanceof Error ? e.message : "Failed to add" });
     } finally {
       dispatch({ type: "request/finished", key: "goals" });
     }
@@ -205,7 +204,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       dispatch({ type: "goalEditCancelled" });
       await loadGoals();
     } catch (e) {
-      dispatch({ type: "request/failed", key: "goals", error: e instanceof Error ? e.message : t("Failed to save") });
+      dispatch({ type: "request/failed", key: "goals", error: e instanceof Error ? e.message : "Failed to save" });
     } finally {
       dispatch({ type: "request/finished", key: "goals" });
     }
@@ -233,7 +232,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       setGoalWaiveReason("");
       await loadGoals();
     } catch (e) {
-      setGoalWaiveErr(e instanceof Error ? e.message : t("Failed to save"));
+      setGoalWaiveErr(e instanceof Error ? e.message : "Failed to save");
     } finally {
       setGoalWaiveBusy(false);
     }
@@ -260,7 +259,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       dispatch({
         type: "request/failed",
         key: "constraints",
-        error: e instanceof Error ? e.message : t("Failed to add"),
+        error: e instanceof Error ? e.message : "Failed to add",
       });
     } finally {
       dispatch({ type: "request/finished", key: "constraints" });
@@ -279,7 +278,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       dispatch({
         type: "request/failed",
         key: "constraints",
-        error: e instanceof Error ? e.message : t("Failed to save"),
+        error: e instanceof Error ? e.message : "Failed to save",
       });
     } finally {
       dispatch({ type: "request/finished", key: "constraints" });
@@ -307,7 +306,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
           dispatch({
             type: "request/failed",
             key: "scope",
-            error: t("Port must be 1–65535 (or http/https)."),
+            error: "Port must be 1–65535 (or http/https).",
           });
           return;
         }
@@ -318,7 +317,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
         dispatch({
           type: "request/failed",
           key: "scope",
-          error: t("Port must be 1–65535 (or http/https)."),
+          error: "Port must be 1–65535 (or http/https).",
         });
         return;
       }
@@ -326,10 +325,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
         dispatch({
           type: "request/failed",
           key: "scope",
-          error: t("Value port ({inline}) conflicts with port field ({explicit}).", {
-            inline: split.port,
-            explicit: explicitPort,
-          }),
+          error: `Value port (${String(split.port)}) conflicts with port field (${String(explicitPort)}).`,
         });
         return;
       }
@@ -345,7 +341,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       dispatch({ type: "scopeAdded" });
       await loadScope();
     } catch (e) {
-      dispatch({ type: "request/failed", key: "scope", error: e instanceof Error ? e.message : t("Failed to add") });
+      dispatch({ type: "request/failed", key: "scope", error: e instanceof Error ? e.message : "Failed to add" });
     } finally {
       dispatch({ type: "request/finished", key: "scope" });
     }
@@ -503,24 +499,24 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <TargetIcon className="size-4 text-primary" /> {t("Task description & goal")}
+            <TargetIcon className="size-4 text-primary" /> {"Task description & goal"}
           </CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <div className="text-xs font-medium text-muted-foreground">{t("Description")}</div>
+            <div className="text-xs font-medium text-muted-foreground">{"Description"}</div>
             <p className="text-sm whitespace-pre-wrap break-words">{task?.description?.trim() || "—"}</p>
           </div>
           <div className="flex flex-col gap-1.5">
-            <div className="text-xs font-medium text-muted-foreground">{t("Goal")}</div>
+            <div className="text-xs font-medium text-muted-foreground">{"Goal"}</div>
             <p className="text-sm whitespace-pre-wrap break-words">{task?.goal?.trim() || "—"}</p>
           </div>
           <div className="flex flex-col gap-1.5 sm:col-span-2">
-            <div className="text-xs font-medium text-muted-foreground">{t("Worker memory profile")}</div>
+            <div className="text-xs font-medium text-muted-foreground">{"Worker memory profile"}</div>
             <div>
               {task?.id === taskId ? (
                 <Badge variant={task.worker_memory_profile === "heavy" ? "default" : "secondary"}>
-                  {task.worker_memory_profile === "heavy" ? t("Heavy") : t("Standard")}
+                  {task.worker_memory_profile === "heavy" ? "Heavy" : "Standard"}
                 </Badge>
               ) : (
                 <span className="text-sm text-muted-foreground">—</span>
@@ -534,11 +530,9 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <ListChecksIcon className="size-4 text-primary" /> {t("Goal management")}
+            <ListChecksIcon className="size-4 text-primary" /> {"Goal management"}
             <span className="text-muted-foreground text-xs font-normal">
-              {t("(final verifiable goals, {count} in total; adds/edits notify the planner and revive the task)", {
-                count: goals.length,
-              })}
+              {`(final verifiable goals, ${String(goals.length)} in total; adds/edits notify the planner and revive the task)`}
             </span>
           </CardTitle>
         </CardHeader>
@@ -547,7 +541,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
           <div className="flex flex-wrap items-center gap-2">
             <Input
               className="h-7 min-w-56 flex-1 text-sm"
-              placeholder={t("Add a goal, e.g. 'gain unauthorized access with an admin account'")}
+              placeholder={"Add a goal, e.g. 'gain unauthorized access with an admin account'"}
               value={goalText}
               onChange={(e) => dispatch({ type: "goalFormChanged", patch: { text: e.target.value } })}
               onKeyDown={(e) => {
@@ -557,7 +551,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
             />
             <Input
               className="h-7 w-32 text-sm"
-              placeholder={t("Vulnerability class (optional)")}
+              placeholder={"Vulnerability class (optional)"}
               value={goalVuln}
               onChange={(e) => dispatch({ type: "goalFormChanged", patch: { vulnclass: e.target.value } })}
               onKeyDown={(e) => {
@@ -566,7 +560,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
               disabled={goalBusy}
             />
             <Button size="sm" variant="outline" disabled={goalBusy || !goalText.trim()} onClick={() => void addGoal()}>
-              <PlusIcon className="size-3.5" /> {t("Add")}
+              <PlusIcon className="size-3.5" /> {"Add"}
             </Button>
             {goalErr && <span className="text-xs text-red-500">{goalErr}</span>}
           </div>
@@ -579,7 +573,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                     <Input
                       className="h-7 flex-1 text-sm"
                       maxLength={MAX_WAIVER_REASON_LEN}
-                      placeholder={t("Reason for waiving (required, max 500 chars)")}
+                      placeholder={"Reason for waiving (required, max 500 chars)"}
                       value={goalWaiveReason}
                       disabled={goalWaiveBusy}
                       onChange={(e) => setGoalWaiveReason(e.target.value)}
@@ -595,7 +589,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                       disabled={goalWaiveBusy || !canSubmitWaiver(goalWaiveReason)}
                       onClick={() => void waiveGoal(g)}
                     >
-                      {t("Confirm waive")}
+                      {"Confirm waive"}
                     </Button>
                     <Button
                       size="sm"
@@ -604,7 +598,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                       disabled={goalWaiveBusy}
                       onClick={() => setGoalWaiveId(null)}
                     >
-                      {t("Cancel")}
+                      {"Cancel"}
                     </Button>
                     {goalWaiveErr && <span className="text-xs text-red-500">{goalWaiveErr}</span>}
                   </div>
@@ -623,7 +617,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                     />
                     <Input
                       className="h-7 w-32 text-sm"
-                      placeholder={t("Vulnerability class (optional)")}
+                      placeholder={"Vulnerability class (optional)"}
                       value={editVuln}
                       onChange={(e) => dispatch({ type: "goalEditorChanged", patch: { vulnclass: e.target.value } })}
                       onKeyDown={(e) => {
@@ -665,7 +659,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                         className="text-muted-foreground max-w-64 shrink-0 truncate text-xs"
                         title={[g.waiver_reason, g.waived_by, g.waived_at].filter(Boolean).join(" · ")}
                       >
-                        {g.waiver_reason ? `${t("Abandoned")}: ${g.waiver_reason}` : t("Abandoned")}
+                        {g.waiver_reason ? `${"Abandoned"}: ${g.waiver_reason}` : "Abandoned"}
                         {g.waived_by ? ` — ${g.waived_by}` : ""}
                         {g.waived_at ? `, ${g.waived_at}` : ""}
                       </span>
@@ -676,7 +670,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                         variant="ghost"
                         className="h-6 shrink-0 px-1.5"
                         disabled={goalBusy}
-                        title={t("Waive")}
+                        title={"Waive"}
                         onClick={() => {
                           setGoalWaiveId(g.id);
                           setGoalWaiveReason("");
@@ -712,9 +706,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
             </div>
           ) : (
             <p className="text-muted-foreground text-sm">
-              {t(
-                "No goals yet. Once added, the planner dispatches exploration intents from them and judges completion.",
-              )}
+              {"No goals yet. Once added, the planner dispatches exploration intents from them and judges completion."}
             </p>
           )}
         </CardContent>
@@ -725,12 +717,9 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <ShieldAlertIcon className="size-4 text-amber-500" /> {t("Operation constraints")}
+            <ShieldAlertIcon className="size-4 text-amber-500" /> {"Operation constraints"}
             <span className="text-muted-foreground text-xs font-normal">
-              {t(
-                "(bounds planner/worker exploration, {count} in total; changes take effect at the next planning round)",
-                { count: constraints.length },
-              )}
+              {`(bounds planner/worker exploration, ${String(constraints.length)} in total; changes take effect at the next planning round)`}
             </span>
           </CardTitle>
         </CardHeader>
@@ -744,12 +733,12 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                 dispatch({ type: "constraintFormChanged", patch: { kind: e.target.value as TaskConstraint["kind"] } })
               }
             >
-              <NativeSelectOption value="deny">{t("Deny")}</NativeSelectOption>
-              <NativeSelectOption value="allow">{t("Allow")}</NativeSelectOption>
+              <NativeSelectOption value="deny">{"Deny"}</NativeSelectOption>
+              <NativeSelectOption value="allow">{"Allow"}</NativeSelectOption>
             </NativeSelect>
             <Input
               className="h-7 min-w-56 flex-1 text-sm"
-              placeholder={t("One operation constraint, e.g. 'test only the current port, do not scan other ports'")}
+              placeholder={"One operation constraint, e.g. 'test only the current port, do not scan other ports'"}
               value={conText}
               onChange={(e) => dispatch({ type: "constraintFormChanged", patch: { text: e.target.value } })}
               onKeyDown={(e) => {
@@ -763,7 +752,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
               disabled={conBusy || !conText.trim()}
               onClick={() => void addConstraint()}
             >
-              <PlusIcon className="size-3.5" /> {t("Add")}
+              <PlusIcon className="size-3.5" /> {"Add"}
             </Button>
             {conErr && <span className="text-xs text-red-500">{conErr}</span>}
           </div>
@@ -783,8 +772,8 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                         })
                       }
                     >
-                      <NativeSelectOption value="deny">{t("Deny")}</NativeSelectOption>
-                      <NativeSelectOption value="allow">{t("Allow")}</NativeSelectOption>
+                      <NativeSelectOption value="deny">{"Deny"}</NativeSelectOption>
+                      <NativeSelectOption value="allow">{"Allow"}</NativeSelectOption>
                     </NativeSelect>
                     <Input
                       className="h-7 min-w-56 flex-1 text-sm"
@@ -825,7 +814,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                           : "bg-red-500/15 text-red-600 dark:text-red-400"
                       }`}
                     >
-                      {c.kind === "allow" ? t("Allow") : t("Deny")}
+                      {c.kind === "allow" ? "Allow" : "Deny"}
                     </span>
                     <span className="min-w-0 flex-1 break-words">{c.text}</span>
                     <Button
@@ -852,9 +841,9 @@ export function OverviewTab({ taskId }: { taskId: string }) {
             </div>
           ) : (
             <p className="text-muted-foreground text-sm">
-              {t(
-                "No operation constraints yet. They are extracted automatically from the description/goal at task creation; you can also add, edit, or delete them here to bound which operations are allowed/denied.",
-              )}
+              {
+                "No operation constraints yet. They are extracted automatically from the description/goal at task creation; you can also add, edit, or delete them here to bound which operations are allowed/denied."
+              }
             </p>
           )}
         </CardContent>
@@ -864,8 +853,8 @@ export function OverviewTab({ taskId }: { taskId: string }) {
         <Card>
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-              <TargetIcon className="size-4 text-sky-500" /> {t("Coverage frontier")}
-              <Badge variant="secondary">{t("Coverage mode")}</Badge>
+              <TargetIcon className="size-4 text-sky-500" /> {"Coverage frontier"}
+              <Badge variant="secondary">{"Coverage mode"}</Badge>
               {frontier.coverage_profile && <Badge variant="outline">{frontier.coverage_profile}</Badge>}
             </CardTitle>
           </CardHeader>
@@ -875,20 +864,17 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                 {frontierPct != null ? `${frontierPct}%` : "—"}
               </span>
               <span className="text-muted-foreground text-sm tabular-nums">
-                {t("Closed {closed} / {total}", {
-                  closed: Math.max(0, frontier.total_count - frontier.open_count),
-                  total: frontier.total_count,
-                })}
+                {`Closed ${String(Math.max(0, frontier.total_count - frontier.open_count))} / ${String(frontier.total_count)}`}
               </span>
               <span className="text-muted-foreground text-xs tabular-nums">
-                {t("Open: {open}", { open: frontier.open_count })}
+                {`Open: ${String(frontier.open_count)}`}
               </span>
             </div>
             {frontierPct != null && <Progress value={frontierPct} />}
             {frontier.capped && (
               <p className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
                 <AlertTriangleIcon className="size-3.5 shrink-0" />
-                {t("Frontier cell cap reached; additional surfaces may not be tracked.")}
+                {"Frontier cell cap reached; additional surfaces may not be tracked."}
               </p>
             )}
             {Object.keys(frontier.counts_by_state ?? {}).length > 0 && (
@@ -903,7 +889,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
             )}
             {frontier.top_uncovered.length > 0 ? (
               <div className="flex flex-col gap-2">
-                <span className="text-xs font-medium">{t("Top uncovered blind spots")}</span>
+                <span className="text-xs font-medium">{"Top uncovered blind spots"}</span>
                 <div className="flex flex-col gap-1.5">
                   {frontier.top_uncovered.map((cell) => {
                     const key = frontierCellKey(cell);
@@ -939,17 +925,17 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                             disabled={waiveBusy}
                             onClick={() => dispatch({ type: "frontierWaiveOpened", cell })}
                           >
-                            {t("Waive")}
+                            {"Waive"}
                           </Button>
                         </div>
                         {selected && (
                           <div className="flex flex-col gap-2 border-t pt-2">
-                            <span className="font-medium">{t("Waive frontier cell")}</span>
+                            <span className="font-medium">{"Waive frontier cell"}</span>
                             <div className="flex flex-wrap items-center gap-2">
                               <Input
                                 className="h-7 flex-1 text-xs"
                                 maxLength={MAX_WAIVER_REASON_LEN}
-                                placeholder={t("Reason for waiving (required, max 500 chars)")}
+                                placeholder={"Reason for waiving (required, max 500 chars)"}
                                 value={waiveReason}
                                 disabled={waiveBusy}
                                 onChange={(e) =>
@@ -967,7 +953,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                                 disabled={waiveBusy || !canSubmitWaiver(waiveReason)}
                                 onClick={() => void submitFrontierWaive()}
                               >
-                                {t("Confirm waive")}
+                                {"Confirm waive"}
                               </Button>
                               <Button
                                 type="button"
@@ -977,7 +963,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                                 disabled={waiveBusy}
                                 onClick={() => dispatch({ type: "frontierWaiveClosed" })}
                               >
-                                {t("Cancel")}
+                                {"Cancel"}
                               </Button>
                             </div>
                             {waiveErr && <p className="text-xs text-red-500">{waiveErr}</p>}
@@ -989,7 +975,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                 </div>
               </div>
             ) : (
-              <p className="text-muted-foreground text-xs">{t("All tracked frontier cells are covered or waived.")}</p>
+              <p className="text-muted-foreground text-xs">{"All tracked frontier cells are covered or waived."}</p>
             )}
           </CardContent>
         </Card>
@@ -998,9 +984,9 @@ export function OverviewTab({ taskId }: { taskId: string }) {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <TargetIcon className="size-4 text-emerald-500" /> {t("Asset test coverage")}
+              <TargetIcon className="size-4 text-emerald-500" /> {"Asset test coverage"}
               <span className="text-muted-foreground text-xs font-normal">
-                {t("(rough estimate, for reference only)")}
+                {"(rough estimate, for reference only)"}
               </span>
             </CardTitle>
           </CardHeader>
@@ -1010,7 +996,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                 {coverage.pct != null ? Math.round(coverage.pct * 100) + "%" : "—"}
               </span>
               <span className="text-muted-foreground text-sm">
-                {t("Tested {tested} / in scope {total}", { tested: coverage.tested, total: coverage.denominator })}
+                {`Tested ${String(coverage.tested)} / in scope ${String(coverage.denominator)}`}
               </span>
             </div>
             {coverage.pct != null && <Progress value={Math.round(coverage.pct * 100)} />}
@@ -1034,11 +1020,11 @@ export function OverviewTab({ taskId }: { taskId: string }) {
             )}
             {coverage.gaps && (
               <div className="text-xs">
-                <span className="font-medium">{t("Coverage gaps: {count}", { count: coverage.gaps.length })}</span>
+                <span className="font-medium">{`Coverage gaps: ${String(coverage.gaps.length)}`}</span>
                 <ul className="text-muted-foreground mt-1 list-disc ps-4">
                   {coverage.gaps.map((g, i) => (
                     <li key={i}>
-                      {t(g.kind)} {g.surface ? g.surface + " " : ""}
+                      {g.kind} {g.surface ? g.surface + " " : ""}
                       {g.risk_area}
                       {g.vector ? ` [vector=${g.vector}]` : ""}
                     </li>
@@ -1053,11 +1039,9 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <CoinsIcon className="size-4 text-amber-500" /> {t("LLM token usage")}
+            <CoinsIcon className="size-4 text-amber-500" /> {"LLM token usage"}
             <span className="text-muted-foreground text-xs font-normal">
-              {tokenTotals.calls > 0
-                ? t("(per model, {count} calls in total)", { count: tokenTotals.calls })
-                : t("(per model)")}
+              {tokenTotals.calls > 0 ? `(per model, ${String(tokenTotals.calls)} calls in total)` : "(per model)"}
             </span>
           </CardTitle>
         </CardHeader>
@@ -1067,19 +1051,19 @@ export function OverviewTab({ taskId }: { taskId: string }) {
               {/* Totals overview */}
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
                 <span className="tabular-nums">
-                  <span className="text-muted-foreground">{t("Input")} </span>
+                  <span className="text-muted-foreground">{"Input"} </span>
                   <span className="font-semibold">{formatTokens(tokenTotals.input)}</span>
                 </span>
                 <span className="tabular-nums">
-                  <span className="text-muted-foreground">{t("Output")} </span>
+                  <span className="text-muted-foreground">{"Output"} </span>
                   <span className="font-semibold">{formatTokens(tokenTotals.output)}</span>
                 </span>
                 <span className="tabular-nums">
-                  <span className="text-muted-foreground">{t("Cache read")} </span>
+                  <span className="text-muted-foreground">{"Cache read"} </span>
                   <span className="font-semibold">{formatTokens(tokenTotals.cacheRead)}</span>
                 </span>
                 <span className="tabular-nums">
-                  <span className="text-muted-foreground">{t("Cache hit rate")} </span>
+                  <span className="text-muted-foreground">{"Cache hit rate"} </span>
                   <span className="font-semibold text-emerald-500">
                     {cacheHitRate(tokenTotals.cacheRead, tokenTotals.input)}
                   </span>
@@ -1090,12 +1074,12 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-muted-foreground border-b text-start text-xs">
-                      <th className="py-1.5 pe-3 font-medium">{t("Model")}</th>
-                      <th className="py-1.5 pe-3 text-end font-medium">{t("Calls")}</th>
-                      <th className="py-1.5 pe-3 text-end font-medium">{t("Input")}</th>
-                      <th className="py-1.5 pe-3 text-end font-medium">{t("Output")}</th>
-                      <th className="py-1.5 pe-3 text-end font-medium">{t("Cache read")}</th>
-                      <th className="py-1.5 text-end font-medium">{t("Hit rate")}</th>
+                      <th className="py-1.5 pe-3 font-medium">{"Model"}</th>
+                      <th className="py-1.5 pe-3 text-end font-medium">{"Calls"}</th>
+                      <th className="py-1.5 pe-3 text-end font-medium">{"Input"}</th>
+                      <th className="py-1.5 pe-3 text-end font-medium">{"Output"}</th>
+                      <th className="py-1.5 pe-3 text-end font-medium">{"Cache read"}</th>
+                      <th className="py-1.5 text-end font-medium">{"Hit rate"}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1119,7 +1103,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
             </>
           ) : (
             <p className="text-muted-foreground text-sm">
-              {t("No LLM usage yet (the task has made no calls, or records are still being written).")}
+              {"No LLM usage yet (the task has made no calls, or records are still being written)."}
             </p>
           )}
         </CardContent>
@@ -1128,11 +1112,9 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <ShieldCheckIcon className="size-4 text-emerald-500" /> {t("Test scope")}
+            <ShieldCheckIcon className="size-4 text-emerald-500" /> {"Test scope"}
             <span className="text-muted-foreground text-xs font-normal">
-              {t("(coverage scope; only approved entries grant worker egress, {count} in total)", {
-                count: scope.length,
-              })}
+              {`(coverage scope; only approved entries grant worker egress, ${String(scope.length)} in total)`}
             </span>
           </CardTitle>
         </CardHeader>
@@ -1146,27 +1128,27 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                 dispatch({ type: "scopeFormChanged", patch: { kind: e.target.value as TaskScopeRow["kind"] } })
               }
             >
-              <NativeSelectOption value="root_domain">{t("Root domain")}</NativeSelectOption>
-              <NativeSelectOption value="subdomain">{t("Subdomain")}</NativeSelectOption>
-              <NativeSelectOption value="exact_host">{t("Exact host")}</NativeSelectOption>
+              <NativeSelectOption value="root_domain">{"Root domain"}</NativeSelectOption>
+              <NativeSelectOption value="subdomain">{"Subdomain"}</NativeSelectOption>
+              <NativeSelectOption value="exact_host">{"Exact host"}</NativeSelectOption>
               <NativeSelectOption value="ip">IP</NativeSelectOption>
               <NativeSelectOption value="cidr">CIDR</NativeSelectOption>
               <NativeSelectOption value="icp">ICP</NativeSelectOption>
-              <NativeSelectOption value="keyword">{t("Keyword")}</NativeSelectOption>
-              <NativeSelectOption value="company">{t("Company")}</NativeSelectOption>
+              <NativeSelectOption value="keyword">{"Keyword"}</NativeSelectOption>
+              <NativeSelectOption value="company">{"Company"}</NativeSelectOption>
             </NativeSelect>
             <Input
               className="h-7 w-60 text-sm"
               placeholder={
                 scopeKind === "company"
-                  ? t("Company name or id")
+                  ? "Company name or id"
                   : scopeKind === "ip" || scopeKind === "cidr"
-                    ? t("e.g. 10.0.0.1:8080 or 10.0.0.0/24:443")
+                    ? "e.g. 10.0.0.1:8080 or 10.0.0.0/24:443"
                     : scopeKind === "icp"
-                      ? t("e.g. Beijing ICP No.12345678-1")
+                      ? "e.g. Beijing ICP No.12345678-1"
                       : scopeKind === "keyword"
-                        ? t("e.g. a company-name keyword")
-                        : t("e.g. example.com or example.com:8443")
+                        ? "e.g. a company-name keyword"
+                        : "e.g. example.com or example.com:8443"
               }
               value={scopeValueInput}
               onChange={(e) => dispatch({ type: "scopeFormChanged", patch: { value: e.target.value } })}
@@ -1179,8 +1161,8 @@ export function OverviewTab({ taskId }: { taskId: string }) {
               <Input
                 className="h-7 w-28 text-sm"
                 inputMode="numeric"
-                aria-label={t("Port (optional)")}
-                placeholder={t("Port (optional)")}
+                aria-label={"Port (optional)"}
+                placeholder={"Port (optional)"}
                 value={scopePortInput}
                 onChange={(e) => dispatch({ type: "scopeFormChanged", patch: { port: e.target.value } })}
                 onKeyDown={(e) => {
@@ -1195,7 +1177,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
               disabled={scopeBusy || !scopeValueInput.trim()}
               onClick={() => void addScope()}
             >
-              <PlusIcon className="size-3.5" /> {t("Add")}
+              <PlusIcon className="size-3.5" /> {"Add"}
             </Button>
             {scopeErr && <span className="text-xs text-red-500">{scopeErr}</span>}
           </div>
@@ -1210,7 +1192,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                   <span className="min-w-0 flex-1 truncate font-mono text-xs">{scopeValue(row)}</span>
                   {row.port && row.port > 0 ? (
                     <Badge variant="outline" className="shrink-0 font-mono text-xs">
-                      {t("Port {port}", { port: row.port })}
+                      {`Port ${String(row.port)}`}
                     </Badge>
                   ) : null}
                   <span className="text-muted-foreground shrink-0 text-xs">{SCOPE_SOURCE_LABELS[row.source]}</span>
@@ -1224,14 +1206,14 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                       <Trash2Icon className="size-3.5 text-red-500" />
                     </Button>
                   ) : (
-                    <span className="text-muted-foreground shrink-0 text-xs">{t("Inherited")}</span>
+                    <span className="text-muted-foreground shrink-0 text-xs">{"Inherited"}</span>
                   )}
                 </div>
               ))}
             </div>
           ) : (
             <p className="text-muted-foreground text-sm">
-              {t("No test scope yet; once added it serves as the asset coverage denominator.")}
+              {"No test scope yet; once added it serves as the asset coverage denominator."}
             </p>
           )}
         </CardContent>
@@ -1244,12 +1226,12 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <ActivityIcon className="size-4 text-blue-500" /> {t("Heartbeat")}
+            <ActivityIcon className="size-4 text-blue-500" /> {"Heartbeat"}
           </CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <div>
-            <div className="text-xs text-muted-foreground">{t("Engine state")}</div>
+            <div className="text-xs text-muted-foreground">{"Engine state"}</div>
             <StatusBadge
               domain="engine"
               value={stats?.engine_mode ?? task?.engine_mode ?? "idle"}
@@ -1258,28 +1240,28 @@ export function OverviewTab({ taskId }: { taskId: string }) {
             />
           </div>
           <div>
-            <div className="text-xs text-muted-foreground">{t("Running workers")}</div>
+            <div className="text-xs text-muted-foreground">{"Running workers"}</div>
             <div className="mt-1 text-lg font-semibold tabular-nums">{running.length}</div>
           </div>
           <div>
-            <div className="text-xs text-muted-foreground">{t("Last activity")}</div>
+            <div className="text-xs text-muted-foreground">{"Last activity"}</div>
             <div className="mt-1 inline-flex items-center gap-1 text-sm">
               <ClockIcon className="size-3.5" />
-              {task?.last_activity ? new Date(task.last_activity).toLocaleTimeString(intlLocale) : "—"}
+              {task?.last_activity ? new Date(task.last_activity).toLocaleTimeString("en-US") : "—"}
             </div>
           </div>
           <div>
             <div className="text-xs text-muted-foreground">
-              {t("Goals {met}/{total}", { met: task?.goals_met ?? 0, total: task?.goals_total ?? 0 })}
+              {`Goals ${String(task?.goals_met ?? 0)}/${String(task?.goals_total ?? 0)}`}
             </div>
             <Progress value={goalsPct} className="mt-2" />
           </div>
           {task?.completed_unix && task.completed_unix > 0 ? (
             <div>
-              <div className="text-xs text-muted-foreground">{t("Completed at")}</div>
+              <div className="text-xs text-muted-foreground">{"Completed at"}</div>
               <div className="mt-1 inline-flex items-center gap-1 text-sm">
                 <ClockIcon className="size-3.5" />
-                {new Date(task.completed_unix * 1000).toLocaleString(intlLocale)}
+                {new Date(task.completed_unix * 1000).toLocaleString("en-US")}
               </div>
             </div>
           ) : null}
@@ -1291,7 +1273,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
-              <TargetIcon className="size-4" /> {t("Running intents")}
+              <TargetIcon className="size-4" /> {"Running intents"}
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
@@ -1301,32 +1283,32 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                 <span className="min-w-0 flex-1 truncate">{i.payload}</span>
               </div>
             ))}
-            {running.length === 0 && <p className="text-sm text-muted-foreground">{t("No running intents")}</p>}
+            {running.length === 0 && <p className="text-sm text-muted-foreground">{"No running intents"}</p>}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
-              <AlertTriangleIcon className="size-4 text-amber-500" /> {t("Needs attention")}
+              <AlertTriangleIcon className="size-4 text-amber-500" /> {"Needs attention"}
             </CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-3 text-sm">
             <div>
               <div className="text-2xl font-semibold tabular-nums text-red-600">{taskFindings.length}</div>
-              <div className="text-xs text-muted-foreground">{t("Confirmed vulnerabilities")}</div>
+              <div className="text-xs text-muted-foreground">{"Confirmed vulnerabilities"}</div>
             </div>
             <div>
               <div className="text-2xl font-semibold tabular-nums text-blue-600">{running.length}</div>
-              <div className="text-xs text-muted-foreground">{t("Running")}</div>
+              <div className="text-xs text-muted-foreground">{"Running"}</div>
             </div>
             <div>
               <div className="text-2xl font-semibold tabular-nums">{open.length}</div>
-              <div className="text-xs text-muted-foreground">{t("frontier open")}</div>
+              <div className="text-xs text-muted-foreground">{"frontier open"}</div>
             </div>
             <div>
               <div className="text-2xl font-semibold tabular-nums text-red-600">{blocked.length}</div>
-              <div className="text-xs text-muted-foreground">{t("Blocked intents")}</div>
+              <div className="text-xs text-muted-foreground">{"Blocked intents"}</div>
             </div>
           </CardContent>
         </Card>
@@ -1334,7 +1316,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
-              <BugIcon className="size-4 text-red-500" /> {t("Recent findings")}
+              <BugIcon className="size-4 text-red-500" /> {"Recent findings"}
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
@@ -1344,7 +1326,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                 <span className="min-w-0 flex-1 truncate">{f.summary}</span>
               </div>
             ))}
-            {taskFindings.length === 0 && <p className="text-sm text-muted-foreground">{t("No findings yet")}</p>}
+            {taskFindings.length === 0 && <p className="text-sm text-muted-foreground">{"No findings yet"}</p>}
           </CardContent>
         </Card>
       </div>
@@ -1355,14 +1337,14 @@ export function OverviewTab({ taskId }: { taskId: string }) {
         <Card className="border-red-500/30">
           <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
             <CardTitle className="flex items-center gap-2 text-sm">
-              <AlertTriangleIcon className="size-4 text-red-500" /> {t("Blocked/errored intents")}
+              <AlertTriangleIcon className="size-4 text-red-500" /> {"Blocked/errored intents"}
               <span className="text-xs font-normal text-muted-foreground">
-                {t("({count} in total, re-runnable)", { count: blocked.length })}
+                {`(${String(blocked.length)} in total, re-runnable)`}
               </span>
             </CardTitle>
             <Button size="sm" variant="outline" disabled={rerunning.has("__all__")} onClick={() => void rerunAll()}>
               <RefreshCwIcon className={`size-3.5 ${rerunning.has("__all__") ? "animate-spin" : ""}`} />
-              {t("Re-run all")}
+              {"Re-run all"}
             </Button>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
@@ -1378,15 +1360,13 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                   onClick={() => void rerunOne(i.id)}
                 >
                   <RefreshCwIcon className={`size-3 ${rerunning.has(i.id) ? "animate-spin" : ""}`} />
-                  {t("Re-run")}
+                  {"Re-run"}
                 </Button>
               </div>
             ))}
             {blocked.length > 20 && (
               <p className="text-xs text-muted-foreground">
-                {t('Only the first 20 are shown; click "Re-run all" to handle the remaining {count}.', {
-                  count: blocked.length - 20,
-                })}
+                {`Only the first 20 are shown; click "Re-run all" to handle the remaining ${String(blocked.length - 20)}.`}
               </p>
             )}
           </CardContent>
@@ -1395,13 +1375,13 @@ export function OverviewTab({ taskId }: { taskId: string }) {
 
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-        <StatCard label={t("Open intents")} value={open.length} icon={ShieldCheckIcon} sub={t("frontier open")} />
-        <StatCard label={t("Confirmed findings")} value={taskFindings.length} icon={BugIcon} sub={t("this task")} />
+        <StatCard label={"Open intents"} value={open.length} icon={ShieldCheckIcon} sub={"frontier open"} />
+        <StatCard label={"Confirmed findings"} value={taskFindings.length} icon={BugIcon} sub={"this task"} />
         <StatCard
-          label={t("Total intents")}
+          label={"Total intents"}
           value={intents.length}
           icon={AlertTriangleIcon}
-          sub={t("all intents of this task")}
+          sub={"all intents of this task"}
         />
       </div>
     </div>
@@ -1466,10 +1446,10 @@ function TaskEgressCard({ taskId }: { taskId: string }) {
     <Card>
       <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
         <CardTitle className="flex items-center gap-2 text-base">
-          <ShieldCheckIcon className="size-4 text-emerald-500" /> {t("Task egress")}
+          <ShieldCheckIcon className="size-4 text-emerald-500" /> {"Task egress"}
           {view?.sandbox_mode ? <Badge variant="secondary">{view.sandbox_mode}</Badge> : null}
         </CardTitle>
-        <Button size="icon-xs" variant="ghost" aria-label={t("Refresh")} disabled={busy} onClick={() => void load()}>
+        <Button size="icon-xs" variant="ghost" aria-label={"Refresh"} disabled={busy} onClick={() => void load()}>
           <RefreshCwIcon className={busy ? "animate-spin" : undefined} />
         </Button>
       </CardHeader>
@@ -1478,7 +1458,7 @@ function TaskEgressCard({ taskId }: { taskId: string }) {
         {view?.scope_error ? <p className="text-xs text-amber-600 dark:text-amber-400">{view.scope_error}</p> : null}
 
         <div className="flex flex-col gap-1.5">
-          <div className="text-muted-foreground text-xs">{t("Enforced allowlist")}</div>
+          <div className="text-muted-foreground text-xs">{"Enforced allowlist"}</div>
           {domains.length + cidrs.length > 0 ? (
             <div className="flex flex-wrap gap-1">
               {[...domains, ...cidrs].map((value) => (
@@ -1489,12 +1469,12 @@ function TaskEgressCard({ taskId }: { taskId: string }) {
             </div>
           ) : (
             <p className="text-xs text-amber-600 dark:text-amber-400">
-              {t("The allowlist is empty: the proxy denies every connection until an operator approves task scope.")}
+              {"The allowlist is empty: the proxy denies every connection until an operator approves task scope."}
             </p>
           )}
           {allowRuleCount > 0 ? (
             <p className="text-muted-foreground text-xs">
-              {t("Task allow rules also grant egress: {count}.", { count: allowRuleCount })}
+              {`Task allow rules also grant egress: ${String(allowRuleCount)}.`}
             </p>
           ) : null}
         </div>
@@ -1503,11 +1483,11 @@ function TaskEgressCard({ taskId }: { taskId: string }) {
           {view?.audit_written ? (
             <span>
               {formatBytes(view.audit_size)} ·{" "}
-              {view.audit_mtime ? new Date(view.audit_mtime).toLocaleString(intlLocale) : "—"} ·{" "}
-              {t("decisions from egress.jsonl")}
+              {view.audit_mtime ? new Date(view.audit_mtime).toLocaleString("en-US") : "—"} ·{" "}
+              {"decisions from egress.jsonl"}
             </span>
           ) : (
-            <span>{t("The per-task audit file is not being written yet.")}</span>
+            <span>{"The per-task audit file is not being written yet."}</span>
           )}
         </div>
 
@@ -1528,32 +1508,32 @@ function TaskEgressCard({ taskId }: { taskId: string }) {
             ))}
           </div>
         ) : (
-          <p className="text-muted-foreground text-xs">{t("No decisions recorded yet.")}</p>
+          <p className="text-muted-foreground text-xs">{"No decisions recorded yet."}</p>
         )}
-        {olderHidden ? <p className="text-muted-foreground text-xs">{t("Older entries are not shown.")}</p> : null}
+        {olderHidden ? <p className="text-muted-foreground text-xs">{"Older entries are not shown."}</p> : null}
       </CardContent>
     </Card>
   );
 }
 
 const JEPA_MODE_LABELS: Record<string, string> = {
-  off: t("Off"),
-  shadow: t("Shadow"),
-  active: t("Active"),
+  off: "Off",
+  shadow: "Shadow",
+  active: "Active",
 };
 
 // Operator wording of the world model service state the backend reports.
 const JEPA_SERVICE_LABELS: Record<string, string> = {
-  off: t("Not used"),
-  closed: t("Reachable"),
-  open: t("Unreachable"),
-  half_open: t("Retrying"),
+  off: "Not used",
+  closed: "Reachable",
+  open: "Unreachable",
+  half_open: "Retrying",
 };
 
 const JEPA_SURPRISE_LABELS: Record<string, string> = {
-  structural_shift: t("Structure changed"),
-  status_shift: t("Status changed"),
-  new_route: t("New route"),
+  structural_shift: "Structure changed",
+  status_shift: "Status changed",
+  new_route: "New route",
 };
 
 const jepaSurprisesShown = 5;
@@ -1584,27 +1564,27 @@ function TaskJepaCard({ taskId }: { taskId: string }) {
   if (status.mode === "off" && !status.recording && counters.observed === 0 && surprises.length === 0) return null;
 
   const cells: [string, number][] = [
-    [t("Exchanges read"), counters.observed],
-    [t("Calls scored"), counters.advised],
-    [t("Held back, no change expected"), counters.pruned_noop],
-    [t("Held back, refusal expected"), counters.pruned_block],
-    [t("Surprises"), counters.surprises],
-    [t("Surprises filtered out"), counters.suppressed],
+    ["Exchanges read", counters.observed],
+    ["Calls scored", counters.advised],
+    ["Held back, no change expected", counters.pruned_noop],
+    ["Held back, refusal expected", counters.pruned_block],
+    ["Surprises", counters.surprises],
+    ["Surprises filtered out", counters.suppressed],
   ];
-  if (status.recording) cells.push([t("Transitions written (all tasks)"), status.transitions_written]);
+  if (status.recording) cells.push(["Transitions written (all tasks)", status.transitions_written]);
   const dropping = status.recording && (status.transitions_dropped > 0 || status.exchanges_dropped > 0);
 
   const compared = calibration.compared;
   const calibrationCells: [string, string | number][] =
     compared > 0
       ? [
-          [t("Transitions compared"), compared],
-          [t("Mean uncertainty"), (calibration.uncertainty_sum / compared).toFixed(2)],
-          [t("Mean surprise"), (calibration.surprise_sum / compared).toFixed(2)],
-          [t("No-change precision"), jepaRate(calibration.noop_hit, calibration.noop_false)],
-          [t("No-change recall"), jepaRate(calibration.noop_hit, calibration.noop_miss)],
-          [t("Refusal precision"), jepaRate(calibration.block_hit, calibration.block_false)],
-          [t("Refusal recall"), jepaRate(calibration.block_hit, calibration.block_miss)],
+          ["Transitions compared", compared],
+          ["Mean uncertainty", (calibration.uncertainty_sum / compared).toFixed(2)],
+          ["Mean surprise", (calibration.surprise_sum / compared).toFixed(2)],
+          ["No-change precision", jepaRate(calibration.noop_hit, calibration.noop_false)],
+          ["No-change recall", jepaRate(calibration.noop_hit, calibration.noop_miss)],
+          ["Refusal precision", jepaRate(calibration.block_hit, calibration.block_false)],
+          ["Refusal recall", jepaRate(calibration.block_hit, calibration.block_miss)],
         ]
       : [];
 
@@ -1614,7 +1594,7 @@ function TaskJepaCard({ taskId }: { taskId: string }) {
     <Card>
       <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
         <CardTitle className="flex items-center gap-2 text-base">
-          <ActivityIcon className="size-4 text-violet-500" /> {t("World model")}
+          <ActivityIcon className="size-4 text-violet-500" /> {"World model"}
           <Badge variant="secondary">{JEPA_MODE_LABELS[status.mode] ?? status.mode}</Badge>
           <Badge variant={jepaServiceVariant(status.service)}>
             {JEPA_SERVICE_LABELS[status.service] ?? status.service}
@@ -1623,7 +1603,7 @@ function TaskJepaCard({ taskId }: { taskId: string }) {
         <Button
           size="icon-xs"
           variant="ghost"
-          aria-label={t("Refresh")}
+          aria-label={"Refresh"}
           disabled={jepa.isFetching}
           onClick={() => void jepa.refetch()}
         >
@@ -1635,16 +1615,16 @@ function TaskJepaCard({ taskId }: { taskId: string }) {
 
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-muted-foreground">{t("Model")}</span>
+            <span className="text-muted-foreground">{"Model"}</span>
             {status.model ? <span className="font-mono">{status.model}</span> : null}
-            <span>{status.trained ? t("Trained") : t("Not trained yet")}</span>
+            <span>{status.trained ? "Trained" : "Not trained yet"}</span>
           </div>
           {status.mode !== "off" && !status.trained ? (
-            <p className="text-muted-foreground text-xs">{t("An untrained model is never acted on.")}</p>
+            <p className="text-muted-foreground text-xs">{"An untrained model is never acted on."}</p>
           ) : null}
           {status.last_error ? (
             <p className="text-xs text-amber-600 dark:text-amber-400">
-              {t("Last service error: {error}", { error: status.last_error })}
+              {`Last service error: ${String(status.last_error)}`}
             </p>
           ) : null}
         </div>
@@ -1659,16 +1639,13 @@ function TaskJepaCard({ taskId }: { taskId: string }) {
         </div>
         {dropping ? (
           <p className="text-xs text-amber-600 dark:text-amber-400">
-            {t("Recording is dropping under load: {transitions} transitions and {exchanges} exchanges dropped.", {
-              transitions: status.transitions_dropped,
-              exchanges: status.exchanges_dropped,
-            })}
+            {`Recording is dropping under load: ${String(status.transitions_dropped)} transitions and ${String(status.exchanges_dropped)} exchanges dropped.`}
           </p>
         ) : null}
 
         {calibrationCells.length > 0 ? (
           <div className="flex flex-col gap-1.5">
-            <div className="text-muted-foreground text-xs">{t("Calibration")}</div>
+            <div className="text-muted-foreground text-xs">{"Calibration"}</div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {calibrationCells.map(([label, value]) => (
                 <div key={label}>
@@ -1682,25 +1659,23 @@ function TaskJepaCard({ taskId }: { taskId: string }) {
 
         {shown.length > 0 ? (
           <div className="flex flex-col gap-1">
-            <div className="text-muted-foreground text-xs">{t("Latest surprises")}</div>
+            <div className="text-muted-foreground text-xs">{"Latest surprises"}</div>
             {shown.map((s) => (
               <div key={s.id} className="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1 text-xs">
                 <span className="text-muted-foreground shrink-0">{formatShortDateTime(s.created_at)}</span>
                 <Badge variant="secondary">{JEPA_SURPRISE_LABELS[s.code] ?? s.code}</Badge>
-                {s.asset_id != null ? <span>{t("Asset {id}", { id: s.asset_id })}</span> : null}
+                {s.asset_id != null ? <span>{`Asset ${String(s.asset_id)}`}</span> : null}
                 <span className="min-w-0 truncate font-mono">{s.actor}</span>
                 <span className="text-muted-foreground min-w-0 truncate font-mono">{s.exchange_id}</span>
-                <span className="tabular-nums">{t("Score {score}", { score: s.surprise.toFixed(2) })}</span>
-                {s.node_id != null ? <Badge variant="outline">{t("Hint written")}</Badge> : null}
+                <span className="tabular-nums">{`Score ${String(s.surprise.toFixed(2))}`}</span>
+                {s.node_id != null ? <Badge variant="outline">{"Hint written"}</Badge> : null}
               </div>
             ))}
             {surprises.length > shown.length ? (
-              <p className="text-muted-foreground text-xs">
-                {t("{count} more", { count: surprises.length - shown.length })}
-              </p>
+              <p className="text-muted-foreground text-xs">{`${String(surprises.length - shown.length)} more`}</p>
             ) : null}
             {status.mode === "shadow" ? (
-              <p className="text-muted-foreground text-xs">{t("In shadow mode nothing acts on these.")}</p>
+              <p className="text-muted-foreground text-xs">{"In shadow mode nothing acts on these."}</p>
             ) : null}
           </div>
         ) : null}
@@ -1710,13 +1685,13 @@ function TaskJepaCard({ taskId }: { taskId: string }) {
 }
 
 const TASK_RULE_KIND_OPTIONS: { value: AssetInterceptKind; label: string; placeholder: string }[] = [
-  { value: "exact_domain", label: t("Domain (exact)"), placeholder: "example.gov.cn" },
-  { value: "exact_ip", label: t("IP (exact)"), placeholder: "203.0.113.10" },
-  { value: "exact_url", label: t("URL (exact)"), placeholder: "https://example.com/login" },
-  { value: "domain_suffix", label: t("Domain (suffix)"), placeholder: "example.com" },
-  { value: "fuzzy_domain", label: t("Domain (fuzzy)"), placeholder: ".gov.cn" },
-  { value: "fuzzy_ip", label: t("IP (fuzzy)"), placeholder: "203.0.113." },
-  { value: "fuzzy_url", label: t("URL (fuzzy)"), placeholder: "/admin" },
+  { value: "exact_domain", label: "Domain (exact)", placeholder: "example.gov.cn" },
+  { value: "exact_ip", label: "IP (exact)", placeholder: "203.0.113.10" },
+  { value: "exact_url", label: "URL (exact)", placeholder: "https://example.com/login" },
+  { value: "domain_suffix", label: "Domain (suffix)", placeholder: "example.com" },
+  { value: "fuzzy_domain", label: "Domain (fuzzy)", placeholder: ".gov.cn" },
+  { value: "fuzzy_ip", label: "IP (fuzzy)", placeholder: "203.0.113." },
+  { value: "fuzzy_url", label: "URL (fuzzy)", placeholder: "/admin" },
   { value: "cidr", label: "CIDR", placeholder: "192.168.0.0/16" },
 ];
 
@@ -1909,11 +1884,9 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <ShieldCheckIcon className="size-4 text-sky-500" /> {t("Task-level asset intercept / allow")}
+          <ShieldCheckIcon className="size-4 text-sky-500" /> {"Task-level asset intercept / allow"}
           <span className="text-muted-foreground text-xs font-normal">
-            {t("(this task only, never global; block rules evaluate before allow rules, {count} in total)", {
-              count: rules.length,
-            })}
+            {`(this task only, never global; block rules evaluate before allow rules, ${String(rules.length)} in total)`}
           </span>
         </CardTitle>
       </CardHeader>
@@ -1929,11 +1902,11 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
             onCheckedChange={(checked) => void toggleTargetGate(checked)}
           />
           <label htmlFor={`task-target-gate-${taskId}`} className="cursor-pointer font-medium">
-            {t("Target gate (approve outbound network targets)")}
+            {"Target gate (approve outbound network targets)"}
           </label>
           {turbo === true && (
             <Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-300">
-              {t("Turbo on")}
+              {"Turbo on"}
             </Badge>
           )}
           <span
@@ -1946,27 +1919,23 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
           >
             {targetGate === undefined
               ? gateErr
-                ? t("The gate state could not be read.")
-                : t("Reading the gate state…")
+                ? "The gate state could not be read."
+                : "Reading the gate state…"
               : targetGate
-                ? t(
-                    "On: a block rule stops the call before it runs. A target that no approval pin covers waits about five minutes for your decision, then the call is refused.",
-                  )
+                ? "On: a block rule stops the call before it runs. A target that no approval pin covers waits about five minutes for your decision, then the call is refused."
                 : blockRuleCount > 0
-                  ? t(
-                      "Off: outbound connections are not checked, so the block rules below are NOT evaluated for network targets. Turn the gate on to enforce them.",
-                    )
-                  : t("Off: outbound connections are not checked against these rules.")}
+                  ? "Off: outbound connections are not checked, so the block rules below are NOT evaluated for network targets. Turn the gate on to enforce them."
+                  : "Off: outbound connections are not checked against these rules."}
           </span>
           {targetGate === undefined && gateErr && (
             <Button size="sm" variant="ghost" className="h-6 shrink-0 px-1.5" onClick={() => void loadGate()}>
-              <RefreshCwIcon className="size-3.5" /> {t("Retry")}
+              <RefreshCwIcon className="size-3.5" /> {"Retry"}
             </Button>
           )}
           {gateErr && targetGate !== undefined && <span className="text-xs text-red-500">{gateErr}</span>}
           {taskFinished && (
             <span className="text-muted-foreground text-xs">
-              {t("This task has finished, so no tool call reads this gate.")}
+              {"This task has finished, so no tool call reads this gate."}
             </span>
           )}
         </div>
@@ -1981,7 +1950,7 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
             onCheckedChange={(checked) => void toggleTurbo(checked)}
           />
           <label htmlFor={`task-turbo-${taskId}`} className="cursor-pointer font-medium">
-            {t("Turbo mode (accept approvals automatically)")}
+            {"Turbo mode (accept approvals automatically)"}
           </label>
           <span
             id={`task-turbo-note-${taskId}`}
@@ -1989,22 +1958,20 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
           >
             {turbo === undefined
               ? gateErr
-                ? t("The Turbo state could not be read.")
-                : t("Reading the Turbo state...")
+                ? "The Turbo state could not be read."
+                : "Reading the Turbo state..."
               : turbo === null
-                ? t("This server does not report Turbo mode.")
+                ? "This server does not report Turbo mode."
                 : turbo
-                  ? t(
-                      "On: approvals of this task are accepted automatically and recorded as Turbo decisions. Block rules and network controls still apply; approvals of persistent changes and of commands a deny rule may match still wait for an operator.",
-                    )
-                  : t("Off: approvals of this task wait for an operator.")}
+                  ? "On: approvals of this task are accepted automatically and recorded as Turbo decisions. Block rules and network controls still apply; approvals of persistent changes and of commands a deny rule may match still wait for an operator."
+                  : "Off: approvals of this task wait for an operator."}
           </span>
           {turboErr && <span className="text-red-500 text-xs">{turboErr}</span>}
         </div>
         <p className="text-muted-foreground text-xs">
-          {t(
-            "Allow rules do not apply to this gate: they set asset scope and the sandbox egress list. The gate asks for every target until an approval pins it.",
-          )}
+          {
+            "Allow rules do not apply to this gate: they set asset scope and the sandbox egress list. The gate asks for every target until an approval pins it."
+          }
         </p>
         {/* Add form */}
         <div className="flex flex-wrap items-center gap-2">
@@ -2013,8 +1980,8 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
             value={newAction}
             onChange={(e) => dispatch({ type: "formChanged", patch: { action: e.target.value as "block" | "allow" } })}
           >
-            <NativeSelectOption value="block">{t("Block")}</NativeSelectOption>
-            <NativeSelectOption value="allow">{t("Allow")}</NativeSelectOption>
+            <NativeSelectOption value="block">{"Block"}</NativeSelectOption>
+            <NativeSelectOption value="allow">{"Allow"}</NativeSelectOption>
           </NativeSelect>
           <NativeSelect
             size="sm"
@@ -2039,13 +2006,13 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
           />
           <Input
             className="h-7 w-36 text-sm"
-            placeholder={t("Note (optional)")}
+            placeholder={"Note (optional)"}
             value={newNote}
             onChange={(e) => dispatch({ type: "formChanged", patch: { note: e.target.value } })}
             disabled={busy}
           />
           <Button size="sm" variant="outline" disabled={busy || !newPattern.trim()} onClick={() => void add()}>
-            <PlusIcon className="size-3.5" /> {t("Add")}
+            <PlusIcon className="size-3.5" /> {"Add"}
           </Button>
           {err && <span className="text-xs text-red-500">{err}</span>}
         </div>
@@ -2062,8 +2029,8 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
                       dispatch({ type: "editorChanged", patch: { action: e.target.value as "block" | "allow" } })
                     }
                   >
-                    <NativeSelectOption value="block">{t("Block")}</NativeSelectOption>
-                    <NativeSelectOption value="allow">{t("Allow")}</NativeSelectOption>
+                    <NativeSelectOption value="block">{"Block"}</NativeSelectOption>
+                    <NativeSelectOption value="allow">{"Allow"}</NativeSelectOption>
                   </NativeSelect>
                   <NativeSelect
                     size="sm"
@@ -2091,7 +2058,7 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
                   />
                   <Input
                     className="h-7 w-36 text-sm"
-                    placeholder={t("Note (optional)")}
+                    placeholder={"Note (optional)"}
                     value={editNote}
                     onChange={(e) => dispatch({ type: "editorChanged", patch: { note: e.target.value } })}
                     disabled={busy}
@@ -2124,7 +2091,7 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
                         : "bg-red-500/15 text-red-600 dark:text-red-400"
                     }`}
                   >
-                    {r.action === "allow" ? t("Allow") : t("Block")}
+                    {r.action === "allow" ? "Allow" : "Block"}
                   </span>
                   <span className="text-muted-foreground shrink-0 text-xs">{TASK_RULE_KIND_LABEL[r.kind]}</span>
                   <code className="bg-muted min-w-0 flex-1 truncate rounded px-1.5 py-0.5 text-xs">{r.pattern}</code>
@@ -2156,9 +2123,9 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
           </div>
         ) : (
           <p className="text-muted-foreground text-sm">
-            {t(
-              'No task-level rules. A "Block" hit forbids testing; "Allow" is a whitelist — once configured, this task only permits assets that match an allow rule (no whitelist when unconfigured).',
-            )}
+            {
+              'No task-level rules. A "Block" hit forbids testing; "Allow" is a whitelist — once configured, this task only permits assets that match an allow rule (no whitelist when unconfigured).'
+            }
           </p>
         )}
       </CardContent>

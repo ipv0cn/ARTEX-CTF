@@ -38,7 +38,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatShortDateTime } from "@/lib/format";
 import { refreshQueries, writeQueryData } from "@/lib/query/client";
@@ -164,35 +163,33 @@ function SkillsOverview({
     return (
       <div className="flex h-full items-center justify-center">
         <p className="text-sm text-muted-foreground">
-          {t('No skills yet — click "Create" or "Upload archive" on the left to get started')}
+          {'No skills yet — click "Create" or "Upload archive" on the left to get started'}
         </p>
       </div>
     );
   }
 
   const stats: { label: string; value: React.ReactNode; hint?: string }[] = [
-    { label: t("Total skills"), value: skills.length, hint: t("{count} have been called", { count: agg.usedCount }) },
-    { label: t("Total calls"), value: agg.totalCalls },
+    { label: "Total skills", value: skills.length, hint: `${String(agg.usedCount)} have been called` },
+    { label: "Total calls", value: agg.totalCalls },
     {
-      label: t("Unused"),
+      label: "Unused",
       value: agg.neverUsed.length,
-      hint: agg.neverUsed.length > 0 ? t("never loaded by any agent") : t("all used"),
+      hint: agg.neverUsed.length > 0 ? "never loaded by any agent" : "all used",
     },
     {
-      label: t("Missed calls"),
+      label: "Missed calls",
       value: agg.missingCalls,
-      hint: missing.length > 0 ? t("{count} missing skills", { count: missing.length }) : t("none"),
+      hint: missing.length > 0 ? `${String(missing.length)} missing skills` : "none",
     },
   ];
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6">
       <div>
-        <h2 className="text-base font-semibold">{t("Skill library overview")}</h2>
+        <h2 className="text-base font-semibold">{"Skill library overview"}</h2>
         <p className="text-muted-foreground text-sm">
-          {t(
-            "Select a skill on the left to view details and call history, or get a quick picture of overall usage here.",
-          )}
+          {"Select a skill on the left to view details and call history, or get a quick picture of overall usage here."}
         </p>
       </div>
 
@@ -209,10 +206,10 @@ function SkillsOverview({
 
       {/* call ranking */}
       <div className="space-y-2">
-        <Label className="text-xs text-muted-foreground">{t("Call ranking")}</Label>
+        <Label className="text-xs text-muted-foreground">{"Call ranking"}</Label>
         {agg.ranked.length === 0 ? (
           <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">
-            {t("No skill call records yet.")}
+            {"No skill call records yet."}
           </p>
         ) : (
           <div className="space-y-1.5">
@@ -233,7 +230,7 @@ function SkillsOverview({
                   />
                 </span>
                 <span className="w-16 shrink-0 text-end text-xs tabular-nums text-muted-foreground">
-                  {t("{count} calls", { count: s.calls })}
+                  {`${String(s.calls)} calls`}
                 </span>
               </button>
             ))}
@@ -244,9 +241,9 @@ function SkillsOverview({
       <div className="grid gap-6 sm:grid-cols-2">
         {/* recent calls */}
         <div className="space-y-2">
-          <Label className="text-xs text-muted-foreground">{t("Recent calls")}</Label>
+          <Label className="text-xs text-muted-foreground">{"Recent calls"}</Label>
           {agg.recent.length === 0 ? (
-            <p className="text-muted-foreground text-xs">{t("No records yet.")}</p>
+            <p className="text-muted-foreground text-xs">{"No records yet."}</p>
           ) : (
             <div className="space-y-1">
               {agg.recent.map((s) => (
@@ -260,7 +257,7 @@ function SkillsOverview({
                     {s.name}
                   </span>
                   <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                    {formatShortDateTime(s.last_used, { seconds: false, empty: t("Never called") })}
+                    {formatShortDateTime(s.last_used, { seconds: false, empty: "Never called" })}
                   </span>
                 </button>
               ))}
@@ -271,11 +268,11 @@ function SkillsOverview({
         {/* unused (candidates for cleanup / exposure) */}
         <div className="space-y-2">
           <Label className="text-xs text-muted-foreground">
-            {t("Unused skills")}
+            {"Unused skills"}
             {agg.neverUsed.length > 0 && <span className="ms-1 font-normal"> ({agg.neverUsed.length})</span>}
           </Label>
           {agg.neverUsed.length === 0 ? (
-            <p className="text-muted-foreground text-xs">{t("All skills have been called.")}</p>
+            <p className="text-muted-foreground text-xs">{"All skills have been called."}</p>
           ) : (
             <div className="flex flex-wrap gap-1.5">
               {agg.neverUsed.map((s) => (
@@ -303,7 +300,7 @@ function readPending(query: { isError: boolean; error: Error | null; refetch: ()
   return query.isError ? (
     <ReadErrorNotice error={query.error} onRetry={() => void query.refetch()} />
   ) : (
-    <p className="text-xs text-muted-foreground">{t("Loading…")}</p>
+    <p className="text-xs text-muted-foreground">{"Loading…"}</p>
   );
 }
 
@@ -428,16 +425,16 @@ export default function SkillsPage() {
         const msg = (e as Error).message;
         // offer overwrite when the skill already exists
         if (!msg.includes("already exists")) throw e;
-        if (!window.confirm(`${msg}\n\n${t("Overwrite the skill with the same name?")}`)) return null;
+        if (!window.confirm(`${msg}\n\n${"Overwrite the skill with the same name?"}`)) return null;
         return api.uploadSkill(file, true);
       }
     },
     onSuccess: (r) => {
       if (!r) return;
-      toast.success(t("Skill installed: {name} ({count} files)", { name: r.name, count: r.files }));
+      toast.success(`Skill installed: ${String(r.name)} (${String(r.files)} files)`);
       reload();
     },
-    onError: (e) => toast.error(t("Upload failed: {error}", { error: e.message })),
+    onError: (e) => toast.error(`Upload failed: ${String(e.message)}`),
     gcTime: 0,
     onSettled: () => {
       upload.reset();
@@ -517,17 +514,17 @@ export default function SkillsPage() {
     try {
       if (c.kind === "dir") {
         await api.createSkillDir(c.skill, fullPath);
-        toast.success(t("Folder created: {path}", { path: fullPath }));
+        toast.success(`Folder created: ${String(fullPath)}`);
         dispatch({ type: "pathExpanded", skill: c.skill, dirPath: fullPath });
       } else {
         await api.writeSkillFile(c.skill, fullPath, "");
-        toast.success(t("File created: {path}", { path: fullPath }));
+        toast.success(`File created: ${String(fullPath)}`);
         dispatch({ type: "selected", selected: { skill: c.skill, path: fullPath } });
         dispatch({ type: "pathExpanded", skill: c.skill, dirPath: c.inDir });
       }
       reload();
     } catch (e) {
-      toast.error(t("Create failed: {error}", { error: (e as Error).message }));
+      toast.error(`Create failed: ${String((e as Error).message)}`);
     }
   }
 
@@ -545,17 +542,17 @@ export default function SkillsPage() {
     },
     onSuccess: (_, p) => {
       if (p.kind === "skill") {
-        toast.success(t("Skill deleted: {name}", { name: p.skill }));
+        toast.success(`Skill deleted: ${String(p.skill)}`);
         // Deselects only when the deleted skill is the one open.
         dispatch({ type: "skillDeleted", skill: p.skill });
       } else {
-        toast.success(t("Deleted: {path}", { path: p.path }));
+        toast.success(`Deleted: ${String(p.path)}`);
         // Deselects only when the deleted file is the one open.
         dispatch({ type: "pathDeleted", skill: p.skill, path: p.path });
       }
       reload();
     },
-    onError: (e) => toast.error(t("Delete failed: {error}", { error: e.message })),
+    onError: (e) => toast.error(`Delete failed: ${String(e.message)}`),
     onSettled: () => dispatch({ type: "pendingDeleteChanged", pendingDelete: null }),
   });
 
@@ -567,10 +564,10 @@ export default function SkillsPage() {
     mutationFn: (f: { skill: string; path: string; content: string }) => api.writeSkillFile(f.skill, f.path, f.content),
     onSuccess: (_, f) => {
       void writeQueryData(queryClient, queryKeys.readSkillFile(f.skill, f.path), f.content);
-      toast.success(t("Saved"));
+      toast.success("Saved");
       dispatch({ type: "fileSaved" });
     },
-    onError: (e) => toast.error(t("Save failed: {error}", { error: e.message })),
+    onError: (e) => toast.error(`Save failed: ${String(e.message)}`),
   });
 
   function saveFile() {
@@ -584,12 +581,12 @@ export default function SkillsPage() {
     dispatch({ type: "detailMcpsSet", mcps: next });
     try {
       await api.updateSkillMeta(skillName, { mcps: next });
-      toast.success(mcpOn ? t('Linked "{name}"', { name: mcpName }) : t('Unlinked "{name}"', { name: mcpName }));
+      toast.success(mcpOn ? `Linked "${String(mcpName)}"` : `Unlinked "${String(mcpName)}"`);
       reload();
     } catch (e) {
       // roll back on error
       dispatch({ type: "detailMcpsSet", mcps: detailMcps });
-      toast.error(t("Operation failed: {error}", { error: (e as Error).message }));
+      toast.error(`Operation failed: ${String((e as Error).message)}`);
     }
   }
 
@@ -599,13 +596,11 @@ export default function SkillsPage() {
     try {
       await api.toggleSkillVisibility(agentId, skillName, !on);
       toast.success(
-        on
-          ? t('Revoked visibility to "{name}"', { name: agentName })
-          : t('Granted visibility to "{name}"', { name: agentName }),
+        on ? `Revoked visibility to "${String(agentName)}"` : `Granted visibility to "${String(agentName)}"`,
       );
       void refreshQueries(queryClient, { queryKey: queryKeys.skillVisibility(skillName), exact: true });
     } catch (e) {
-      toast.error(t("Operation failed: {error}", { error: (e as Error).message }));
+      toast.error(`Operation failed: ${String((e as Error).message)}`);
     }
   }
 
@@ -622,20 +617,20 @@ export default function SkillsPage() {
       await Promise.all(visibility.map((id) => api.toggleSkillVisibility(id, skill.name, true)));
     },
     onSuccess: () => {
-      toast.success(t("Skill created"));
+      toast.success("Skill created");
       dispatch({ type: "newSkillCreated" });
       reload();
     },
-    onError: (e) => toast.error(t("Create failed: {error}", { error: e.message })),
+    onError: (e) => toast.error(`Create failed: ${String(e.message)}`),
   });
 
   function createNewSkill() {
     if (!newName.trim()) {
-      toast.error(t("Please fill in the name"));
+      toast.error("Please fill in the name");
       return;
     }
     if (!newDesc.trim()) {
-      toast.error(t("description is required"));
+      toast.error("description is required");
       return;
     }
     skillCreate.mutate({
@@ -725,7 +720,7 @@ export default function SkillsPage() {
                   size="icon"
                   variant="ghost"
                   className="size-5"
-                  title={t("New file")}
+                  title={"New file"}
                   onClick={(e) => {
                     e.stopPropagation();
                     startCreate(skill, node.path, "file");
@@ -737,7 +732,7 @@ export default function SkillsPage() {
                   size="icon"
                   variant="ghost"
                   className="size-5"
-                  title={t("New folder")}
+                  title={"New folder"}
                   onClick={(e) => {
                     e.stopPropagation();
                     startCreate(skill, node.path, "dir");
@@ -749,7 +744,7 @@ export default function SkillsPage() {
                   size="icon"
                   variant="ghost"
                   className="size-5"
-                  title={t("Delete folder")}
+                  title={"Delete folder"}
                   onClick={(e) => {
                     e.stopPropagation();
                     dispatch({ type: "pendingDeleteChanged", pendingDelete: { kind: "dir", skill, path: node.path } });
@@ -803,7 +798,7 @@ export default function SkillsPage() {
               size="icon"
               variant="ghost"
               className="size-5"
-              title={t("Delete file")}
+              title={"Delete file"}
               onClick={(e) => {
                 e.stopPropagation();
                 dispatch({ type: "pendingDeleteChanged", pendingDelete: { kind: "file", skill, path: node.path } });
@@ -823,9 +818,9 @@ export default function SkillsPage() {
     <div data-content-padding="false" className="flex flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b px-4 py-2.5 lg:px-6">
         <div className="flex flex-col gap-0.5">
-          <h1 className="text-sm font-semibold leading-tight">{t("Skill")}</h1>
+          <h1 className="text-sm font-semibold leading-tight">{"Skill"}</h1>
           <p className="text-muted-foreground text-xs">
-            {t("Skill library · agentskills.io spec · visibility granted per agent")}
+            {"Skill library · agentskills.io spec · visibility granted per agent"}
           </p>
         </div>
         {/* Gap list: skills agents invoke by name but missing from the library — direct evidence of what to add. */}
@@ -834,12 +829,12 @@ export default function SkillsPage() {
             <PopoverTrigger asChild>
               <Button size="sm" variant="outline" className="ms-auto">
                 <AlertTriangleIcon className="size-3.5 text-amber-500" />
-                {t("{count} missed calls", { count: missing.length })}
+                {`${String(missing.length)} missed calls`}
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80">
               <p className="mb-2 text-xs text-muted-foreground">
-                {t("Skills agents invoke by name that do not exist in the library. Sorted by invocation count.")}
+                {"Skills agents invoke by name that do not exist in the library. Sorted by invocation count."}
               </p>
               <div className="space-y-1">
                 {missing.map((m) => (
@@ -848,10 +843,10 @@ export default function SkillsPage() {
                       {m.skill}
                     </code>
                     <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {t("{count} calls", { count: m.calls })}
+                      {`${String(m.calls)} calls`}
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {formatShortDateTime(m.last_used, { seconds: false, empty: t("Never called") })}
+                      {formatShortDateTime(m.last_used, { seconds: false, empty: "Never called" })}
                     </span>
                   </div>
                 ))}
@@ -871,7 +866,7 @@ export default function SkillsPage() {
               onClick={() => dispatch({ type: "newSkillOpenChanged", open: true })}
             >
               <PlusIcon className="size-3.5" />
-              {t("Create skill")}
+              {"Create skill"}
             </Button>
             <input
               ref={uploadRef}
@@ -886,10 +881,10 @@ export default function SkillsPage() {
               className="w-full"
               disabled={upload.isPending}
               onClick={() => uploadRef.current?.click()}
-              title={t("Upload a .zip archive containing SKILL.md")}
+              title={"Upload a .zip archive containing SKILL.md"}
             >
               <UploadIcon className="size-3.5" />
-              {upload.isPending ? t("Uploading…") : t("Upload archive")}
+              {upload.isPending ? "Uploading…" : "Upload archive"}
             </Button>
           </div>
           {/* Radix viewport wraps children in a display:table div that grows with
@@ -938,10 +933,7 @@ export default function SkillsPage() {
                       {s.calls > 0 && (
                         <span
                           className="shrink-0 rounded bg-muted px-1 text-[10px] tabular-nums text-muted-foreground"
-                          title={t("Called {count} times · last {time}", {
-                            count: s.calls,
-                            time: formatShortDateTime(s.last_used, { seconds: false, empty: t("Never called") }),
-                          })}
+                          title={`Called ${String(s.calls)} times · last ${String(formatShortDateTime(s.last_used, { seconds: false, empty: "Never called" }))}`}
                         >
                           {s.calls}
                         </span>
@@ -956,7 +948,7 @@ export default function SkillsPage() {
                           size="icon"
                           variant="ghost"
                           className="size-5"
-                          title={t("New file")}
+                          title={"New file"}
                           onClick={(e) => {
                             e.stopPropagation();
                             startCreate(s.name, "", "file");
@@ -968,7 +960,7 @@ export default function SkillsPage() {
                           size="icon"
                           variant="ghost"
                           className="size-5"
-                          title={t("New folder")}
+                          title={"New folder"}
                           onClick={(e) => {
                             e.stopPropagation();
                             startCreate(s.name, "", "dir");
@@ -980,7 +972,7 @@ export default function SkillsPage() {
                           size="icon"
                           variant="ghost"
                           className="size-5"
-                          title={t("Delete skill")}
+                          title={"Delete skill"}
                           onClick={(e) => {
                             e.stopPropagation();
                             dispatch({ type: "pendingDeleteChanged", pendingDelete: { kind: "skill", skill: s.name } });
@@ -1006,9 +998,7 @@ export default function SkillsPage() {
                 <div className="p-3">{readPending(skillsQuery)}</div>
               ) : (
                 skills.length === 0 && (
-                  <p className="p-3 text-xs text-muted-foreground">
-                    {t('No skills yet — click "Create" to get started')}
-                  </p>
+                  <p className="p-3 text-xs text-muted-foreground">{'No skills yet — click "Create" to get started'}</p>
                 )
               )}
             </div>
@@ -1036,7 +1026,7 @@ export default function SkillsPage() {
                 <div className="mt-2 flex flex-wrap gap-2">
                   {selectedSkill.license && (
                     <Badge variant="outline" className="text-xs font-normal">
-                      {t("License: {license}", { license: selectedSkill.license })}
+                      {`License: ${String(selectedSkill.license)}`}
                     </Badge>
                   )}
                   {selectedSkill.compatibility && (
@@ -1053,32 +1043,32 @@ export default function SkillsPage() {
               <div className="flex flex-col gap-6 lg:flex-row-reverse lg:items-start">
                 {/* ── right: call stats ── */}
                 <div className="space-y-2 lg:w-80 lg:shrink-0">
-                  <Label className="text-xs text-muted-foreground">{t("Call stats")}</Label>
+                  <Label className="text-xs text-muted-foreground">{"Call stats"}</Label>
                   <div className="grid grid-cols-3 gap-2">
                     <div className="rounded-md border p-2">
                       <p className="text-lg font-semibold tabular-nums">{selectedSkill.calls}</p>
-                      <p className="text-xs text-muted-foreground">{t("Total calls")}</p>
+                      <p className="text-xs text-muted-foreground">{"Total calls"}</p>
                     </div>
                     <div className="rounded-md border p-2">
                       <p className="text-lg font-semibold tabular-nums">{selectedSkill.tasks}</p>
-                      <p className="text-xs text-muted-foreground">{t("Tasks covered")}</p>
+                      <p className="text-xs text-muted-foreground">{"Tasks covered"}</p>
                     </div>
                     <div className="rounded-md border p-2">
                       <p
                         className="truncate text-sm font-medium"
                         title={formatShortDateTime(selectedSkill.last_used, {
                           seconds: false,
-                          empty: t("Never called"),
+                          empty: "Never called",
                         })}
                       >
-                        {formatShortDateTime(selectedSkill.last_used, { seconds: false, empty: t("Never called") })}
+                        {formatShortDateTime(selectedSkill.last_used, { seconds: false, empty: "Never called" })}
                       </p>
-                      <p className="text-xs text-muted-foreground">{t("Last called")}</p>
+                      <p className="text-xs text-muted-foreground">{"Last called"}</p>
                     </div>
                   </div>
                   {selectedSkill.usage_agents.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1">
-                      <span className="text-xs text-muted-foreground">{t("Called by:")}</span>
+                      <span className="text-xs text-muted-foreground">{"Called by:"}</span>
                       {selectedSkill.usage_agents.map((k) => (
                         <Badge key={k} variant="secondary" className="text-xs font-normal">
                           {k}
@@ -1087,11 +1077,11 @@ export default function SkillsPage() {
                     </div>
                   )}
                   {usageLoading ? (
-                    <p className="text-xs text-muted-foreground">{t("Loading call details…")}</p>
+                    <p className="text-xs text-muted-foreground">{"Loading call details…"}</p>
                   ) : usageCalls.length > 0 ? (
                     <div className="rounded-md border">
                       <div className="border-b px-2 py-1 text-xs text-muted-foreground">
-                        {t("Last {count} calls", { count: usageCalls.length })}
+                        {`Last ${String(usageCalls.length)} calls`}
                       </div>
                       <div className="max-h-56 overflow-y-auto">
                         {usageCalls.map((c, i) => (
@@ -1100,17 +1090,13 @@ export default function SkillsPage() {
                             className="flex items-center gap-2 border-b px-2 py-1 text-xs last:border-b-0"
                           >
                             <span className="tabular-nums text-muted-foreground">
-                              {formatShortDateTime(c.ts, { seconds: false, empty: t("Never called") })}
+                              {formatShortDateTime(c.ts, { seconds: false, empty: "Never called" })}
                             </span>
                             <Badge variant="outline" className="font-normal">
                               {c.agent_key || "—"}
                             </Badge>
                             <span className="ms-auto text-muted-foreground">
-                              {c.task_id > 0
-                                ? t("Task #{id}", { id: c.task_id })
-                                : c.session_id
-                                  ? t("Chat session")
-                                  : "—"}
+                              {c.task_id > 0 ? `Task #${String(c.task_id)}` : c.session_id ? "Chat session" : "—"}
                             </span>
                           </div>
                         ))}
@@ -1119,7 +1105,7 @@ export default function SkillsPage() {
                   ) : usageQuery.isError ? (
                     <ReadErrorNotice error={usageQuery.error} onRetry={() => void usageQuery.refetch()} />
                   ) : (
-                    <p className="text-xs text-muted-foreground">{t("No call records yet.")}</p>
+                    <p className="text-xs text-muted-foreground">{"No call records yet."}</p>
                   )}
                 </div>
 
@@ -1127,17 +1113,17 @@ export default function SkillsPage() {
                 <div className="space-y-5 lg:min-w-0 lg:flex-1">
                   <div className="space-y-2">
                     <Label className="text-xs text-muted-foreground">
-                      {t("Linked MCP")}
+                      {"Linked MCP"}
                       <span className="ms-1 font-normal">
                         {" "}
-                        {t("(tools are disclosed/unlocked only when the skill loads)")}
+                        {"(tools are disclosed/unlocked only when the skill loads)"}
                       </span>
                     </Label>
                     {!mcpQuery.data ? (
                       readPending(mcpQuery)
                     ) : mcpOptions.length === 0 ? (
                       <p className="text-xs text-muted-foreground">
-                        {t('No MCP servers yet; add one on the "MCP" page.')}
+                        {'No MCP servers yet; add one on the "MCP" page.'}
                       </p>
                     ) : (
                       <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -1157,7 +1143,7 @@ export default function SkillsPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-xs text-muted-foreground">{t("Visibility (granted per agent)")}</Label>
+                    <Label className="text-xs text-muted-foreground">{"Visibility (granted per agent)"}</Label>
                     <div className="space-y-2">
                       {!agentsQuery.data && readPending(agentsQuery)}
                       {agents.map((a) => (
@@ -1177,7 +1163,7 @@ export default function SkillsPage() {
                         </div>
                       ))}
                       {agentsQuery.data && agents.length === 0 && (
-                        <span className="text-xs text-muted-foreground">{t("(no agents)")}</span>
+                        <span className="text-xs text-muted-foreground">{"(no agents)"}</span>
                       )}
                     </div>
                   </div>
@@ -1198,7 +1184,7 @@ export default function SkillsPage() {
                   onClick={saveFile}
                   disabled={!dirty || fileLoading || fileSave.isPending}
                 >
-                  {fileSave.isPending ? t("Saving…") : t("Save")}
+                  {fileSave.isPending ? "Saving…" : "Save"}
                 </Button>
               </div>
               {fileLoading ? (
@@ -1225,22 +1211,20 @@ export default function SkillsPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {pendingDelete?.kind === "skill" && t('Delete skill "{name}"?', { name: pendingDelete.skill })}
-              {pendingDelete?.kind === "dir" && t('Delete folder "{path}"?', { path: pendingDelete.path })}
-              {pendingDelete?.kind === "file" && t('Delete file "{path}"?', { path: pendingDelete.path })}
+              {pendingDelete?.kind === "skill" && `Delete skill "${String(pendingDelete.skill)}"?`}
+              {pendingDelete?.kind === "dir" && `Delete folder "${String(pendingDelete.path)}"?`}
+              {pendingDelete?.kind === "file" && `Delete file "${String(pendingDelete.path)}"?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {pendingDelete?.kind === "skill"
-                ? t(
-                    "This deletes all of the skill's files, MCP links and visibility config. This action cannot be undone.",
-                  )
+                ? "This deletes all of the skill's files, MCP links and visibility config. This action cannot be undone."
                 : pendingDelete?.kind === "dir"
-                  ? t("This also deletes all files under the folder. This action cannot be undone.")
-                  : t("This action cannot be undone.")}
+                  ? "This also deletes all files under the folder. This action cannot be undone."
+                  : "This action cannot be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deletion.isPending}>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogCancel disabled={deletion.isPending}>{"Cancel"}</AlertDialogCancel>
             <AlertDialogAction
               disabled={deletion.isPending || !skillsRead.seen}
               onClick={(e) => {
@@ -1248,7 +1232,7 @@ export default function SkillsPage() {
                 runPendingDelete();
               }}
             >
-              {deletion.isPending ? t("Deleting…") : t("Delete")}
+              {deletion.isPending ? "Deleting…" : "Delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1258,13 +1242,13 @@ export default function SkillsPage() {
       <Sheet open={newOpen} onOpenChange={(open) => dispatch({ type: "newSkillOpenChanged", open })}>
         <SheetContent side="right" className="flex w-full flex-col gap-0 data-[side=right]:sm:max-w-xl">
           <SheetHeader className="px-4 pt-4">
-            <SheetTitle>{t("Create skill")}</SheetTitle>
+            <SheetTitle>{"Create skill"}</SheetTitle>
           </SheetHeader>
           <Tabs defaultValue="basic" className="flex min-h-0 flex-1 flex-col">
             <TabsList className="mx-4 mt-3 shrink-0 justify-start">
-              <TabsTrigger value="basic">{t("Basics")}</TabsTrigger>
+              <TabsTrigger value="basic">{"Basics"}</TabsTrigger>
               <TabsTrigger value="mcp">
-                {t("Linked MCP")}
+                {"Linked MCP"}
                 {newMcps.length > 0 && (
                   <span className="ms-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] leading-none text-primary-foreground">
                     {newMcps.length}
@@ -1272,7 +1256,7 @@ export default function SkillsPage() {
                 )}
               </TabsTrigger>
               <TabsTrigger value="visibility">
-                {t("Visibility")}
+                {"Visibility"}
                 {newVisibility.length > 0 && (
                   <span className="ms-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] leading-none text-primary-foreground">
                     {newVisibility.length}
@@ -1288,7 +1272,7 @@ export default function SkillsPage() {
             >
               <div className="grid gap-1.5">
                 <Label htmlFor="sk-name">
-                  {t("Name")} <span className="text-destructive">*</span>
+                  {"Name"} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="sk-name"
@@ -1297,18 +1281,18 @@ export default function SkillsPage() {
                   onChange={(e) => dispatch({ type: "newSkillFieldChanged", patch: { name: e.target.value } })}
                 />
                 <p className="text-muted-foreground text-xs">
-                  {t("Lowercase letters / digits / hyphens, 1–64 characters")}
+                  {"Lowercase letters / digits / hyphens, 1–64 characters"}
                 </p>
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="sk-desc">
-                  {t("Description")} <span className="text-destructive">*</span>
+                  {"Description"} <span className="text-destructive">*</span>
                 </Label>
                 <Textarea
                   id="sk-desc"
                   rows={2}
                   className="resize-none"
-                  placeholder={t("What this skill does and when to use it.")}
+                  placeholder={"What this skill does and when to use it."}
                   value={newDesc}
                   onChange={(e) => dispatch({ type: "newSkillFieldChanged", patch: { desc: e.target.value } })}
                 />
@@ -1320,7 +1304,7 @@ export default function SkillsPage() {
                   </Label>
                   <Input
                     id="sk-license"
-                    placeholder={t("MIT / Proprietary")}
+                    placeholder={"MIT / Proprietary"}
                     value={newLicense}
                     onChange={(e) => dispatch({ type: "newSkillFieldChanged", patch: { license: e.target.value } })}
                   />
@@ -1331,7 +1315,7 @@ export default function SkillsPage() {
                   </Label>
                   <Input
                     id="sk-compatibility"
-                    placeholder={t("Requires sqlmap, python3")}
+                    placeholder={"Requires sqlmap, python3"}
                     value={newCompat}
                     onChange={(e) => dispatch({ type: "newSkillFieldChanged", patch: { compat: e.target.value } })}
                   />
@@ -1339,17 +1323,17 @@ export default function SkillsPage() {
               </div>
               <div className="flex min-h-0 flex-1 flex-col gap-1.5">
                 <Label htmlFor="sk-inst">
-                  {t("Body")}{" "}
+                  {"Body"}{" "}
                   <span className="text-muted-foreground text-xs font-normal">
-                    {t("(skeleton generated automatically when empty)")}
+                    {"(skeleton generated automatically when empty)"}
                   </span>
                 </Label>
                 <Textarea
                   id="sk-inst"
                   className="min-h-40 flex-1 resize-none font-mono text-sm leading-relaxed"
-                  placeholder={t(
-                    "## How to run\n\n1. Probe for errors first\n2. Distinguish blind injection types\n\nScripts go in the scripts/ directory.",
-                  )}
+                  placeholder={
+                    "## How to run\n\n1. Probe for errors first\n2. Distinguish blind injection types\n\nScripts go in the scripts/ directory."
+                  }
                   value={newInst}
                   onChange={(e) => dispatch({ type: "newSkillFieldChanged", patch: { inst: e.target.value } })}
                 />
@@ -1359,12 +1343,12 @@ export default function SkillsPage() {
             {/* linked MCP */}
             <TabsContent value="mcp" className="overflow-y-auto px-4 pb-4 pt-4 data-[state=inactive]:hidden">
               <p className="mb-3 text-xs text-muted-foreground">
-                {t("The selected MCP's tools are disclosed and unlocked only when the skill loads.")}
+                {"The selected MCP's tools are disclosed and unlocked only when the skill loads."}
               </p>
               {!mcpQuery.data ? (
                 readPending(mcpQuery)
               ) : mcpOptions.length === 0 ? (
-                <p className="text-xs text-muted-foreground">{t('No MCP servers yet; add one on the "MCP" page.')}</p>
+                <p className="text-xs text-muted-foreground">{'No MCP servers yet; add one on the "MCP" page.'}</p>
               ) : (
                 <div className="flex flex-col gap-2">
                   {mcpOptions.map((m) => (
@@ -1384,12 +1368,12 @@ export default function SkillsPage() {
             {/* visibility */}
             <TabsContent value="visibility" className="overflow-y-auto px-4 pb-4 pt-4 data-[state=inactive]:hidden">
               <p className="mb-3 text-xs text-muted-foreground">
-                {t("The selected agents will see this skill once it is created.")}
+                {"The selected agents will see this skill once it is created."}
               </p>
               {!agentsQuery.data ? (
                 readPending(agentsQuery)
               ) : agents.length === 0 ? (
-                <p className="text-xs text-muted-foreground">{t("(no agents)")}</p>
+                <p className="text-xs text-muted-foreground">{"(no agents)"}</p>
               ) : (
                 <div className="flex flex-col gap-2">
                   {agents.map((a) => (
@@ -1409,10 +1393,10 @@ export default function SkillsPage() {
 
           <SheetFooter className="flex-row justify-end gap-2 border-t px-4 py-3">
             <Button variant="outline" onClick={() => dispatch({ type: "newSkillOpenChanged", open: false })}>
-              {t("Cancel")}
+              {"Cancel"}
             </Button>
             <Button onClick={createNewSkill} disabled={skillCreate.isPending}>
-              {skillCreate.isPending ? t("Creating…") : t("Create")}
+              {skillCreate.isPending ? "Creating…" : "Create"}
             </Button>
           </SheetFooter>
         </SheetContent>

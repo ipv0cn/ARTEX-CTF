@@ -13,7 +13,6 @@ import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/components/ui/select";
-import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
 import { useStoredSortPreference } from "@/lib/sort-preference";
@@ -31,7 +30,7 @@ const FINDING_SORT_PREFERENCE_KEY = "artex_task_findings_sort";
 function findingLabel(finding: Finding): string {
   if (finding.name?.trim()) return finding.name;
   if (finding.vulnclass?.trim()) return finding.vulnclass;
-  return t("Uncategorized");
+  return "Uncategorized";
 }
 
 function Row({
@@ -55,9 +54,9 @@ function Row({
           : `/function/findings/detail?id=${f.finding_id}&from_task=${contextTaskId}`
       }
       className="inline-flex items-center gap-1 font-medium text-primary text-xs hover:underline"
-      title={t("View vulnerability details")}
+      title={"View vulnerability details"}
     >
-      {t("Details")}
+      {"Details"}
       <ArrowUpRightIcon className="size-3.5" />
     </Link>
   );
@@ -83,7 +82,7 @@ function Row({
               </span>
               {f.inherited && f.source_task_id && (
                 <Badge variant="outline" className="wrap-anywhere h-auto max-w-full whitespace-normal">
-                  {t("Source #{id} · read-only", { id: f.source_task_id })}
+                  {`Source #${String(f.source_task_id)} · read-only`}
                 </Badge>
               )}
               {!open && f.summary && (
@@ -94,7 +93,7 @@ function Row({
         </button>
         <div className="flex min-w-0 max-w-full @4xl:flex-col flex-wrap @4xl:items-start items-center gap-1">
           <Badge variant="outline" className="h-auto max-w-full whitespace-normal">
-            {t("Traffic evidence {count}", { count: f.traffic_count ?? 0 })}
+            {`Traffic evidence ${String(f.traffic_count ?? 0)}`}
           </Badge>
           {!open && f.assets && f.assets.length > 0 && (
             <span className="@lg:flex hidden max-w-full items-center gap-1">
@@ -117,7 +116,7 @@ function Row({
           <Select value={f.status} onValueChange={(v) => onStatus(f, v as FindingStatus)}>
             <SelectTrigger
               size="sm"
-              aria-label={`${t("Triage status")} · ${statusMeta("finding", f.status).label}`}
+              aria-label={`${"Triage status"} · ${statusMeta("finding", f.status).label}`}
               className="max-w-full border-transparent px-1 hover:border-border hover:bg-muted data-[size=sm]:h-auto"
             >
               <StatusBadge domain="finding" value={f.status} dot className="whitespace-normal" />
@@ -137,7 +136,7 @@ function Row({
         )}
         <div className="ms-auto flex @4xl:flex-col flex-wrap @4xl:items-end items-center justify-end gap-x-3 gap-y-1">
           <time dateTime={f.ts} className="text-muted-foreground text-xs tabular-nums">
-            {new Date(f.ts).toLocaleString(intlLocale)}
+            {new Date(f.ts).toLocaleString("en-US")}
           </time>
           {!open && detailsLink}
         </div>
@@ -148,10 +147,10 @@ function Row({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 text-xs">
               {hasVerification && (
                 <>
-                  <span className="text-muted-foreground">{t("Automated verification")}</span>
-                  {f.verification_status ? <VerificationBadge finding={f} /> : <span>{t("Not recorded")}</span>}
+                  <span className="text-muted-foreground">{"Automated verification"}</span>
+                  {f.verification_status ? <VerificationBadge finding={f} /> : <span>{"Not recorded"}</span>}
                   {poeLevel > 0 && f.verification_status !== "verified" && (
-                    <Badge variant="outline">{t("PoE L{level}", { level: poeLevel })}</Badge>
+                    <Badge variant="outline">{`PoE L${String(poeLevel)}`}</Badge>
                   )}
                 </>
               )}
@@ -207,10 +206,10 @@ export function FindingsTab({ taskId }: { taskId: string }) {
     setFindings((cur) => cur.map((x) => (x.id === f.id ? { ...x, status: next } : x)));
     try {
       await api.setFindingStatus(f.finding_id, next);
-      toast.success(t('Marked as "{status}"', { status: statusMeta("finding", next).label }));
+      toast.success(`Marked as "${String(statusMeta("finding", next).label)}"`);
     } catch (e) {
       setFindings((cur) => cur.map((x) => (x.id === f.id ? { ...x, status: prev } : x)));
-      toast.error(t("Update failed: {error}", { error: (e as Error).message }));
+      toast.error(`Update failed: ${String((e as Error).message)}`);
     }
   }, []);
 
@@ -226,14 +225,14 @@ export function FindingsTab({ taskId }: { taskId: string }) {
     <Card className="@container overflow-hidden py-0">
       <CardContent className="px-0">
         <div className="flex items-center border-b px-4 py-2 text-muted-foreground text-xs">
-          <span className="min-w-0 flex-1">{t("Vulnerabilities")}</span>
+          <span className="min-w-0 flex-1">{"Vulnerabilities"}</span>
           <button
             type="button"
             className="inline-flex items-center gap-1 outline-none focus-visible:underline"
             aria-label={
               sortPreference.direction === "asc"
-                ? t("Discovery time currently ascending, click to toggle sort direction")
-                : t("Discovery time currently descending, click to toggle sort direction")
+                ? "Discovery time currently ascending, click to toggle sort direction"
+                : "Discovery time currently descending, click to toggle sort direction"
             }
             onClick={() =>
               setSortPreference((current) => ({
@@ -242,7 +241,7 @@ export function FindingsTab({ taskId }: { taskId: string }) {
               }))
             }
           >
-            <span>{t("Discovery time")}</span>
+            <span>{"Discovery time"}</span>
             {sortPreference.direction === "asc" ? (
               <ArrowUpIcon className="size-3.5" />
             ) : (
@@ -255,7 +254,7 @@ export function FindingsTab({ taskId }: { taskId: string }) {
         ))}
         {items.length === 0 && (
           <p className="px-4 py-8 text-center text-muted-foreground text-sm">
-            {t("No confirmed findings yet for this task or its directly linked tasks.")}
+            {"No confirmed findings yet for this task or its directly linked tasks."}
           </p>
         )}
       </CardContent>

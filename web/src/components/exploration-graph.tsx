@@ -41,7 +41,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { intlLocale, t } from "@/i18n";
 import { isUnverifiedFact } from "@/lib/dreamer";
 import { updateQuery } from "@/lib/navigation";
 import { type Tone, toneClasses } from "@/lib/status";
@@ -49,10 +48,10 @@ import type { Edge, ExploreKind, TaskNode } from "@/lib/types";
 import { cn, copyText } from "@/lib/utils";
 
 export const relLabel: Record<string, string> = {
-  spawns: t("spawns"),
-  derived_from: t("intent chain"),
-  yields: t("yields"),
-  proves: t("proves"),
+  spawns: "spawns",
+  derived_from: "intent chain",
+  yields: "yields",
+  proves: "proves",
 };
 
 export const relColor: Record<string, string> = {
@@ -72,56 +71,56 @@ type TypeMeta = {
 
 const typeMeta: Record<ExploreKind, TypeMeta> = {
   task: {
-    label: t("Root task"),
+    label: "Root task",
     icon: Flag,
     iconBg: "bg-slate-500",
     chip: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
     hex: "#64748b",
   },
   begin: {
-    label: t("Start"),
+    label: "Start",
     icon: Flag,
     iconBg: "bg-slate-500",
     chip: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
     hex: "#64748b",
   },
   goal: {
-    label: t("Goal"),
+    label: "Goal",
     icon: Target,
     iconBg: "bg-emerald-500",
     chip: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
     hex: "#10b981",
   },
   hint: {
-    label: t("Hint"),
+    label: "Hint",
     icon: Lightbulb,
     iconBg: "bg-violet-500",
     chip: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
     hex: "#8b5cf6",
   },
   intent: {
-    label: t("Intent"),
+    label: "Intent",
     icon: Compass,
     iconBg: "bg-blue-500",
     chip: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
     hex: "#3b82f6",
   },
   fact: {
-    label: t("Fact"),
+    label: "Fact",
     icon: FlaskConical,
     iconBg: "bg-amber-500",
     chip: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
     hex: "#f59e0b",
   },
   finding: {
-    label: t("Vulnerability"),
+    label: "Vulnerability",
     icon: Bug,
     iconBg: "bg-rose-500",
     chip: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
     hex: "#f43f5e",
   },
   digest: {
-    label: t("Digest"),
+    label: "Digest",
     icon: Layers,
     iconBg: "bg-teal-500",
     chip: "bg-teal-500/15 text-teal-600 dark:text-teal-400",
@@ -410,9 +409,9 @@ function ExploreNode({ data, selected }: NodeProps<ExploreRFNode>) {
             <Badge
               variant="outline"
               className="max-w-32 truncate"
-              title={t("Inherited from task #{id}, read-only", { id: n.source_task_id })}
+              title={`Inherited from task #${String(n.source_task_id)}, read-only`}
             >
-              {t("Source #{id}", { id: n.source_task_id })}
+              {`Source #${String(n.source_task_id)}`}
             </Badge>
           ) : showState ? (
             <StatusBadge
@@ -464,7 +463,7 @@ function NodeDetailSheet({
   const [copied, setCopied] = React.useState(false);
   const meta = node ? (typeMeta[viewKind(node)] ?? typeMeta.intent) : null;
   const Icon = meta?.icon;
-  const status = node && isUnverifiedFact(node) ? t("Unverified") : node?.state;
+  const status = node && isUnverifiedFact(node) ? "Unverified" : node?.state;
   const raw = node ? JSON.stringify(node, null, 2) : "";
   const memberIds = node ? digestMemberIds(node) : [];
   const members = memberIds.map((id) => nodesById.get(id)).filter((m): m is TaskNode => !!m);
@@ -496,7 +495,7 @@ function NodeDetailSheet({
                 </div>
                 {node.inherited && node.source_task_id && (
                   <Badge variant="outline" className="ms-auto shrink-0">
-                    {t("Source task #{id} · read-only", { id: node.source_task_id })}
+                    {`Source task #${String(node.source_task_id)} · read-only`}
                   </Badge>
                 )}
               </div>
@@ -505,9 +504,9 @@ function NodeDetailSheet({
             <ScrollArea className="min-h-0 flex-1">
               <div className="flex w-full min-w-0 flex-col gap-4 p-4">
                 <section>
-                  <h4 className="text-muted-foreground mb-1 text-xs font-medium">{t("Properties")}</h4>
-                  <DetailRow label={t("Type")}>{meta.label}</DetailRow>
-                  <DetailRow label={t("Status")}>
+                  <h4 className="text-muted-foreground mb-1 text-xs font-medium">{"Properties"}</h4>
+                  <DetailRow label={"Type"}>{meta.label}</DetailRow>
+                  <DetailRow label={"Status"}>
                     {node.type === "goal" || node.type === "intent" ? (
                       <StatusBadge
                         domain={node.type === "goal" ? "goal" : "intent"}
@@ -519,25 +518,25 @@ function NodeDetailSheet({
                       <span className="font-mono text-xs">{status}</span>
                     )}
                   </DetailRow>
-                  <DetailRow label={t("Priority")}>
+                  <DetailRow label={"Priority"}>
                     <span className="tabular-nums">{node.priority}</span>
                   </DetailRow>
-                  <DetailRow label={t("Source")}>
+                  <DetailRow label={"Source"}>
                     <span className="font-mono text-xs">{node.origin}</span>
                   </DetailRow>
                   {node.inherited && node.source_task_id && (
-                    <DetailRow label={t("Source task")}>
+                    <DetailRow label={"Source task"}>
                       <span className="font-mono text-xs">
-                        {t("#{id} (inherited, read-only)", { id: node.source_task_id })}
+                        {`#${String(node.source_task_id)} (inherited, read-only)`}
                       </span>
                     </DetailRow>
                   )}
-                  <DetailRow label={t("Time")}>{new Date(node.ts).toLocaleString(intlLocale)}</DetailRow>
+                  <DetailRow label={"Time"}>{new Date(node.ts).toLocaleString("en-US")}</DetailRow>
                 </section>
 
                 {sessionHref && (
                   <section className="border-t pt-3">
-                    <h4 className="text-muted-foreground mb-1.5 text-xs font-medium">{t("Session")}</h4>
+                    <h4 className="text-muted-foreground mb-1.5 text-xs font-medium">{"Session"}</h4>
                     <Button asChild variant="outline" size="sm" className="w-full justify-start">
                       <Link
                         href={sessionHref}
@@ -552,7 +551,7 @@ function NodeDetailSheet({
                         }}
                       >
                         <MessageSquareText />
-                        {t("View session logs")}
+                        {"View session logs"}
                       </Link>
                     </Button>
                   </section>
@@ -562,7 +561,7 @@ function NodeDetailSheet({
                   <>
                     {nodeSummary(node) && (
                       <section className="border-t pt-3">
-                        <h4 className="text-muted-foreground mb-1.5 text-xs font-medium">{t("Digest conclusions")}</h4>
+                        <h4 className="text-muted-foreground mb-1.5 text-xs font-medium">{"Digest conclusions"}</h4>
                         <p className="text-foreground text-sm leading-relaxed break-words whitespace-pre-wrap">
                           {nodeSummary(node)}
                         </p>
@@ -570,7 +569,7 @@ function NodeDetailSheet({
                     )}
                     <section className="border-t pt-3">
                       <h4 className="text-muted-foreground mb-1.5 text-xs font-medium">
-                        {t("Compressed nodes ({count})", { count: memberIds.length })}
+                        {`Compressed nodes (${String(memberIds.length)})`}
                       </h4>
                       <div className="flex flex-col gap-1.5">
                         {members.map((m) => {
@@ -604,9 +603,7 @@ function NodeDetailSheet({
                         })}
                         {members.length < memberIds.length && (
                           <span className="text-muted-foreground text-[10px]">
-                            {t("{count} more member nodes not loaded with the current graph", {
-                              count: memberIds.length - members.length,
-                            })}
+                            {`${String(memberIds.length - members.length)} more member nodes not loaded with the current graph`}
                           </span>
                         )}
                       </div>
@@ -616,13 +613,13 @@ function NodeDetailSheet({
 
                 <section className="border-t pt-3">
                   <div className="mb-1.5 flex items-center justify-between">
-                    <h4 className="text-muted-foreground text-xs font-medium">{t("Raw data")}</h4>
+                    <h4 className="text-muted-foreground text-xs font-medium">{"Raw data"}</h4>
                     <button
                       type="button"
                       onClick={copy}
                       className="text-muted-foreground hover:text-foreground text-xs transition-colors"
                     >
-                      {copied ? t("Copied") : t("Copy")}
+                      {copied ? "Copied" : "Copy"}
                     </button>
                   </div>
                   <pre className="bg-muted/50 text-foreground max-w-full overflow-hidden rounded-md border p-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">
@@ -645,7 +642,7 @@ function ExplorationGraphInner({
   nodes,
   edges,
   taskId,
-  emptyHint = t("No exploration data"),
+  emptyHint = "No exploration data",
 }: {
   nodes: TaskNode[];
   edges: Edge[];

@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { ScrollToEndArea } from "@/components/scroll-to-bottom-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { t } from "@/i18n";
 import { openSSE } from "@/lib/api";
 import { apiFetch, errorMessage } from "@/lib/api-fetch";
 import type { LogLine } from "@/lib/types";
@@ -94,7 +93,7 @@ export default function LogsPage() {
     try {
       const limit = Math.min(HISTORY_PAGE_SIZE, HISTORY_LINES_MAX - lines.length);
       const res = await apiFetch(`/logs/history?before=${beforeId}&limit=${limit}`, { signal: request.signal });
-      if (!res.ok) throw new Error(await errorMessage(res, `${t("Failed to load")} (HTTP ${res.status})`));
+      if (!res.ok) throw new Error(await errorMessage(res, `${"Failed to load"} (HTTP ${res.status})`));
       const data = (await res.json()) as { items: LogLine[]; has_more: boolean };
       if (request.signal.aborted) return;
       dispatch({ type: "olderLoaded", items: data.items ?? [], hasMore: data.has_more ?? false });
@@ -132,16 +131,16 @@ export default function LogsPage() {
   return (
     <div className="flex flex-1 flex-col gap-3">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">{t("System logs")}</h1>
+        <h1 className="text-xl font-semibold tracking-tight">{"System logs"}</h1>
         <p className="text-muted-foreground text-sm">
-          {t("Live backend log stream (planner / worker / database / traffic …)")}
+          {"Live backend log stream (planner / worker / database / traffic …)"}
         </p>
       </div>
       <div className="flex flex-1 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <Input
-            aria-label={t("Filter (text / tag)…")}
-            placeholder={t("Filter (text / tag)…")}
+            aria-label={"Filter (text / tag)…"}
+            placeholder={"Filter (text / tag)…"}
             value={q}
             onChange={(e) => dispatch({ type: "queryChanged", q: e.target.value })}
             className="h-8 max-w-xs"
@@ -156,7 +155,7 @@ export default function LogsPage() {
                 aria-pressed={level === lv}
                 onClick={() => dispatch({ type: "levelChanged", level: lv })}
               >
-                {lv === "all" ? t("All") : t(lv)}
+                {lv === "all" ? "All" : lv}
               </Button>
             ))}
           </div>
@@ -165,18 +164,18 @@ export default function LogsPage() {
             variant={paused ? "default" : "outline"}
             className="h-8"
             aria-pressed={paused}
-            aria-label={t("Pause")}
+            aria-label={"Pause"}
             onClick={() => dispatch({ type: "pauseToggled" })}
           >
-            {t("Pause")}
+            {"Pause"}
           </Button>
-          <Button size="sm" variant="outline" className="h-8" aria-label={t("Clear logs")} onClick={clearLogs}>
-            {t("Clear")}
+          <Button size="sm" variant="outline" className="h-8" aria-label={"Clear logs"} onClick={clearLogs}>
+            {"Clear"}
           </Button>
           <span className="ms-auto text-xs text-muted-foreground">
-            {t("{count} lines", { count: counts.total })} ·{" "}
-            <span className="text-amber-600 dark:text-amber-400">{t("{count} warnings", { count: counts.warn })}</span>{" "}
-            · <span className="text-red-600 dark:text-red-400">{t("{count} errors", { count: counts.error })}</span>
+            {`${String(counts.total)} lines`} ·{" "}
+            <span className="text-amber-600 dark:text-amber-400">{`${String(counts.warn)} warnings`}</span> ·{" "}
+            <span className="text-red-600 dark:text-red-400">{`${String(counts.error)} errors`}</span>
           </span>
         </div>
 
@@ -195,12 +194,12 @@ export default function LogsPage() {
                 disabled={loadingHistory}
                 onClick={loadOlderHistory}
               >
-                {loadingHistory ? t("Loading…") : t("Load older logs")}
+                {loadingHistory ? "Loading…" : "Load older logs"}
               </Button>
             </div>
           )}
           {filtered.length === 0 ? (
-            <p className="py-10 text-center text-muted-foreground">{t("No logs yet.")}</p>
+            <p className="py-10 text-center text-muted-foreground">{"No logs yet."}</p>
           ) : (
             filtered.map((l) => {
               const body =

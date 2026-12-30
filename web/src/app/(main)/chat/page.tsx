@@ -56,7 +56,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { useQueryState } from "@/hooks/use-query-state";
 import { useSideQuestions } from "@/hooks/use-side-questions";
-import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
 import { nextSelectedIdForAgentFilter, resolveDraftAgentKey } from "@/lib/chat-agent-filter";
 import { shouldSubmitOnKey, useChatSendMode } from "@/lib/chat-send-mode";
@@ -128,7 +127,7 @@ function LiveBadge() {
   return (
     <span className="inline-flex items-center gap-1 rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-400">
       <span className="size-1 animate-pulse rounded-full bg-blue-500" />
-      {t("Live")}
+      {"Live"}
     </span>
   );
 }
@@ -194,8 +193,8 @@ function Composer({
                   type="button"
                   className="ms-0.5 text-muted-foreground hover:text-foreground"
                   onClick={() => onRemoveAttachment(a.path)}
-                  aria-label={t("Remove")}
-                  title={t("Remove")}
+                  aria-label={"Remove"}
+                  title={"Remove"}
                 >
                   <XIcon className="size-3" />
                 </button>
@@ -227,15 +226,15 @@ function Composer({
               variant="ghost"
               onClick={() => fileInputRef.current?.click()}
               disabled={disabled || uploading}
-              aria-label={t("Upload files")}
-              title={t("Upload files")}
+              aria-label={"Upload files"}
+              title={"Upload files"}
             >
               {uploading ? <Loader2Icon className="size-4 animate-spin" /> : <PaperclipIcon className="size-4" />}
             </Button>
           </>
         )}
         <MentionTextarea
-          aria-label={t("Type a message, @ to reference records, Enter to send")}
+          aria-label={"Type a message, @ to reference records, Enter to send"}
           className="max-h-40 min-h-10 min-w-0 flex-1 resize-none"
           rows={1}
           placeholder={placeholder}
@@ -249,8 +248,8 @@ function Composer({
             className="mt-1"
             size="icon"
             onClick={onSend}
-            aria-label={t("Send side question")}
-            title={t("Send side question")}
+            aria-label={"Send side question"}
+            title={"Send side question"}
           >
             <ArrowUpIcon />
           </Button>
@@ -264,8 +263,8 @@ function Composer({
             variant="destructive"
             onClick={onStop}
             disabled={stopDisabled}
-            aria-label={t("Stop this run")}
-            title={t("Stop this run")}
+            aria-label={"Stop this run"}
+            title={"Stop this run"}
           >
             <Square className="size-3.5 fill-current" />
           </Button>
@@ -275,8 +274,8 @@ function Composer({
             size="icon"
             onClick={onSend}
             disabled={disabled || (!value.trim() && atts.length === 0)}
-            title={t("Send message")}
-            aria-label={t("Send message")}
+            title={"Send message"}
+            aria-label={"Send message"}
           >
             <ArrowUpIcon />
           </Button>
@@ -304,11 +303,7 @@ function LLMProfileRow({
   const [open, setOpen] = React.useState(false);
   const activeDefault = profiles.find((p) => p.is_default);
   const current = selected != null ? profiles.find((p) => Number(p.id) === selected) : null;
-  const label = current
-    ? current.name
-    : activeDefault
-      ? t("Default ({name})", { name: activeDefault.name })
-      : t("Default");
+  const label = current ? current.name : activeDefault ? `Default (${String(activeDefault.name)})` : "Default";
 
   return (
     <div className="flex min-w-0 shrink-0 items-center gap-1 px-1 pt-0.5 pb-1">
@@ -323,12 +318,12 @@ function LLMProfileRow({
             disabled={disabled}
             className="flex shrink-0 items-center gap-0.5 text-primary text-xs hover:underline disabled:pointer-events-none disabled:opacity-40"
           >
-            {t("Change")}
+            {"Change"}
             <ChevronDownIcon className="size-3" />
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-1">
-          <p className="text-muted-foreground px-2 py-1 text-[11px] font-medium">{t("Select an LLM profile")}</p>
+          <p className="text-muted-foreground px-2 py-1 text-[11px] font-medium">{"Select an LLM profile"}</p>
           {/* default option */}
           <button
             type="button"
@@ -341,9 +336,7 @@ function LLMProfileRow({
               selected == null && "bg-accent",
             )}
           >
-            <span className="text-sm">
-              {activeDefault ? t("Default ({name})", { name: activeDefault.name }) : t("Default")}
-            </span>
+            <span className="text-sm">{activeDefault ? `Default (${String(activeDefault.name)})` : "Default"}</span>
             {activeDefault && (
               <span className="text-muted-foreground text-[11px]">
                 {activeDefault.format} · {activeDefault.model}
@@ -428,7 +421,7 @@ function DraftChat({
       await api.sendConversationMessage(created.id, msg);
       onStarted(created);
     } catch (e) {
-      toast.error(t("Send failed: {error}", { error: (e as Error).message }));
+      toast.error(`Send failed: ${String((e as Error).message)}`);
       dispatch({ type: "request/finished", key: "send" });
       // The conversation already exists: keep the text in it, and open it unless the user has moved on.
       if (created) onStarted(created, { input: msg }, mounted.current);
@@ -449,7 +442,7 @@ function DraftChat({
       const r = await api.chatUpload("session", `conv-${created.id}`, files);
       onStarted(created, { input, attachments: r.attachments });
     } catch (e) {
-      toast.error(t("Upload failed: {error}", { error: (e as Error).message }));
+      toast.error(`Upload failed: ${String((e as Error).message)}`);
       dispatch({ type: "request/finished", key: "upload" });
       if (created) onStarted(created, { input }, mounted.current);
     }
@@ -457,8 +450,8 @@ function DraftChat({
 
   const agentPicker = (
     <Select value={agentKey} onValueChange={(key) => dispatch({ type: "agentChanged", agentKey: key })}>
-      <SelectTrigger className="w-full sm:w-40" aria-label={t("Select an agent…")}>
-        <SelectValue placeholder={t("Select an agent…")} />
+      <SelectTrigger className="w-full sm:w-40" aria-label={"Select an agent…"}>
+        <SelectValue placeholder={"Select an agent…"} />
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>
@@ -469,7 +462,7 @@ function DraftChat({
                 {a.name}
                 {!a.builtin && (
                   <Badge variant="outline" className="px-1 py-0 text-[9px]">
-                    {t("Custom")}
+                    {"Custom"}
                   </Badge>
                 )}
               </span>
@@ -487,9 +480,7 @@ function DraftChat({
         <div className="bg-primary/10 flex size-12 items-center justify-center rounded-full">
           <Bot className="text-primary size-6" />
         </div>
-        <div className="text-sm font-medium">
-          {t('Start a conversation with "{name}"', { name: agent?.name ?? t("Agent") })}
-        </div>
+        <div className="text-sm font-medium">{`Start a conversation with "${String(agent?.name ?? "Agent")}"`}</div>
         {agent?.description && <p className="text-muted-foreground max-w-md text-xs">{agent.description}</p>}
       </div>
 
@@ -498,7 +489,7 @@ function DraftChat({
         onChange={(value) => dispatch({ type: "inputChanged", input: value })}
         onSend={send}
         disabled={sending || uploading || !agentKey}
-        placeholder={t("Type a message, @ to reference records, Enter to send")}
+        placeholder={"Type a message, @ to reference records, Enter to send"}
         leftSlot={agentPicker}
         onPickFiles={pickFiles}
         uploading={uploading}
@@ -578,7 +569,7 @@ function ChatView({
       await api.updateConversationProfile(conv.id, id);
       onConvUpdated();
     } catch (e) {
-      toast.error(t("Failed to switch LLM: {error}", { error: (e as Error).message }));
+      toast.error(`Failed to switch LLM: ${String((e as Error).message)}`);
     }
   }
 
@@ -772,7 +763,7 @@ function ChatView({
       // also in the page's draft, in case this conversation was left meanwhile
       onAttachmentsUploaded(conv.id, r.attachments);
     } catch (e) {
-      toast.error(t("Upload failed: {error}", { error: (e as Error).message }));
+      toast.error(`Upload failed: ${String((e as Error).message)}`);
     } finally {
       dispatch({ type: "request/finished", key: "upload" });
     }
@@ -790,7 +781,7 @@ function ChatView({
       // fetch avoids racing a separate post-send request against the poller.
       dispatch({ type: "transcriptChanged", patch: { running: true } });
     } catch (e) {
-      toast.error(t("Send failed: {error}", { error: (e as Error).message }));
+      toast.error(`Send failed: ${String((e as Error).message)}`);
       // restore so the user doesn't lose their text and attachments, here and in
       // the page's draft in case this conversation was left meanwhile
       dispatch({ type: "messageSendFailed", input: msg, attachments: atts });
@@ -809,7 +800,7 @@ function ChatView({
     try {
       await api.stopConversation(conv.id);
     } catch (e) {
-      toast.error(t("Stop failed: {error}", { error: (e as Error).message }));
+      toast.error(`Stop failed: ${String((e as Error).message)}`);
     } finally {
       dispatch({ type: "request/finished", key: "stop" });
     }
@@ -824,7 +815,7 @@ function ChatView({
         <span className="text-muted-foreground hidden shrink-0 font-mono text-xs sm:inline">{conv.agent_key}</span>
         {agent && !agent.builtin && (
           <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px]">
-            {t("Custom")}
+            {"Custom"}
           </Badge>
         )}
         {agent?.description && (
@@ -834,7 +825,7 @@ function ChatView({
         <SideQuestionButton side={side} />
         <label
           htmlFor={`conv-turbo-${conv.id}`}
-          title={t("Turbo mode (accept approvals automatically)")}
+          title={"Turbo mode (accept approvals automatically)"}
           className={cn(
             "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs transition-colors",
             turboOn
@@ -843,10 +834,10 @@ function ChatView({
           )}
         >
           <ZapIcon className="size-3 shrink-0" />
-          <span>{t("Turbo")}</span>
+          <span>{"Turbo"}</span>
           <Switch
             id={`conv-turbo-${conv.id}`}
-            aria-label={t("Turbo mode (accept approvals automatically)")}
+            aria-label={"Turbo mode (accept approvals automatically)"}
             checked={turboOn}
             disabled={turboBusy}
             onCheckedChange={(checked) => void toggleTurbo(checked)}
@@ -855,17 +846,13 @@ function ChatView({
         </label>
         <div className="text-muted-foreground ms-auto flex min-w-0 max-w-full items-center justify-end gap-x-3 gap-y-1 text-xs max-sm:w-full max-sm:flex-wrap">
           {tokenTotal.turns > 0 && (
-            <span title={t("Agent loop turns (model calls)")} className="tabular-nums">
-              {t("{count} turns", { count: tokenTotal.turns })}
+            <span title={"Agent loop turns (model calls)"} className="tabular-nums">
+              {`${String(tokenTotal.turns)} turns`}
             </span>
           )}
           {tokenTotal.any && (
-            <span title={t("input / cache(read) / output tokens")} className="min-w-0 truncate tabular-nums">
-              {t("input {input} · cache {cache} · output {output}", {
-                input: formatTokens(tokenTotal.i),
-                cache: formatTokens(tokenTotal.cr),
-                output: formatTokens(tokenTotal.o),
-              })}
+            <span title={"input / cache(read) / output tokens"} className="min-w-0 truncate tabular-nums">
+              {`input ${String(formatTokens(tokenTotal.i))} · cache ${String(formatTokens(tokenTotal.cr))} · output ${String(formatTokens(tokenTotal.o))}`}
             </span>
           )}
         </div>
@@ -879,13 +866,13 @@ function ChatView({
           <div className="min-w-0 max-w-full px-4 py-3" ref={contentRef}>
             {messages.length === 0 && !running ? (
               <div className="text-muted-foreground py-10 text-center text-sm">
-                {t('Start a conversation with "{name}"', { name: agent?.name ?? conv.agent_key })}
+                {`Start a conversation with "${String(agent?.name ?? conv.agent_key)}"`}
               </div>
             ) : (
               <>
                 {hasMore && (
                   <div className="text-muted-foreground/70 pb-2 text-center text-[11px]">
-                    {t("Scroll up to load earlier messages…")}
+                    {"Scroll up to load earlier messages…"}
                   </div>
                 )}
                 <Transcript
@@ -910,8 +897,8 @@ function ChatView({
         allowBtw
         placeholder={
           running
-            ? t("Agent is replying; type /btw to ask a side question…")
-            : t("Type a message, @ to reference records, Enter to send")
+            ? "Agent is replying; type /btw to ask a side question…"
+            : "Type a message, @ to reference records, Enter to send"
         }
         running={running}
         onStop={stop}
@@ -993,7 +980,7 @@ const ConversationItem = React.memo(function ConversationItem({
         <Checkbox
           checked={selectedForDelete}
           onCheckedChange={(checked) => onSelectedForDeleteChange(conv.id, checked === true)}
-          aria-label={t('Select conversation "{title}"', { title: conv.title || t("New conversation") })}
+          aria-label={`Select conversation "${String(conv.title || "New conversation")}"`}
           className="ms-1 shrink-0"
         />
       )}
@@ -1020,16 +1007,16 @@ const ConversationItem = React.memo(function ConversationItem({
           type="button"
           onClick={() => onSelect(conv.id)}
           onDoubleClick={() => onStartRename(conv)}
-          title={t("Double-click to rename")}
+          title={"Double-click to rename"}
           className="min-w-0 flex-1 rounded-md px-2 py-1.5 text-start"
         >
           <div className="flex min-w-0 items-center gap-1.5">
-            {pinned && <PinIcon className="text-primary size-3 shrink-0" aria-label={t("Pinned")} />}
-            <div className="truncate text-sm">{conv.title || t("New conversation")}</div>
+            {pinned && <PinIcon className="text-primary size-3 shrink-0" aria-label={"Pinned"} />}
+            <div className="truncate text-sm">{conv.title || "New conversation"}</div>
             {conv.running ? (
-              <Badge variant="secondary" className="shrink-0 gap-1" title={t("Agent is running")}>
+              <Badge variant="secondary" className="shrink-0 gap-1" title={"Agent is running"}>
                 <Spinner className="size-3" aria-hidden="true" />
-                {t("Running")}
+                {"Running"}
               </Badge>
             ) : null}
           </div>
@@ -1042,7 +1029,7 @@ const ConversationItem = React.memo(function ConversationItem({
               </>
             )}
             <span className="shrink-0">
-              {new Date(conv.created_at).toLocaleDateString(intlLocale, {
+              {new Date(conv.created_at).toLocaleDateString("en-US", {
                 month: "numeric",
                 day: "numeric",
                 hour: "2-digit",
@@ -1059,7 +1046,7 @@ const ConversationItem = React.memo(function ConversationItem({
             variant="ghost"
             size="icon-sm"
             className="text-muted-foreground shrink-0"
-            aria-label={t('Manage conversation "{title}"', { title: conv.title || t("New conversation") })}
+            aria-label={`Manage conversation "${String(conv.title || "New conversation")}"`}
           >
             <MoreHorizontalIcon />
           </Button>
@@ -1068,18 +1055,18 @@ const ConversationItem = React.memo(function ConversationItem({
           <DropdownMenuGroup>
             <DropdownMenuItem onSelect={() => onStartRename(conv)}>
               <PencilIcon />
-              {t("Rename")}
+              {"Rename"}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => onTogglePinned(conv)}>
               {pinned ? <PinOffIcon /> : <PinIcon />}
-              {pinned ? t("Unpin") : t("Pin")}
+              {pinned ? "Unpin" : "Pin"}
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
               <Trash2Icon />
-              {t("Delete")}
+              {"Delete"}
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -1087,14 +1074,12 @@ const ConversationItem = React.memo(function ConversationItem({
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t('Delete conversation "{title}"?', { title: conv.title || t("New conversation") })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>{t("This action cannot be undone.")}</AlertDialogDescription>
+            <AlertDialogTitle>{`Delete conversation "${String(conv.title || "New conversation")}"?`}</AlertDialogTitle>
+            <AlertDialogDescription>{"This action cannot be undone."}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => onDelete(conv.id)}>{t("Delete")}</AlertDialogAction>
+            <AlertDialogCancel>{"Cancel"}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => onDelete(conv.id)}>{"Delete"}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -1120,7 +1105,7 @@ function AgentGroupHeader({
       type="button"
       onClick={() => onToggle(group.key)}
       aria-expanded={!collapsed}
-      title={collapsed ? t('Expand "{name}"', { name: group.name }) : t('Collapse "{name}"', { name: group.name })}
+      title={collapsed ? `Expand "${String(group.name)}"` : `Collapse "${String(group.name)}"`}
       className={cn(
         "sticky top-0 z-10 flex min-w-0 items-center gap-1.5 rounded-md bg-card px-1.5 py-1 text-start font-medium text-[11px] transition-colors hover:bg-accent/50",
         collapsed && hasActive ? "text-foreground" : "text-muted-foreground",
@@ -1132,14 +1117,11 @@ function AgentGroupHeader({
       {collapsed && hasActive && (
         <span
           className="size-1.5 shrink-0 rounded-full bg-primary"
-          title={t("The current conversation is in this group")}
+          title={"The current conversation is in this group"}
         />
       )}
       {group.runningCount > 0 && (
-        <Spinner
-          className="size-3 shrink-0"
-          aria-label={t("{count} conversations running", { count: group.runningCount })}
-        />
+        <Spinner className="size-3 shrink-0" aria-label={`${String(group.runningCount)} conversations running`} />
       )}
       <span className="shrink-0 tabular-nums opacity-60">{group.conversations.length}</span>
     </button>
@@ -1312,12 +1294,10 @@ export default function ChatPage() {
     if (agentFilter !== null) keys.add(agentFilter);
     return [...keys]
       .map((key) => ({ key, name: agentByKey.get(key)?.name || key, count: counts.get(key) ?? 0 }))
-      .sort((a, b) => a.name.localeCompare(b.name, intlLocale));
+      .sort((a, b) => a.name.localeCompare(b.name, "en-US"));
   }, [convs, chatAgents, agentByKey, agentFilter]);
   const conversationCountLabel =
-    agentFilter === null
-      ? t("{count} total", { count: convs.length })
-      : `${filteredConversations.length} / ${convs.length}`;
+    agentFilter === null ? `${String(convs.length)} total` : `${filteredConversations.length} / ${convs.length}`;
 
   function changeAgentFilter(key: string | null) {
     dispatch({ type: "agentFilterChanged", agentFilter: key });
@@ -1351,7 +1331,7 @@ export default function ChatPage() {
         dispatch({ type: "conversationDeleted", id });
         void reloadConvs();
       } catch (e) {
-        toast.error(t("Delete failed: {error}", { error: (e as Error).message }));
+        toast.error(`Delete failed: ${String((e as Error).message)}`);
       }
     },
     [reloadConvs, setSelectedId],
@@ -1368,21 +1348,18 @@ export default function ChatPage() {
         const result = await api.deleteConversations(ids.slice(offset, offset + 100));
         for (const item of result.items) {
           if (item.ok) deleted.add(item.id);
-          else failed.push({ id: item.id, error: item.error ?? t("conversation not found") });
+          else failed.push({ id: item.id, error: item.error ?? "conversation not found" });
         }
       }
       if (deleted.has(selectedId ?? -1)) selectConversation(null);
-      if (deleted.size > 0) toast.success(t("Deleted {count} conversations", { count: deleted.size }));
+      if (deleted.size > 0) toast.success(`Deleted ${String(deleted.size)} conversations`);
       if (failed.length > 0) {
         const details = failed
           .slice(0, 3)
           .map((item) => `#${item.id} (${item.error})`)
           .join("; ");
         toast.error(
-          t("Failed to delete {count} conversations: {details}", {
-            count: failed.length,
-            details: failed.length > 3 ? t("{items} etc.", { items: details }) : details,
-          }),
+          `Failed to delete ${String(failed.length)} conversations: ${String(failed.length > 3 ? `${String(details)} etc.` : details)}`,
         );
       }
       // Fully successful → return to the clean list; keep selection mode on if
@@ -1390,7 +1367,7 @@ export default function ChatPage() {
       dispatch({ type: "bulkDeleteSettled", deleted: [...deleted], allSucceeded: failed.length === 0 });
       void reloadConvs();
     } catch (error) {
-      toast.error(t("Bulk delete failed: {error}", { error: (error as Error).message }));
+      toast.error(`Bulk delete failed: ${String((error as Error).message)}`);
       // Earlier batches may have succeeded: uncheck those and drop their drafts.
       for (const id of deleted) dispatch({ type: "conversationDeleted", id });
       void reloadConvs();
@@ -1407,7 +1384,7 @@ export default function ChatPage() {
         void reloadConvs();
       } catch (e) {
         const error = (e as Error).message;
-        toast.error(pinned ? t("Failed to unpin: {error}", { error }) : t("Failed to pin: {error}", { error }));
+        toast.error(pinned ? `Failed to unpin: ${String(error)}` : `Failed to pin: ${String(error)}`);
       }
     },
     [reloadConvs],
@@ -1426,7 +1403,7 @@ export default function ChatPage() {
         await api.renameConversation(id, title);
         void reloadConvs();
       } catch (e) {
-        toast.error(t("Rename failed: {error}", { error: (e as Error).message }));
+        toast.error(`Rename failed: ${String((e as Error).message)}`);
       }
     },
     [reloadConvs],
@@ -1443,20 +1420,20 @@ export default function ChatPage() {
         <div className="bg-card flex flex-col overflow-hidden rounded-lg border">
           <div className="flex flex-col gap-2 border-b p-2">
             <Button size="sm" className="w-full" onClick={() => selectConversation(null)}>
-              <PlusIcon /> {t("New conversation")}
+              <PlusIcon /> {"New conversation"}
             </Button>
             <Select
               value={agentFilter === null ? "all" : `agent:${agentFilter}`}
               onValueChange={(value) => changeAgentFilter(value === "all" ? null : value.slice(6))}
               disabled={bulkDeleting}
             >
-              <SelectTrigger size="sm" className="w-full min-w-0" aria-label={t("Filter conversations by agent")}>
+              <SelectTrigger size="sm" className="w-full min-w-0" aria-label={"Filter conversations by agent"}>
                 <Bot />
-                <SelectValue placeholder={t("All agents")} />
+                <SelectValue placeholder={"All agents"} />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  <SelectItem value="all">{t("All agents")}</SelectItem>
+                  <SelectItem value="all">{"All agents"}</SelectItem>
                   {agentFilterOptions.map((agent) => (
                     <SelectItem key={agent.key} value={`agent:${agent.key}`}>
                       {agent.name} ({agent.count})
@@ -1471,12 +1448,12 @@ export default function ChatPage() {
                   <Checkbox
                     checked={conversationHeaderChecked}
                     onCheckedChange={(checked) => toggleAllConversations(checked === true)}
-                    aria-label={t("Select all conversations matching the current filter")}
+                    aria-label={"Select all conversations matching the current filter"}
                     disabled={filteredConversations.length === 0 || bulkDeleting}
                   />
                   <span className="text-muted-foreground min-w-0 flex-1 text-xs tabular-nums">
                     {selectedConversationCount > 0
-                      ? t("{count} selected", { count: selectedConversationCount })
+                      ? `${String(selectedConversationCount)} selected`
                       : conversationCountLabel}
                   </span>
                   {selectedConversationCount > 0 && (
@@ -1487,11 +1464,11 @@ export default function ChatPage() {
                       onClick={() => dispatch({ type: "bulkDeleteOpenChanged", open: true })}
                     >
                       <Trash2Icon data-icon="inline-start" />
-                      {t("Delete")}
+                      {"Delete"}
                     </Button>
                   )}
                   <Button size="sm" variant="ghost" onClick={() => dispatch({ type: "selectionModeExited" })}>
-                    {t("Done")}
+                    {"Done"}
                   </Button>
                 </div>
               ) : (
@@ -1507,7 +1484,7 @@ export default function ChatPage() {
                     disabled={filteredConversations.length === 0}
                   >
                     <ListChecksIcon data-icon="inline-start" />
-                    {t("Select")}
+                    {"Select"}
                   </Button>
                 </div>
               ))}
@@ -1520,7 +1497,7 @@ export default function ChatPage() {
             <div className="flex min-w-0 flex-col gap-0.5 p-2">
               {filteredConversations.length === 0 && (
                 <p className="text-muted-foreground px-2 py-6 text-center text-xs">
-                  {agentFilter === null ? t("No conversations yet") : t("No conversations for this agent")}
+                  {agentFilter === null ? "No conversations yet" : "No conversations for this agent"}
                 </p>
               )}
               {pinnedConversations.map((c) => (
@@ -1586,7 +1563,7 @@ export default function ChatPage() {
                   className="mt-1 w-full"
                   onClick={() => dispatch({ type: "moreConversationsShown" })}
                 >
-                  {t("Load more")}
+                  {"Load more"}
                 </Button>
               )}
             </div>
@@ -1610,7 +1587,7 @@ export default function ChatPage() {
             />
           ) : sourceRequested ? (
             <div role="status" className="p-6 text-sm text-muted-foreground">
-              {convsLoaded ? t("The conversation has been deleted") : t("Loading the conversation…")}
+              {convsLoaded ? "The conversation has been deleted" : "Loading the conversation…"}
             </div>
           ) : (
             <DraftChat
@@ -1632,17 +1609,13 @@ export default function ChatPage() {
       <AlertDialog open={bulkDeleteOpen} onOpenChange={(open) => dispatch({ type: "bulkDeleteOpenChanged", open })}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("Delete {count} selected conversations?", { count: selectedConversationCount })}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{`Delete ${String(selectedConversationCount)} selected conversations?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t(
-                "Conversation messages and execution records will be deleted with them. This action cannot be undone.",
-              )}
+              {"Conversation messages and execution records will be deleted with them. This action cannot be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={bulkDeleting}>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogCancel disabled={bulkDeleting}>{"Cancel"}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={bulkDeleting || selectedConversationCount === 0}
@@ -1652,7 +1625,7 @@ export default function ChatPage() {
               }}
             >
               {bulkDeleting && <Loader2Icon data-icon="inline-start" className="animate-spin" />}
-              {bulkDeleting ? t("Deleting") : t("Confirm delete")}
+              {bulkDeleting ? "Deleting" : "Confirm delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

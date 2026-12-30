@@ -10,18 +10,17 @@ import { ScrollToEndArea } from "@/components/scroll-to-bottom-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { t } from "@/i18n";
 import { type EvidenceValue, type ParsedEvidence, parseFindingEvidence } from "@/lib/finding-evidence";
 import type { Finding } from "@/lib/types";
 
 const labels = new Map([
-  ["poc", t("Evidence / PoC")],
-  ["evidence", t("Evidence")],
-  ["steps", t("Steps")],
-  ["request", t("Request")],
-  ["response", t("Response")],
-  ["traffic_ids", t("Traffic IDs")],
-  ["fact_ids", t("Fact IDs")],
+  ["poc", "Evidence / PoC"],
+  ["evidence", "Evidence"],
+  ["steps", "Steps"],
+  ["request", "Request"],
+  ["response", "Response"],
+  ["traffic_ids", "Traffic IDs"],
+  ["fact_ids", "Fact IDs"],
 ]);
 
 function EvidenceData({ value, depth = 0 }: { value: EvidenceValue; depth?: number }) {
@@ -30,9 +29,9 @@ function EvidenceData({ value, depth = 0 }: { value: EvidenceValue; depth?: numb
   }
 
   // Deep or very wide records remain available in full in the raw view.
-  if (depth >= 6) return <span className="text-muted-foreground">{t("View the full value in Raw.")}</span>;
+  if (depth >= 6) return <span className="text-muted-foreground">{"View the full value in Raw."}</span>;
   const entries = Object.entries(value);
-  if (!entries.length) return <span className="text-muted-foreground">{t("None")}</span>;
+  if (!entries.length) return <span className="text-muted-foreground">{"None"}</span>;
   const visible = entries.slice(0, 100);
   return (
     <>
@@ -56,7 +55,7 @@ function EvidenceData({ value, depth = 0 }: { value: EvidenceValue; depth?: numb
           ))}
         </dl>
       )}
-      {visible.length < entries.length && <p className="text-muted-foreground">{t("View the full value in Raw.")}</p>}
+      {visible.length < entries.length && <p className="text-muted-foreground">{"View the full value in Raw."}</p>}
     </>
   );
 }
@@ -99,7 +98,7 @@ function FormattedEvidence({ evidence }: { evidence: ParsedEvidence }) {
           ))}
         </dl>
       )}
-      {content === undefined && !fields.length && <p className="text-muted-foreground">{t("(no evidence)")}</p>}
+      {content === undefined && !fields.length && <p className="text-muted-foreground">{"(no evidence)"}</p>}
     </div>
   );
 }
@@ -111,10 +110,10 @@ export function FindingEvidenceView({ finding }: { finding: Finding }) {
     <Card className="@container wrap-anywhere gap-3">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <h2 className="font-semibold">{t("Evidence / PoC")}</h2>
+          <h2 className="font-semibold">{"Evidence / PoC"}</h2>
           {evidence?.author && (
             <Badge variant="secondary" className="h-auto max-w-full whitespace-normal py-0.5 font-normal">
-              {t("Recorded by {name}", { name: evidence.author })}
+              {`Recorded by ${String(evidence.author)}`}
             </Badge>
           )}
         </div>
@@ -122,15 +121,15 @@ export function FindingEvidenceView({ finding }: { finding: Finding }) {
           <div className="flex items-center gap-1">
             <Button type="button" size="sm" variant="outline" onClick={() => setRaw(!raw)}>
               {raw ? <BookOpenIcon /> : <CodeIcon />}
-              {raw ? t("Formatted") : t("Raw")}
+              {raw ? "Formatted" : "Raw"}
             </Button>
             <CopyButton
               text={finding.evidence}
               variant="ghost"
               label={
                 <>
-                  {t("Copy")}
-                  <span className="sr-only"> {t("Evidence")}</span>
+                  {"Copy"}
+                  <span className="sr-only"> {"Evidence"}</span>
                 </>
               }
             />
@@ -149,17 +148,17 @@ export function FindingEvidenceView({ finding }: { finding: Finding }) {
             )}
           </ScrollToEndArea>
         ) : (
-          <p className="text-muted-foreground">{t("(no evidence)")}</p>
+          <p className="text-muted-foreground">{"(no evidence)"}</p>
         )}
         {finding.counterevidence?.trim() && (
           <section className="border-amber-500/60 border-s-2 ps-3">
-            <h3 className="mb-1 font-medium">{t("Counterevidence")}</h3>
+            <h3 className="mb-1 font-medium">{"Counterevidence"}</h3>
             <p className="whitespace-pre-wrap leading-relaxed">{finding.counterevidence}</p>
           </section>
         )}
         {finding.confidence_rationale?.trim() && (
           <section className="border-s-2 ps-3">
-            <h3 className="mb-1 font-medium">{t("Confidence rationale")}</h3>
+            <h3 className="mb-1 font-medium">{"Confidence rationale"}</h3>
             <p className="whitespace-pre-wrap leading-relaxed">{finding.confidence_rationale}</p>
           </section>
         )}

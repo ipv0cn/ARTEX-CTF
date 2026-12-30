@@ -1,5 +1,4 @@
 import { Card, CardContent } from "@/components/ui/card";
-import { t } from "@/i18n";
 
 export function StatTile({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: string }) {
   return (
@@ -17,10 +16,10 @@ export function StatTile({ label, value, hint, tone }: { label: string; value: s
 export function formatBacklog(ms: number): string {
   if (!ms) return "—";
   const seconds = Math.round(ms / 1000);
-  if (seconds < 60) return t("{n}s", { n: seconds });
+  if (seconds < 60) return `${String(seconds)}s`;
   const minutes = Math.round(ms / 60_000);
-  if (minutes < 60) return t("{n}min", { n: minutes });
+  if (minutes < 60) return `${String(minutes)}min`;
   // Round in tenths first so 69 minutes (1.15h) rounds up even in floating point.
   const tenths = Math.round(ms / 360_000);
-  return t("{n}h", { n: (tenths / 10).toFixed(1) });
+  return `${String((tenths / 10).toFixed(1))}h`;
 }

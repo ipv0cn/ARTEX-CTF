@@ -6,7 +6,6 @@ import { CheckIcon, CopyIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { t } from "@/i18n";
 import { cn, copyText } from "@/lib/utils";
 
 type CopyButtonProps = {
@@ -24,8 +23,8 @@ type CopyButtonProps = {
 // contexts it degrades automatically (see copyText).
 export function CopyButton({
   text,
-  successMessage = t("Copied"),
-  label = t("Copy"),
+  successMessage = "Copied",
+  label = "Copy",
   size = "sm",
   variant = "outline",
   className,
@@ -53,7 +52,7 @@ export function CopyButton({
       toast.success(successMessage);
       timer.current = setTimeout(() => setCopiedText(null), 1500);
     } else {
-      toast.error(t("Copy failed; select the text manually to copy"));
+      toast.error("Copy failed; select the text manually to copy");
     }
   }
 

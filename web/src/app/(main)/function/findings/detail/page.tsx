@@ -26,7 +26,6 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useQueryState } from "@/hooks/use-query-state";
-import { intlLocale, t } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
 import { findingReportMarkdown } from "@/lib/finding-report";
 import { findingReturnHref } from "@/lib/navigation";
@@ -51,7 +50,7 @@ import { FindingLineageView } from "./lineage";
 
 function fmtTime(ts: string) {
   const date = new Date(ts);
-  return Number.isNaN(date.getTime()) ? t("Not recorded") : date.toLocaleString(intlLocale);
+  return Number.isNaN(date.getTime()) ? "Not recorded" : date.toLocaleString("en-US");
 }
 
 function ReviewField<T extends string>({
@@ -107,11 +106,11 @@ function DetailedReport({ report }: { report: string }) {
   return (
     <Card className="mx-auto max-w-5xl">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold text-base">{t("Detailed report")}</h2>
+        <h2 className="font-semibold text-base">{"Detailed report"}</h2>
         {report && (
           <Button size="sm" variant="outline" onClick={() => setRaw(!raw)}>
             {raw ? <BookOpenIcon /> : <CodeIcon />}
-            {raw ? t("Preview") : t("View source")}
+            {raw ? "Preview" : "View source"}
           </Button>
         )}
       </CardHeader>
@@ -127,7 +126,7 @@ function DetailedReport({ report }: { report: string }) {
             )}
           </ScrollToEndArea>
         ) : (
-          <p className="text-muted-foreground">{t("No detailed report yet.")}</p>
+          <p className="text-muted-foreground">{"No detailed report yet."}</p>
         )}
       </CardContent>
     </Card>
@@ -192,14 +191,13 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
       ])
         queryClient.removeQueries({ queryKey, type: "inactive" });
       if ("severity" in patch)
-        toast.success(t('Severity changed to "{label}"', { label: statusMeta("severity", patch.severity).label }));
+        toast.success(`Severity changed to "${String(statusMeta("severity", patch.severity).label)}"`);
       else if ("status" in patch)
-        toast.success(t('Status changed to "{label}"', { label: statusMeta("finding", patch.status).label }));
-      else
-        toast.success(t('Report stage changed to "{label}"', { label: REPORT_STATE_META[patch.report_state].label }));
+        toast.success(`Status changed to "${String(statusMeta("finding", patch.status).label)}"`);
+      else toast.success(`Report stage changed to "${String(REPORT_STATE_META[patch.report_state].label)}"`);
     },
     onError: (e, { key }) => {
-      toast.error(t("Update failed: {error}", { error: e.message }));
+      toast.error(`Update failed: ${String(e.message)}`);
       void refreshQueries(queryClient, { queryKey: key });
     },
   });
@@ -220,12 +218,12 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
         {(!missing && readError) || (
-          <p className="text-muted-foreground">{loaded ? t("Finding {id} not found", { id }) : t("Loading…")}</p>
+          <p className="text-muted-foreground">{loaded ? `Finding ${String(id)} not found` : "Loading…"}</p>
         )}
         {loaded && (
           <Button asChild variant="outline">
             <Link href={backHref}>
-              <ArrowLeftIcon /> {t("Back to findings")}
+              <ArrowLeftIcon /> {"Back to findings"}
             </Link>
           </Button>
         )}
@@ -233,7 +231,7 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
     );
   }
 
-  const title = finding.name || finding.vulnclass || t("Uncategorized");
+  const title = finding.name || finding.vulnclass || "Uncategorized";
   const report = findingReportMarkdown(finding);
   // The page already displays the stale notice. Keep it in standalone clipboard copies.
   const preview = finding.report_stale ? findingReportMarkdown({ ...finding, report_stale: false }) : report;
@@ -244,25 +242,25 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2 text-muted-foreground text-xs">
             <Link href={backHref} className="inline-flex items-center gap-1 hover:text-foreground">
-              <ArrowLeftIcon className="size-3.5" /> {t("Back to findings")}
+              <ArrowLeftIcon className="size-3.5" /> {"Back to findings"}
             </Link>
             <code className="rounded bg-muted px-1.5 py-0.5">
-              <span className="sr-only">{t("Vulnerability ID")} </span>#{finding.id}
+              <span className="sr-only">{"Vulnerability ID"} </span>#{finding.id}
             </code>
             {finding.inherited && finding.source_task_id && (
               <Badge variant="outline" className="h-auto max-w-full whitespace-normal">
-                {t("Source task #{id} · read-only", { id: finding.source_task_id })}
+                {`Source task #${String(finding.source_task_id)} · read-only`}
               </Badge>
             )}
           </div>
-          {report && <CopyButton text={report} label={t("Copy report")} successMessage={t("Detailed report copied")} />}
+          {report && <CopyButton text={report} label={"Copy report"} successMessage={"Detailed report copied"} />}
         </div>
         <div className="space-y-2">
           <h1 className="font-semibold @2xl:text-2xl text-xl tracking-tight">{title}</h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-muted-foreground text-xs">
             {finding.vulnclass && finding.vulnclass !== title && (
               <code className="rounded bg-muted px-1.5 py-0.5">
-                <span className="sr-only">{t("Vulnerability type")} </span>
+                <span className="sr-only">{"Vulnerability type"} </span>
                 {finding.vulnclass}
               </code>
             )}
@@ -272,15 +270,15 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
                 className="inline-flex min-w-0 @2xl:max-w-[50%] max-w-full items-center gap-1 text-primary hover:underline"
                 title={finding.task_description}
               >
-                <span className="sr-only">{t("Task")} </span>
+                <span className="sr-only">{"Task"} </span>
                 <span className="truncate">{finding.task_description || `#${finding.task_id}`}</span>
                 <ArrowUpRightIcon className="size-3 shrink-0" />
               </Link>
             ) : (
-              <span>{t("— (task deleted)")}</span>
+              <span>{"— (task deleted)"}</span>
             )}
             <span>
-              {t("Found at")}{" "}
+              {"Found at"}{" "}
               <time dateTime={finding.ts} className="tabular-nums">
                 {fmtTime(finding.ts)}
               </time>
@@ -291,7 +289,7 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
         <div className="overflow-hidden rounded-xl border">
           <dl className="grid @3xl:grid-cols-4 grid-cols-2 gap-px bg-border">
             <ReviewField
-              label={t("Severity")}
+              label={"Severity"}
               value={finding.severity}
               options={SEVERITIES}
               optionLabel={(value) => statusMeta("severity", value).label}
@@ -301,7 +299,7 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
               <StatusBadge domain="severity" value={finding.severity} dot />
             </ReviewField>
             <ReviewField
-              label={t("Triage status")}
+              label={"Triage status"}
               value={finding.status}
               options={FINDING_STATUSES}
               optionLabel={(value) => statusMeta("finding", value).label}
@@ -311,7 +309,7 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
               <StatusBadge domain="finding" value={finding.status} dot />
             </ReviewField>
             <ReviewField
-              label={t("Report stage")}
+              label={"Report stage"}
               value={finding.report_state ?? "none"}
               options={FINDING_REPORT_STATES}
               optionLabel={(value) => (REPORT_STATE_META[value] ?? REPORT_STATE_META.none).label}
@@ -321,12 +319,12 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
               <ReportStateBadge state={finding.report_state} />
             </ReviewField>
             <div className="flex min-w-0 flex-col justify-between gap-1.5 bg-muted @xs:px-3 px-2 py-3">
-              <dt className="text-muted-foreground text-xs">{t("Automated verification")}</dt>
+              <dt className="text-muted-foreground text-xs">{"Automated verification"}</dt>
               <dd className="flex items-center py-1 text-sm [&>span]:whitespace-normal">
                 {finding.verification_status ? (
                   <VerificationBadge finding={finding} />
                 ) : (
-                  <span className="text-muted-foreground">{t("Not recorded")}</span>
+                  <span className="text-muted-foreground">{"Not recorded"}</span>
                 )}
               </dd>
             </div>
@@ -342,7 +340,7 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
           <Alert className="border-amber-500/40 bg-amber-500/5">
             <TriangleAlertIcon className="text-amber-700 dark:text-amber-400" />
             <AlertDescription className="text-foreground">
-              {t("Traffic evidence has changed; the detailed report is pending an update.")}
+              {"Traffic evidence has changed; the detailed report is pending an update."}
             </AlertDescription>
           </Alert>
         )}
@@ -351,16 +349,16 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
 
       <TabsList variant="line" className="w-full justify-start border-b p-0 group-data-horizontal/tabs:h-auto">
         <TabsTrigger value="overview" className="h-auto flex-none px-2 py-2 @lg:text-sm text-xs after:-bottom-px">
-          {t("Overview")}
+          {"Overview"}
         </TabsTrigger>
         <TabsTrigger value="report" className="h-auto flex-none px-2 py-2 @lg:text-sm text-xs after:-bottom-px">
-          {t("Report")}
+          {"Report"}
         </TabsTrigger>
         <TabsTrigger
           value="lineage"
           className="h-auto flex-initial whitespace-normal px-2 py-2 @lg:text-sm text-xs after:-bottom-px"
         >
-          {t("Exploration graph")}
+          {"Exploration graph"}
         </TabsTrigger>
       </TabsList>
 

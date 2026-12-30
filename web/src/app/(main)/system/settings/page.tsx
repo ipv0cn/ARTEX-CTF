@@ -21,7 +21,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { CHAT_SEND_MODE_OPTIONS, type ChatSendMode, setChatSendMode, useChatSendMode } from "@/lib/chat-send-mode";
 import { writeQueryData } from "@/lib/query/client";
@@ -117,20 +116,20 @@ export default function SystemSettingsPage() {
     );
     return s;
   };
-  const saveFailed = (e: Error) => toast.error(t("Save failed: {error}", { error: e.message }));
+  const saveFailed = (e: Error) => toast.error(`Save failed: ${String(e.message)}`);
 
   const workersSave = useMutation({
     mutationFn: (n: number) => api.setSettings({ workers: n }),
     onSuccess: (s) => {
       apply(s, "workers");
-      toast.success(t("Saved the concurrent worker agent count (applies to tasks started afterwards)"));
+      toast.success("Saved the concurrent worker agent count (applies to tasks started afterwards)");
     },
     onError: saveFailed,
   });
   const saveWorkers = () => {
     const n = Number(workers);
     if (!Number.isInteger(n) || n <= 0) {
-      toast.error(t("Concurrency must be an integer greater than 0"));
+      toast.error("Concurrency must be an integer greater than 0");
       return;
     }
     workersSave.mutate(n);
@@ -140,7 +139,7 @@ export default function SystemSettingsPage() {
     mutationFn: () => api.setSettings({ python_interpreter: pyInterp.trim() }),
     onSuccess: (s) => {
       apply(s, "pythonInterpreter");
-      toast.success(t("Saved Python interpreter config"));
+      toast.success("Saved Python interpreter config");
     },
     onError: saveFailed,
   });
@@ -151,8 +150,8 @@ export default function SystemSettingsPage() {
       dispatch({ type: "retentionSaved", days: s.traffic_retention_days ?? 0 });
       toast.success(
         days === 0
-          ? t("Traffic retention disabled; recorded traffic is kept forever")
-          : t("Traffic older than {days} days will be deleted", { days }),
+          ? "Traffic retention disabled; recorded traffic is kept forever"
+          : `Traffic older than ${String(days)} days will be deleted`,
       );
     },
     onError: saveFailed,
@@ -162,7 +161,7 @@ export default function SystemSettingsPage() {
     const raw = trafficRetention.trim();
     const days = Number(raw);
     if (!raw || !Number.isInteger(days) || days < 0) {
-      toast.error(t("Retention must be a whole number of days (0 keeps traffic forever)"));
+      toast.error("Retention must be a whole number of days (0 keeps traffic forever)");
       return;
     }
     retentionSave.mutate(days);
@@ -170,9 +169,8 @@ export default function SystemSettingsPage() {
 
   const prune = useMutation({
     mutationFn: api.trafficPrune,
-    onSuccess: (r) =>
-      toast.success(t("Deleted {count} traffic records older than the retention window", { count: r.deleted })),
-    onError: (e) => toast.error(t("Prune failed: {error}", { error: e.message })),
+    onSuccess: (r) => toast.success(`Deleted ${String(r.deleted)} traffic records older than the retention window`),
+    onError: (e) => toast.error(`Prune failed: ${String(e.message)}`),
   });
   const pruning = prune.isPending;
 
@@ -187,9 +185,7 @@ export default function SystemSettingsPage() {
       apply(s);
       if (s.browser_sync === "failed") {
         toast.warning(
-          t(
-            "Traffic capture saved, but the browser MCP could not be updated and does not follow it. See the server log.",
-          ),
+          "Traffic capture saved, but the browser MCP could not be updated and does not follow it. See the server log.",
         );
       }
     },
@@ -212,7 +208,7 @@ export default function SystemSettingsPage() {
     mutationFn: (v: boolean) => api.setSettings({ agent_traffic_binding: v }),
     onSuccess: (s, v) => {
       apply(s);
-      toast.success(v ? t("Enabled automatic agent traffic binding") : t("Disabled automatic agent traffic binding"));
+      toast.success(v ? "Enabled automatic agent traffic binding" : "Disabled automatic agent traffic binding");
     },
     onError: (e, v) => {
       dispatch({ type: "switchChanged", key: "agentTrafficBinding", value: !v });
@@ -240,8 +236,8 @@ export default function SystemSettingsPage() {
         apply(s);
         toast.success(
           v
-            ? t("Enabled noa context compaction (applies to runs started afterwards)")
-            : t("Disabled noa context compaction (built-in compaction restored)"),
+            ? "Enabled noa context compaction (applies to runs started afterwards)"
+            : "Disabled noa context compaction (built-in compaction restored)",
         );
       })
       .catch((e) => {
@@ -255,7 +251,7 @@ export default function SystemSettingsPage() {
     mutationFn: api.setSettings,
     onSuccess: (s) => {
       apply(s);
-      toast.success(t("Saved web search config"));
+      toast.success("Saved web search config");
     },
     onError: async (e) => {
       saveFailed(e);
@@ -276,7 +272,7 @@ export default function SystemSettingsPage() {
     mutationFn: () => api.setSettings({ brave_search_api_key: braveKeyInput }),
     onSuccess: (s) => {
       dispatch({ type: "apiKeySaved", provider: "brave", settings: apply(s) });
-      toast.success(t("Saved Brave API Key"));
+      toast.success("Saved Brave API Key");
     },
     onError: saveFailed,
   });
@@ -285,7 +281,7 @@ export default function SystemSettingsPage() {
     mutationFn: () => api.setSettings({ tavily_search_api_key: tavilyKeyInput }),
     onSuccess: (s) => {
       dispatch({ type: "apiKeySaved", provider: "tavily", settings: apply(s) });
-      toast.success(t("Saved Tavily API Key"));
+      toast.success("Saved Tavily API Key");
     },
     onError: saveFailed,
   });
@@ -294,7 +290,7 @@ export default function SystemSettingsPage() {
     mutationFn: () => api.setSettings({ keenable_search_api_key: keenableKeyInput }),
     onSuccess: (s) => {
       dispatch({ type: "apiKeySaved", provider: "keenable", settings: apply(s) });
-      toast.success(t("Saved Keenable API Key"));
+      toast.success("Saved Keenable API Key");
     },
     onError: saveFailed,
   });
@@ -303,7 +299,7 @@ export default function SystemSettingsPage() {
     mutationFn: () => api.setSettings({ web_search_proxy: proxyInput.trim() }),
     onSuccess: (s) => {
       apply(s, "webSearchProxy");
-      toast.success(s.web_search_proxy ? t("Saved egress proxy") : t("Cleared egress proxy (direct connection)"));
+      toast.success(s.web_search_proxy ? "Saved egress proxy" : "Cleared egress proxy (direct connection)");
     },
     onError: saveFailed,
   });
@@ -320,7 +316,7 @@ export default function SystemSettingsPage() {
     onSuccess: async (s) => {
       await writeQueryData<Settings>(queryClient, queryKeys.settings(), (old) => takeProxyFields(old, s));
       dispatch({ type: "globalProxySaved", value: s.global_proxy ?? "" });
-      toast.success(s.global_proxy ? t("Saved global proxy") : t("Cleared global proxy (direct connection)"));
+      toast.success(s.global_proxy ? "Saved global proxy" : "Cleared global proxy (direct connection)");
     },
     // The typed draft is kept on failure.
     onError: saveFailed,
@@ -336,7 +332,7 @@ export default function SystemSettingsPage() {
   // saved proxy": Save would change nothing and Test would check the old one.
   const refuseTypedOverMask = () => {
     if (!typedOverMask(globalProxyInput)) return false;
-    toast.error(t("That is the placeholder for a hidden saved value, not a proxy address."));
+    toast.error("That is the placeholder for a hidden saved value, not a proxy address.");
     return true;
   };
   // The draft is the saved proxy's placeholder: the field shows empty.
@@ -351,14 +347,12 @@ export default function SystemSettingsPage() {
   const globalProxyTest = useMutation({
     mutationFn: () => api.testGlobalProxy(globalProxyInput.trim()),
     onSuccess: (r) => {
-      if (!r.ok) toast.error(t("Proxy test failed: {error}", { error: r.error || t("unknown error") }));
+      if (!r.ok) toast.error(`Proxy test failed: ${String(r.error || "unknown error")}`);
       else if (r.ip)
-        toast.success(
-          t("Proxy test succeeded · {latency} ms · egress IP {ip}", { latency: r.latency_ms ?? 0, ip: r.ip }),
-        );
-      else toast.success(t("Proxy test succeeded · {latency} ms", { latency: r.latency_ms ?? 0 }));
+        toast.success(`Proxy test succeeded · ${String(r.latency_ms ?? 0)} ms · egress IP ${String(r.ip)}`);
+      else toast.success(`Proxy test succeeded · ${String(r.latency_ms ?? 0)} ms`);
     },
-    onError: (e) => toast.error(t("Proxy test failed: {error}", { error: e.message })),
+    onError: (e) => toast.error(`Proxy test failed: ${String(e.message)}`),
   });
 
   // Run a real "test" search ("test") against the CURRENT form values (backend +
@@ -374,15 +368,10 @@ export default function SystemSettingsPage() {
       }),
     onSuccess: (r) => {
       if (r.ok)
-        toast.success(
-          t("Search test succeeded · {backend} returned {count} results", {
-            backend: r.backend ?? "",
-            count: r.count ?? 0,
-          }),
-        );
-      else toast.error(t("Search test failed: {error}", { error: r.error || t("unknown error") }));
+        toast.success(`Search test succeeded · ${String(r.backend ?? "")} returned ${String(r.count ?? 0)} results`);
+      else toast.error(`Search test failed: ${String(r.error || "unknown error")}`);
     },
-    onError: (e) => toast.error(t("Search test failed: {error}", { error: e.message })),
+    onError: (e) => toast.error(`Search test failed: ${String(e.message)}`),
   });
 
   const saving =
@@ -406,8 +395,8 @@ export default function SystemSettingsPage() {
   return (
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">{t("System settings")}</h1>
-        <p className="text-muted-foreground text-sm">{t("Global runtime switches")}</p>
+        <h1 className="text-xl font-semibold tracking-tight">{"System settings"}</h1>
+        <p className="text-muted-foreground text-sm">{"Global runtime switches"}</p>
       </div>
       {!loaded && settingsQuery.isError && (
         <ReadErrorNotice error={settingsQuery.error} onRetry={() => void settingsQuery.refetch()} />
@@ -423,17 +412,15 @@ export default function SystemSettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <RadioTowerIcon className="size-4" />
-              {t("Traffic capture")}
+              {"Traffic capture"}
             </CardTitle>
             <CardDescription>
-              {t(
-                "When enabled, every agent's HTTP traffic is stored in full through the recording proxy, and agents are injected with the traffic_search / traffic_get tools and proxy configuration (the prompt includes proxy notes).",
-              )}
+              {
+                "When enabled, every agent's HTTP traffic is stored in full through the recording proxy, and agents are injected with the traffic_search / traffic_get tools and proxy configuration (the prompt includes proxy notes)."
+              }
               <br />
               {rich(
-                t(
-                  "On by default. Turning this off stops agent and proxy recording. The agent does <b>not</b> receive proxy configuration or traffic tools, and the prompt contains <b>no</b> proxy-related content. Agents are rebuilt immediately after switching. If you started a capture in the browser extension, press Stop in the extension as well.",
-                ),
+                "On by default. Turning this off stops agent and proxy recording. The agent does <b>not</b> receive proxy configuration or traffic tools, and the prompt contains <b>no</b> proxy-related content. Agents are rebuilt immediately after switching. If you started a capture in the browser extension, press Stop in the extension as well.",
               )}
             </CardDescription>
           </CardHeader>
@@ -441,8 +428,8 @@ export default function SystemSettingsPage() {
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor="traffic-capture" className="text-sm font-normal text-muted-foreground">
                 {trafficCapture
-                  ? t("On · recording traffic and injecting proxy")
-                  : t("Off · no agent or proxy recording, no proxy injection")}
+                  ? "On · recording traffic and injecting proxy"
+                  : "Off · no agent or proxy recording, no proxy injection"}
               </Label>
               <Switch
                 id="traffic-capture"
@@ -453,9 +440,9 @@ export default function SystemSettingsPage() {
             </div>
             {loaded && !trafficCapture && (
               <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400">
-                {t(
-                  "Traffic capture is off: findings stay recorded, but captured HTTP traffic is required for provable findings.",
-                )}
+                {
+                  "Traffic capture is off: findings stay recorded, but captured HTTP traffic is required for provable findings."
+                }
               </p>
             )}
           </CardContent>
@@ -465,19 +452,19 @@ export default function SystemSettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <EraserIcon className="size-4" />
-              {t("Traffic retention")}
+              {"Traffic retention"}
             </CardTitle>
             <CardDescription>
-              {t(
-                "Delete recorded HTTP traffic older than the retention window to bound disk growth. Findings keep their bound evidence copies. 0 keeps traffic forever.",
-              )}
+              {
+                "Delete recorded HTTP traffic older than the retention window to bound disk growth. Findings keep their bound evidence copies. 0 keeps traffic forever."
+              }
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex items-end gap-2">
               <div className="flex flex-1 flex-col gap-1.5">
                 <Label htmlFor="traffic-retention" className="text-sm font-normal text-muted-foreground">
-                  {t("Retention (days)")}
+                  {"Retention (days)"}
                 </Label>
                 <Input
                   id="traffic-retention"
@@ -489,13 +476,13 @@ export default function SystemSettingsPage() {
                 />
               </div>
               <Button variant="outline" disabled={!loaded || savingRetention || pruning} onClick={saveRetention}>
-                {savingRetention ? t("Saving…") : t("Save")}
+                {savingRetention ? "Saving…" : "Save"}
               </Button>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs text-muted-foreground">{t("Prune now uses the saved retention window.")}</span>
+              <span className="text-xs text-muted-foreground">{"Prune now uses the saved retention window."}</span>
               <Button variant="outline" disabled={!loaded || savingRetention || pruning} onClick={() => prune.mutate()}>
-                {pruning ? t("Pruning…") : t("Prune now")}
+                {pruning ? "Pruning…" : "Prune now"}
               </Button>
             </div>
           </CardContent>
@@ -509,23 +496,21 @@ export default function SystemSettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <RadioTowerIcon className="size-4" />
-              {t("Automatic agent traffic binding")}
+              {"Automatic agent traffic binding"}
             </CardTitle>
             <CardDescription id="agent-traffic-binding-description">
               {rich(
-                t(
-                  "On by default. When enabled, the report agent triggered on vulnerability creation reviews existing HTTP requests/responses and links the matching traffic before writing the report. <b>Reading packets and the extra tool calls increase token consumption.</b>",
-                ),
+                "On by default. When enabled, the report agent triggered on vulnerability creation reviews existing HTTP requests/responses and links the matching traffic before writing the report. <b>Reading packets and the extra tool calls increase token consumption.</b>",
               )}
               <br />
-              {t(
-                "Reporting still works for TCP, uncaptured traffic, or when no traffic matches. This switch does not affect traffic capture, manual binding, or viewing saved evidence. It takes effect for the next round of agents; once disabled, new automatic bindings are rejected immediately.",
-              )}
+              {
+                "Reporting still works for TCP, uncaptured traffic, or when no traffic matches. This switch does not affect traffic capture, manual binding, or viewing saved evidence. It takes effect for the next round of agents; once disabled, new automatic bindings are rejected immediately."
+              }
             </CardDescription>
           </CardHeader>
           <CardContent className="flex items-center justify-between gap-4">
             <Label htmlFor="agent-traffic-binding" className="text-sm font-normal text-muted-foreground">
-              {agentTrafficBinding ? t("On · increases token consumption") : t("Off · manual binding still available")}
+              {agentTrafficBinding ? "On · increases token consumption" : "Off · manual binding still available"}
             </Label>
             <Switch
               id="agent-traffic-binding"
@@ -541,31 +526,25 @@ export default function SystemSettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <RadioTowerIcon className="size-4" />
-              {t("Global proxy")}
+              {"Global proxy"}
             </CardTitle>
             <CardDescription>
               {rich(
-                t(
-                  "All agents' <b>target traffic</b> egresses through this proxy (hide the source IP / use a jump host). Supports <b>http / https / socks5</b>, optionally with <code>user:pass</code> authentication. Empty = direct connection.",
-                ),
+                "All agents' <b>target traffic</b> egresses through this proxy (hide the source IP / use a jump host). Supports <b>http / https / socks5</b>, optionally with <code>user:pass</code> authentication. Empty = direct connection.",
               )}
               <br />
               {rich(
-                t(
-                  "With <b>traffic capture</b> on, it acts as the recording proxy's <b>upstream</b> (traffic is still stored in full, then egresses through this proxy); with capture off, it is injected directly into the agent's bash / WebFetch egress. Independent of the web search proxy and the LLM proxy.",
-                ),
+                "With <b>traffic capture</b> on, it acts as the recording proxy's <b>upstream</b> (traffic is still stored in full, then egresses through this proxy); with capture off, it is injected directly into the agent's bash / WebFetch egress. Independent of the web search proxy and the LLM proxy.",
               )}
               <br />
               {rich(
-                t(
-                  "<b>Note</b>: with <b>capture off</b>, socks5 relies on each CLI tool honoring <code>ALL_PROXY</code> (curl works; some tools may ignore it). If you mainly use socks5, enable traffic capture — on that path the MITM does the dialing itself, invisible to tools and reliably effective.",
-                ),
+                "<b>Note</b>: with <b>capture off</b>, socks5 relies on each CLI tool honoring <code>ALL_PROXY</code> (curl works; some tools may ignore it). If you mainly use socks5, enable traffic capture — on that path the MITM does the dialing itself, invisible to tools and reliably effective.",
               )}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             <Label htmlFor="global-proxy" className="text-sm font-normal text-muted-foreground">
-              {t("Proxy address")}
+              {"Proxy address"}
             </Label>
             <div className="flex items-center gap-2">
               <Input
@@ -582,10 +561,8 @@ export default function SystemSettingsPage() {
                 // the saved proxy; Clear switches to direct.
                 placeholder={
                   globalProxyKept
-                    ? t(
-                        "A proxy is saved (hidden). Type a new address to replace it, or Clear for a direct connection.",
-                      )
-                    : t("socks5://user:pass@host:1080 or http://host:port (empty = direct)")
+                    ? "A proxy is saved (hidden). Type a new address to replace it, or Clear for a direct connection."
+                    : "socks5://user:pass@host:1080 or http://host:port (empty = direct)"
                 }
                 value={globalProxyKept ? "" : globalProxyInput}
                 disabled={!loaded || savingGlobalProxy}
@@ -598,7 +575,7 @@ export default function SystemSettingsPage() {
                     if (value.trim() === "") dispatch({ type: "globalProxySaved", value: cachedProxy });
                     // A pasted placeholder is not an address (it would mean "keep").
                     else if (isMasked(value))
-                      toast.error(t("That is the placeholder for a hidden saved value, not a proxy address."));
+                      toast.error("That is the placeholder for a hidden saved value, not a proxy address.");
                     else dispatch({ type: "globalProxyChanged", value });
                   }
                 }
@@ -610,7 +587,7 @@ export default function SystemSettingsPage() {
                   disabled={!loaded || savingGlobalProxy}
                   onClick={() => dispatch({ type: "globalProxyChanged", value: "" })}
                 >
-                  {t("Clear")}
+                  {"Clear"}
                 </Button>
               )}
               <Button
@@ -621,15 +598,15 @@ export default function SystemSettingsPage() {
                 }}
                 disabled={!loaded || testingGlobalProxy || !globalProxyInput.trim()}
               >
-                {testingGlobalProxy ? t("Testing…") : t("Test connection")}
+                {testingGlobalProxy ? "Testing…" : "Test connection"}
               </Button>
               <Button type="button" onClick={saveGlobalProxy} disabled={!loaded || savingGlobalProxy}>
-                {t("Save")}
+                {"Save"}
               </Button>
             </div>
             {settingsQuery.data && !proxyRouteKnown && (
               <p className="flex flex-wrap items-center gap-2 text-destructive text-xs" role="alert">
-                {t("Routing unknown: the settings could not be read again after the last proxy change.")}
+                {"Routing unknown: the settings could not be read again after the last proxy change."}
                 <Button
                   type="button"
                   variant="outline"
@@ -637,22 +614,20 @@ export default function SystemSettingsPage() {
                   disabled={globalProxyBusy}
                   onClick={() => void retryProxyViews(queryClient)}
                 >
-                  {t("Retry")}
+                  {"Retry"}
                 </Button>
               </p>
             )}
             {settingsQuery.data && proxyRouteKnown && (
               <p className="text-muted-foreground text-xs">
                 {cachedProxy
-                  ? t("Configured · target traffic is set to egress through this proxy")
-                  : t("Not configured · target traffic is set to egress directly")}
+                  ? "Configured · target traffic is set to egress through this proxy"
+                  : "Not configured · target traffic is set to egress directly"}
               </p>
             )}
             {proxyRouteKnown && globalProxyPoolEntry && (
               <p className="text-muted-foreground text-xs">
-                {t("Activated from the proxy pool entry {label}. Saving an address here deactivates the pool.", {
-                  label: globalProxyPoolEntry.label,
-                })}
+                {`Activated from the proxy pool entry ${String(globalProxyPoolEntry.label)}. Saving an address here deactivates the pool.`}
               </p>
             )}
             {showSandboxGlobalProxyWarning(settingsQuery.data, proxyRouteKnown) && (
@@ -661,9 +636,7 @@ export default function SystemSettingsPage() {
                 className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-600 text-xs dark:text-amber-400"
               >
                 {rich(
-                  t(
-                    "Sandbox mode is required, and the runner does not have <code>ARTEX_EGRESS_UPSTREAM_PROXY</code> configured. Sandboxed workers ignore the Global proxy setting and need that runner variable to route through an upstream proxy.",
-                  ),
+                  "Sandbox mode is required, and the runner does not have <code>ARTEX_EGRESS_UPSTREAM_PROXY</code> configured. Sandboxed workers ignore the Global proxy setting and need that runner variable to route through an upstream proxy.",
                 )}
               </p>
             )}
@@ -676,26 +649,22 @@ export default function SystemSettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <ShieldAlertIcon className="size-4" />
-              {t("Operation constraint injection")}
+              {"Operation constraint injection"}
             </CardTitle>
             <CardDescription>
               {rich(
-                t(
-                  'When enabled, each task\'s <b>operation constraints</b> (the allow/deny entries maintained under "Operation constraints" in the task overview) are spliced into the corresponding agent\'s system prompt to bound the exploration scope (e.g. "only test the current port", "no brute forcing").',
-                ),
+                'When enabled, each task\'s <b>operation constraints</b> (the allow/deny entries maintained under "Operation constraints" in the task overview) are spliced into the corresponding agent\'s system prompt to bound the exploration scope (e.g. "only test the current port", "no brute forcing").',
               )}
               <br />
               {rich(
-                t(
-                  "You can control injection into the <b>planner</b> and the <b>worker</b> separately; both are on by default. Switching takes effect immediately (read on the next turn) without rebuilding agents. When off, the agent no longer sees the constraints.",
-                ),
+                "You can control injection into the <b>planner</b> and the <b>worker</b> separately; both are on by default. Switching takes effect immediately (read on the next turn) without rebuilding agents. When off, the agent no longer sees the constraints.",
               )}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor="inject-planner" className="text-sm font-normal text-muted-foreground">
-                {injectPlanner ? t("Inject into planner · On") : t("Inject into planner · Off")}
+                {injectPlanner ? "Inject into planner · On" : "Inject into planner · Off"}
               </Label>
               <Switch
                 id="inject-planner"
@@ -706,7 +675,7 @@ export default function SystemSettingsPage() {
             </div>
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor="inject-worker" className="text-sm font-normal text-muted-foreground">
-                {injectWorker ? t("Inject into worker · On") : t("Inject into worker · Off")}
+                {injectWorker ? "Inject into worker · On" : "Inject into worker · Off"}
               </Label>
               <Switch
                 id="inject-worker"
@@ -722,23 +691,21 @@ export default function SystemSettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <FlaskConicalIcon className="size-4" />
-              {t("Experimental features")}
+              {"Experimental features"}
             </CardTitle>
             <CardDescription>
-              {t(
-                "Mechanisms still being validated, off by default. They may change agent behavior or affect stability; enable only after understanding the impact.",
-              )}
+              {
+                "Mechanisms still being validated, off by default. They may change agent behavior or affect stability; enable only after understanding the impact."
+              }
               <br />
               {rich(
-                t(
-                  "<b>noa context compaction</b>: the model actively compacts long conversation history (norma v0.4.0). When enabled, the four agent types integrated into the platform (<b>planner / worker / main agent / chat</b>) switch to noa-managed context in place of the built-in compaction, and the pre-compaction originals are archived under the task working directory for later review. Switching takes effect immediately (for runs started afterwards) without rebuilding agents; when disabled, the built-in compaction is restored immediately.",
-                ),
+                "<b>noa context compaction</b>: the model actively compacts long conversation history (norma v0.4.0). When enabled, the four agent types integrated into the platform (<b>planner / worker / main agent / chat</b>) switch to noa-managed context in place of the built-in compaction, and the pre-compaction originals are archived under the task working directory for later review. Switching takes effect immediately (for runs started afterwards) without rebuilding agents; when disabled, the built-in compaction is restored immediately.",
               )}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex items-center justify-between gap-4">
             <Label htmlFor="noa-compaction" className="text-sm font-normal text-muted-foreground">
-              {noaCompaction ? t("noa context compaction · On") : t("noa context compaction · Off")}
+              {noaCompaction ? "noa context compaction · On" : "noa context compaction · Off"}
             </Label>
             <Switch
               id="noa-compaction"
@@ -753,19 +720,15 @@ export default function SystemSettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <SearchIcon className="size-4" />
-              {t("Web search")}
+              {"Web search"}
             </CardTitle>
             <CardDescription>
               {rich(
-                t(
-                  "This is the web search <b>master switch + source config</b>. Only when it is enabled can <b>each agent's config</b> separately choose whether to enable <b>web_search</b> (returns only titles/links/snippets without fetching bodies; fetching is handled by WebFetch). Web search does <b>not</b> go through the recording proxy and is independent of traffic capture.",
-                ),
+                "This is the web search <b>master switch + source config</b>. Only when it is enabled can <b>each agent's config</b> separately choose whether to enable <b>web_search</b> (returns only titles/links/snippets without fetching bodies; fetching is handled by WebFetch). Web search does <b>not</b> go through the recording proxy and is independent of traffic capture.",
               )}
               <br />
               {rich(
-                t(
-                  "Sources: <b>DuckDuckGo (ddgs)</b> (no key needed), <b>Brave</b> (requires a Brave API Key), <b>Tavily</b> (requires a Tavily API Key), <b>Keenable</b> (no key needed; a key raises the limit) or <b>DeepSeek</b> (reuses the current LLM config). When the master switch is off, the per-agent web search switches are unavailable.",
-                ),
+                "Sources: <b>DuckDuckGo (ddgs)</b> (no key needed), <b>Brave</b> (requires a Brave API Key), <b>Tavily</b> (requires a Tavily API Key), <b>Keenable</b> (no key needed; a key raises the limit) or <b>DeepSeek</b> (reuses the current LLM config). When the master switch is off, the per-agent web search switches are unavailable.",
               )}
             </CardDescription>
           </CardHeader>
@@ -773,8 +736,8 @@ export default function SystemSettingsPage() {
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor="web-search" className="text-sm font-normal text-muted-foreground">
                 {webSearch
-                  ? t("Master switch on · can be enabled per agent config")
-                  : t("Off · agents cannot enable web search")}
+                  ? "Master switch on · can be enabled per agent config"
+                  : "Off · agents cannot enable web search"}
               </Label>
               <Switch
                 id="web-search"
@@ -789,7 +752,7 @@ export default function SystemSettingsPage() {
 
             {webSearch && (
               <div className="flex items-center justify-between gap-4">
-                <Label className="text-sm font-normal text-muted-foreground">{t("Search source")}</Label>
+                <Label className="text-sm font-normal text-muted-foreground">{"Search source"}</Label>
                 <Select
                   value={backend}
                   disabled={!loaded || saving}
@@ -799,14 +762,14 @@ export default function SystemSettingsPage() {
                   }}
                 >
                   <SelectTrigger className="w-48 shrink-0">
-                    <SelectValue placeholder={t("Choose a source")} />
+                    <SelectValue placeholder={"Choose a source"} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="ddgs">{t("DuckDuckGo (ddgs · free, no key)")}</SelectItem>
-                    <SelectItem value="brave-free">{t("Brave (requires key)")}</SelectItem>
-                    <SelectItem value="tavily">{t("Tavily (requires key)")}</SelectItem>
-                    <SelectItem value="keenable">{t("Keenable (keyless, optional key)")}</SelectItem>
-                    <SelectItem value="deepseek">{t("DeepSeek (official)")}</SelectItem>
+                    <SelectItem value="ddgs">{"DuckDuckGo (ddgs · free, no key)"}</SelectItem>
+                    <SelectItem value="brave-free">{"Brave (requires key)"}</SelectItem>
+                    <SelectItem value="tavily">{"Tavily (requires key)"}</SelectItem>
+                    <SelectItem value="keenable">{"Keenable (keyless, optional key)"}</SelectItem>
+                    <SelectItem value="deepseek">{"DeepSeek (official)"}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -814,25 +777,21 @@ export default function SystemSettingsPage() {
 
             {webSearch && backend === "deepseek" && (
               <div className="border-border/60 bg-muted/30 flex flex-col gap-2 rounded-md border p-3">
-                <p className="text-sm font-medium">{t("DeepSeek official web search")}</p>
+                <p className="text-sm font-medium">{"DeepSeek official web search"}</p>
                 <p className="text-muted-foreground text-xs leading-relaxed">
                   {rich(
-                    t(
-                      "This source directly reuses the <b>currently active LLM config</b>. It therefore supports <b>official DeepSeek models only</b>, and that config <b>must use the anthropic protocol</b> — DeepSeek's OpenAI-protocol endpoint does not support server-side search. This source may stop working after switching LLM configs.",
-                    ),
+                    "This source directly reuses the <b>currently active LLM config</b>. It therefore supports <b>official DeepSeek models only</b>, and that config <b>must use the anthropic protocol</b> — DeepSeek's OpenAI-protocol endpoint does not support server-side search. This source may stop working after switching LLM configs.",
                   )}
                 </p>
                 <p className="text-muted-foreground text-xs leading-relaxed">
                   {rich(
-                    t(
-                      "Unlike other sources, the search runs <b>server-side on DeepSeek</b>: each search consumes an extra model call (incurring token costs), search requests <b>do not go through the egress proxy above</b> and are <b>not recorded as traffic</b>; results contain <b>titles and links only</b> (no snippets); use WebFetch when you need the page body.",
-                    ),
+                    "Unlike other sources, the search runs <b>server-side on DeepSeek</b>: each search consumes an extra model call (incurring token costs), search requests <b>do not go through the egress proxy above</b> and are <b>not recorded as traffic</b>; results contain <b>titles and links only</b> (no snippets); use WebFetch when you need the page body.",
                   )}
                 </p>
                 <p className="text-muted-foreground text-xs leading-relaxed">
-                  {t(
-                    'Verify these conditions yourself; the system does not block on them. Use the "Test search" button below to run a real search and check.',
-                  )}
+                  {
+                    'Verify these conditions yourself; the system does not block on them. Use the "Test search" button below to run a real search and check.'
+                  }
                 </p>
               </div>
             )}
@@ -841,14 +800,14 @@ export default function SystemSettingsPage() {
               <div className="flex flex-col gap-2">
                 <Label htmlFor="brave-key" className="text-sm font-normal text-muted-foreground">
                   Brave Search API Key
-                  {braveKeySet && <span className="ms-2 text-xs text-emerald-500">{t("Configured")}</span>}
+                  {braveKeySet && <span className="ms-2 text-xs text-emerald-500">{"Configured"}</span>}
                 </Label>
                 <div className="flex items-center gap-2">
                   <Input
                     id="brave-key"
                     type="password"
                     autoComplete="off"
-                    placeholder={braveKeySet ? t("Configured (leave empty to keep)") : t("Enter Brave API Key")}
+                    placeholder={braveKeySet ? "Configured (leave empty to keep)" : "Enter Brave API Key"}
                     value={braveKeyInput}
                     disabled={!loaded || savingKey}
                     onChange={(e) => dispatch({ type: "apiKeyInputChanged", provider: "brave", input: e.target.value })}
@@ -858,20 +817,18 @@ export default function SystemSettingsPage() {
                     onClick={() => braveKeySave.mutate()}
                     disabled={!loaded || savingKey || braveKeyInput.trim() === ""}
                   >
-                    {t("Save")}
+                    {"Save"}
                   </Button>
                 </div>
                 {braveNeedsKey && (
                   <p className="text-xs text-amber-500">
-                    {t(
-                      "Brave is selected but no key is configured — the search tool stays disabled until you save one.",
-                    )}
+                    {"Brave is selected but no key is configured — the search tool stays disabled until you save one."}
                   </p>
                 )}
                 <p className="text-muted-foreground text-xs">
-                  {t(
-                    "Brave's Search API is paid: a card is required, and a monthly credit covers light use. Get a key at https://brave.com/search/api/.",
-                  )}
+                  {
+                    "Brave's Search API is paid: a card is required, and a monthly credit covers light use. Get a key at https://brave.com/search/api/."
+                  }
                 </p>
               </div>
             )}
@@ -880,16 +837,14 @@ export default function SystemSettingsPage() {
               <div className="flex flex-col gap-2">
                 <Label htmlFor="tavily-key" className="text-sm font-normal text-muted-foreground">
                   Tavily Search API Key
-                  {tavilyKeySet && <span className="ms-2 text-xs text-emerald-500">{t("Configured")}</span>}
+                  {tavilyKeySet && <span className="ms-2 text-xs text-emerald-500">{"Configured"}</span>}
                 </Label>
                 <div className="flex items-center gap-2">
                   <Input
                     id="tavily-key"
                     type="password"
                     autoComplete="off"
-                    placeholder={
-                      tavilyKeySet ? t("Configured (leave empty to keep)") : t("Enter Tavily API Key (tvly-…)")
-                    }
+                    placeholder={tavilyKeySet ? "Configured (leave empty to keep)" : "Enter Tavily API Key (tvly-…)"}
                     value={tavilyKeyInput}
                     disabled={!loaded || savingTavilyKey}
                     onChange={(e) =>
@@ -901,27 +856,23 @@ export default function SystemSettingsPage() {
                     onClick={() => tavilyKeySave.mutate()}
                     disabled={!loaded || savingTavilyKey || tavilyKeyInput.trim() === ""}
                   >
-                    {t("Save")}
+                    {"Save"}
                   </Button>
                 </div>
                 {webSearch && backend === "tavily" && !tavilyKeySet && (
                   <p className="text-xs text-amber-500">
-                    {t(
-                      "Tavily is selected but no key is configured — the search tool stays disabled until you save one.",
-                    )}
+                    {"Tavily is selected but no key is configured — the search tool stays disabled until you save one."}
                   </p>
                 )}
-                <p className="text-muted-foreground text-xs">
-                  {t("Register and get an API key at https://tavily.com.")}
-                </p>
+                <p className="text-muted-foreground text-xs">{"Register and get an API key at https://tavily.com."}</p>
               </div>
             )}
 
             {webSearch && backend === "keenable" && (
               <div className="flex flex-col gap-2">
                 <Label htmlFor="keenable-key" className="text-sm font-normal text-muted-foreground">
-                  {t("Keenable Search API Key (optional)")}
-                  {keenableKeySet && <span className="ms-2 text-xs text-emerald-500">{t("Configured")}</span>}
+                  {"Keenable Search API Key (optional)"}
+                  {keenableKeySet && <span className="ms-2 text-xs text-emerald-500">{"Configured"}</span>}
                 </Label>
                 <div className="flex items-center gap-2">
                   <Input
@@ -930,8 +881,8 @@ export default function SystemSettingsPage() {
                     autoComplete="off"
                     placeholder={
                       keenableKeySet
-                        ? t("Configured (leave empty to keep)")
-                        : t("Optional: leave empty for the keyless endpoint")
+                        ? "Configured (leave empty to keep)"
+                        : "Optional: leave empty for the keyless endpoint"
                     }
                     value={keenableKeyInput}
                     disabled={!loaded || savingKeenableKey}
@@ -944,14 +895,12 @@ export default function SystemSettingsPage() {
                     onClick={() => keenableKeySave.mutate()}
                     disabled={!loaded || savingKeenableKey || keenableKeyInput.trim() === ""}
                   >
-                    {t("Save")}
+                    {"Save"}
                   </Button>
                 </div>
                 <p className="text-muted-foreground text-xs leading-relaxed">
                   {rich(
-                    t(
-                      "Queries leave this instance and go to api.keenable.ai. The request carries <b>X-Keenable-Title: ARTEX</b> so the provider can identify the caller. With no key, the public endpoint is rate-limited per IP; a key raises the limit, but the backend works without one.",
-                    ),
+                    "Queries leave this instance and go to api.keenable.ai. The request carries <b>X-Keenable-Title: ARTEX</b> so the provider can identify the caller. With no key, the public endpoint is rate-limited per IP; a key raises the limit, but the backend works without one.",
                   )}
                 </p>
               </div>
@@ -960,25 +909,25 @@ export default function SystemSettingsPage() {
             {webSearch && (
               <div className="flex flex-col gap-2">
                 <Label htmlFor="ws-proxy" className="text-sm font-normal text-muted-foreground">
-                  {t("Egress proxy (optional)")}
+                  {"Egress proxy (optional)"}
                 </Label>
                 <div className="flex items-center gap-2">
                   <Input
                     id="ws-proxy"
                     autoComplete="off"
-                    placeholder={t("http://host:port or socks5://host:port (empty = direct)")}
+                    placeholder={"http://host:port or socks5://host:port (empty = direct)"}
                     value={proxyInput}
                     disabled={!loaded || savingProxy}
                     onChange={(e) => dispatch({ type: "webSearchChanged", patch: { proxy: e.target.value } })}
                   />
                   <Button type="button" onClick={() => proxySave.mutate()} disabled={!loaded || savingProxy}>
-                    {t("Save")}
+                    {"Save"}
                   </Button>
                 </div>
                 <p className="text-muted-foreground text-xs">
-                  {t(
-                    "A dedicated egress proxy used only to reach search endpoints (VPN/SOCKS etc.). Unrelated to the traffic-recording MITM proxy; use it to reach endpoints when the network is blocked.",
-                  )}
+                  {
+                    "A dedicated egress proxy used only to reach search endpoints (VPN/SOCKS etc.). Unrelated to the traffic-recording MITM proxy; use it to reach endpoints when the network is blocked."
+                  }
                 </p>
               </div>
             )}
@@ -986,7 +935,7 @@ export default function SystemSettingsPage() {
             {webSearch && (
               <div className="flex items-center justify-between gap-4 border-t pt-4">
                 <p className="text-muted-foreground text-xs">
-                  {t('Run a real "test" search with the current config (source + proxy + key) to verify it works.')}
+                  {'Run a real "test" search with the current config (source + proxy + key) to verify it works.'}
                 </p>
                 <Button
                   type="button"
@@ -995,7 +944,7 @@ export default function SystemSettingsPage() {
                   disabled={!loaded || testing}
                   className="shrink-0"
                 >
-                  {testing ? t("Testing…") : t("Test search")}
+                  {testing ? "Testing…" : "Test search"}
                 </Button>
               </div>
             )}
@@ -1006,13 +955,11 @@ export default function SystemSettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <RadioTowerIcon className="size-4" />
-              {t("Custom scripts · Python interpreter")}
+              {"Custom scripts · Python interpreter"}
             </CardTitle>
             <CardDescription>
               {rich(
-                t(
-                  "Custom <b>script</b> tools run Python with it. Auto-detected at startup (python3 first); you can enter an absolute path to a venv / specific version here; leave empty to auto-detect at runtime.",
-                ),
+                "Custom <b>script</b> tools run Python with it. Auto-detected at startup (python3 first); you can enter an absolute path to a venv / specific version here; leave empty to auto-detect at runtime.",
               )}
             </CardDescription>
           </CardHeader>
@@ -1020,16 +967,16 @@ export default function SystemSettingsPage() {
             <div className="flex items-center gap-2">
               <Input
                 className="font-mono text-sm"
-                placeholder={t("/usr/bin/python3 (empty = auto-detect)")}
+                placeholder={"/usr/bin/python3 (empty = auto-detect)"}
                 value={pyInterp}
                 disabled={!loaded || saving}
                 onChange={(e) => dispatch({ type: "runtimeChanged", patch: { pythonInterpreter: e.target.value } })}
               />
               <Button variant="outline" onClick={() => pythonDetect.mutate()} disabled={!loaded || saving}>
-                {t("Re-detect")}
+                {"Re-detect"}
               </Button>
               <Button onClick={() => pythonSave.mutate()} disabled={!loaded || saving}>
-                {t("Save")}
+                {"Save"}
               </Button>
             </div>
           </CardContent>
@@ -1039,13 +986,11 @@ export default function SystemSettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <CpuIcon className="size-4" />
-              {t("Work concurrency · worker agent count")}
+              {"Work concurrency · worker agent count"}
             </CardTitle>
             <CardDescription>
               {rich(
-                t(
-                  "The number of worker agents running concurrently per task (default 3). Higher values mean more parallel probing and higher consumption. Changes <b>apply to tasks started afterwards</b>; running tasks are unaffected.",
-                ),
+                "The number of worker agents running concurrently per task (default 3). Higher values mean more parallel probing and higher consumption. Changes <b>apply to tasks started afterwards</b>; running tasks are unaffected.",
               )}
             </CardDescription>
           </CardHeader>
@@ -1061,7 +1006,7 @@ export default function SystemSettingsPage() {
                 onChange={(e) => dispatch({ type: "runtimeChanged", patch: { workers: e.target.value } })}
               />
               <Button onClick={saveWorkers} disabled={!loaded || savingWorkers}>
-                {t("Save")}
+                {"Save"}
               </Button>
             </div>
           </CardContent>
@@ -1071,23 +1016,21 @@ export default function SystemSettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <KeyboardIcon className="size-4" />
-              {t("Chat input send key binding")}
+              {"Chat input send key binding"}
             </CardTitle>
             <CardDescription>
-              {t(
-                "Shared by the main-agent chat inputs on the chat page and task details; takes effect immediately on selection, no saving needed.",
-              )}
+              {
+                "Shared by the main-agent chat inputs on the chat page and task details; takes effect immediately on selection, no saving needed."
+              }
               <br />
               {rich(
-                t(
-                  "This preference <b>lives only in this browser</b>, does not sync with the account, and must be set again after switching browsers or clearing site data.",
-                ),
+                "This preference <b>lives only in this browser</b>, does not sync with the account, and must be set again after switching browsers or clearing site data.",
               )}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex items-center justify-between gap-4">
             <Label htmlFor="chat-send-mode" className="text-sm font-normal text-muted-foreground">
-              {t("Send mode")}
+              {"Send mode"}
             </Label>
             <Select value={sendMode} onValueChange={(v) => setChatSendMode(v as ChatSendMode)}>
               <SelectTrigger id="chat-send-mode" className="w-72">
@@ -1139,9 +1082,9 @@ function DNSLogCard() {
     setBusy(true);
     try {
       apply(await api.setDNSLogSettings({ ...form, token }));
-      toast.success(t("Saved"));
+      toast.success("Saved");
     } catch (e) {
-      toast.error(t("Operation failed: {error}", { error: (e as Error).message }));
+      toast.error(`Operation failed: ${String((e as Error).message)}`);
     } finally {
       setBusy(false);
     }
@@ -1150,9 +1093,9 @@ function DNSLogCard() {
     setBusy(true);
     try {
       await api.testDNSLog();
-      toast.success(t("Success"));
+      toast.success("Success");
     } catch (e) {
-      toast.error(t("Operation failed: {error}", { error: (e as Error).message }));
+      toast.error(`Operation failed: ${String((e as Error).message)}`);
     } finally {
       setBusy(false);
     }
@@ -1166,11 +1109,11 @@ function DNSLogCard() {
         {error && <p role="alert">{error}</p>}
         {!saved && (
           <Button variant="outline" disabled={busy} onClick={load}>
-            {busy ? t("Loading…") : t("Reload")}
+            {busy ? "Loading…" : "Reload"}
           </Button>
         )}
         <div className="flex items-center justify-between">
-          <Label htmlFor="dnslog-enabled">{t("Enable")}</Label>
+          <Label htmlFor="dnslog-enabled">{"Enable"}</Label>
           <Switch
             id="dnslog-enabled"
             checked={form.enabled}
@@ -1178,7 +1121,7 @@ function DNSLogCard() {
             onCheckedChange={(enabled) => setForm({ ...form, enabled })}
           />
         </div>
-        <Label htmlFor="dnslog-server">{t("URL")}</Label>
+        <Label htmlFor="dnslog-server">{"URL"}</Label>
         <Input
           id="dnslog-server"
           value={form.server}
@@ -1186,7 +1129,7 @@ function DNSLogCard() {
           disabled={!saved || busy}
           onChange={(e) => setForm({ ...form, server: e.target.value })}
         />
-        <Label htmlFor="dnslog-domain">{t("Domain")}</Label>
+        <Label htmlFor="dnslog-domain">{"Domain"}</Label>
         <Input
           id="dnslog-domain"
           value={form.domain}
@@ -1194,27 +1137,27 @@ function DNSLogCard() {
           disabled={!saved || busy}
           onChange={(e) => setForm({ ...form, domain: e.target.value })}
         />
-        <Label htmlFor="dnslog-token">{t("Token")}</Label>
+        <Label htmlFor="dnslog-token">{"Token"}</Label>
         <div className="flex gap-2">
           <Input
             id="dnslog-token"
             type="password"
             autoComplete="new-password"
             value={token ?? ""}
-            placeholder={token === undefined && saved?.token_set ? t("Configured") : ""}
+            placeholder={token === undefined && saved?.token_set ? "Configured" : ""}
             disabled={!saved || busy}
             onChange={(e) => setToken(e.target.value)}
           />
           <Button variant="outline" disabled={!saved || busy} onClick={() => setToken("")}>
-            {t("Clear")}
+            {"Clear"}
           </Button>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button disabled={!saved || busy || !dirty} onClick={() => void save()}>
-            {t("Save")}
+            {"Save"}
           </Button>
           <Button variant="outline" disabled={!saved?.enabled || busy || dirty} onClick={() => void test()}>
-            {t("Test connection")}
+            {"Test connection"}
           </Button>
         </div>
       </CardContent>

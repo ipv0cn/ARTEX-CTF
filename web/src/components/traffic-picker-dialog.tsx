@@ -28,7 +28,6 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/query/keys";
 import type { FindingTrafficBinding } from "@/lib/types";
@@ -61,7 +60,7 @@ export function TrafficPickerDialog({
         contextTask,
       ),
     onSuccess: () => {
-      toast.success(t("Bound {count} traffic records", { count: selected.size }));
+      toast.success(`Bound ${String(selected.size)} traffic records`);
       onBound();
       onClose();
     },
@@ -112,32 +111,32 @@ export function TrafficPickerDialog({
       >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-5xl">
           <DialogHeader>
-            <DialogTitle>{t("Bind traffic")}</DialogTitle>
+            <DialogTitle>{"Bind traffic"}</DialogTitle>
             <DialogDescription>
-              {t(
-                "Filter and multi-select requests/responses; selections persist across pages. After binding you can set purpose, notes, and order.",
-              )}
+              {
+                "Filter and multi-select requests/responses; selections persist across pages. After binding you can set purpose, notes, and order."
+              }
             </DialogDescription>
           </DialogHeader>
           <FieldGroup className="flex flex-col gap-3 sm:flex-row">
             <Field>
-              <FieldLabel htmlFor="evidence-host">{t("Target host")}</FieldLabel>
+              <FieldLabel htmlFor="evidence-host">{"Target host"}</FieldLabel>
               <Input
                 id="evidence-host"
                 value={host}
-                placeholder={t("Domain or IP")}
+                placeholder={"Domain or IP"}
                 onChange={(e) => dispatch({ type: "filtersChanged", patch: { host: e.target.value } })}
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor="evidence-method">{t("Request method")}</FieldLabel>
+              <FieldLabel htmlFor="evidence-method">{"Request method"}</FieldLabel>
               <Select value={method} onValueChange={(v) => dispatch({ type: "filtersChanged", patch: { method: v } })}>
                 <SelectTrigger id="evidence-method">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value="all">{t("All methods")}</SelectItem>
+                    <SelectItem value="all">{"All methods"}</SelectItem>
                     {METHODS.map((m) => (
                       <SelectItem key={m} value={m}>
                         {m}
@@ -148,11 +147,11 @@ export function TrafficPickerDialog({
               </Select>
             </Field>
             <Field>
-              <FieldLabel htmlFor="evidence-query">{t("Keyword")}</FieldLabel>
+              <FieldLabel htmlFor="evidence-query">{"Keyword"}</FieldLabel>
               <Input
                 id="evidence-query"
                 value={query}
-                placeholder={t("URL / body keyword")}
+                placeholder={"URL / body keyword"}
                 onChange={(e) => dispatch({ type: "filtersChanged", patch: { query: e.target.value } })}
               />
             </Field>
@@ -169,7 +168,7 @@ export function TrafficPickerDialog({
                 <TableRow>
                   <TableHead>
                     <Checkbox
-                      aria-label={t("Select unbound traffic on this page")}
+                      aria-label={"Select unbound traffic on this page"}
                       disabled={loading || busy || selectable.length === 0}
                       checked={selectable.length > 0 && selectable.every((e) => selected.has(e.id))}
                       onCheckedChange={(checked) =>
@@ -181,10 +180,10 @@ export function TrafficPickerDialog({
                       }
                     />
                   </TableHead>
-                  <TableHead>{t("Method / URL")}</TableHead>
-                  <TableHead>{t("Time")}</TableHead>
-                  <TableHead>{t("Status code")}</TableHead>
-                  <TableHead>{t("Actions")}</TableHead>
+                  <TableHead>{"Method / URL"}</TableHead>
+                  <TableHead>{"Time"}</TableHead>
+                  <TableHead>{"Status code"}</TableHead>
+                  <TableHead>{"Actions"}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -192,7 +191,7 @@ export function TrafficPickerDialog({
                   <TableRow key={e.id}>
                     <TableCell>
                       <Checkbox
-                        aria-label={t("Select traffic {id}", { id: e.id })}
+                        aria-label={`Select traffic ${String(e.id)}`}
                         checked={selected.has(e.id) || alreadyBound.has(e.id)}
                         disabled={busy || loading || alreadyBound.has(e.id)}
                         onCheckedChange={(checked) =>
@@ -204,15 +203,15 @@ export function TrafficPickerDialog({
                       <span className="font-mono text-xs">
                         {e.method} {e.url}
                       </span>
-                      {alreadyBound.has(e.id) ? <Badge variant="secondary">{t("Bound")}</Badge> : null}
+                      {alreadyBound.has(e.id) ? <Badge variant="secondary">{"Bound"}</Badge> : null}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-xs">
-                      {new Date(e.ts).toLocaleString(intlLocale)}
+                      {new Date(e.ts).toLocaleString("en-US")}
                     </TableCell>
                     <TableCell>{e.status}</TableCell>
                     <TableCell>
                       <Button variant="ghost" size="sm" onClick={() => dispatch({ type: "previewChanged", id: e.id })}>
-                        {t("Preview")}
+                        {"Preview"}
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -220,7 +219,7 @@ export function TrafficPickerDialog({
                 {!rows.length && !readFailed ? (
                   <TableRow>
                     <TableCell colSpan={5} className="py-8 text-center">
-                      {loading ? t("Loading…") : t("No matching traffic")}
+                      {loading ? "Loading…" : "No matching traffic"}
                     </TableCell>
                   </TableRow>
                 ) : null}
@@ -228,9 +227,7 @@ export function TrafficPickerDialog({
             </Table>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm">
-              {t("{selected} selected · {total} total", { selected: selected.size, total })}
-            </span>
+            <span className="text-sm">{`${String(selected.size)} selected · ${String(total)} total`}</span>
             <div className="flex items-center gap-2">
               <Button
                 variant="outline"
@@ -238,25 +235,25 @@ export function TrafficPickerDialog({
                 disabled={loading || page === 0}
                 onClick={() => dispatch({ type: "pagination/pageChanged", page: page - 1 })}
               >
-                {t("Previous")}
+                {"Previous"}
               </Button>
-              <span className="text-xs">{t("Page {page}", { page: page + 1 })}</span>
+              <span className="text-xs">{`Page ${String(page + 1)}`}</span>
               <Button
                 variant="outline"
                 size="sm"
                 disabled={loading || (page + 1) * PAGE_SIZE >= total}
                 onClick={() => dispatch({ type: "pagination/pageChanged", page: page + 1 })}
               >
-                {t("Next")}
+                {"Next"}
               </Button>
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={onClose}>
-              {t("Cancel")}
+              {"Cancel"}
             </Button>
             <Button disabled={busy || selected.size === 0} onClick={() => save.mutate()}>
-              {busy ? t("Saving…") : t("Bind {count} traffic records", { count: selected.size })}
+              {busy ? "Saving…" : `Bind ${String(selected.size)} traffic records`}
             </Button>
           </DialogFooter>
         </DialogContent>

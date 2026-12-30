@@ -31,9 +31,6 @@ function setup(respond = () => ({ ok: true, json: async () => ({ attachments: []
     exports: moduleExports,
     require(name) {
       if (name === "@/lib/sse") return { SSEStream: class {} };
-      // English passthrough: assertions below match the source (English) messages.
-      if (name === "@/i18n")
-        return { t: (key, vars) => key.replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m)) };
       if (name in helpers) {
         if (!loaded[name]) {
           loaded[name] = {};

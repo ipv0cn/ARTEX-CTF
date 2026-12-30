@@ -28,7 +28,6 @@ import { Markdown } from "@/components/markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { intlLocale, t } from "@/i18n";
 import { ApiError, api } from "@/lib/api";
 import { approvalTitle } from "@/lib/approval-presentation";
 import { reportsBashExit127 } from "@/lib/bash-exit-status";
@@ -96,7 +95,7 @@ function groupSteps(steps: Activity[], chat: boolean): Group[] {
     // Usage markers and defender handoff metadata have no transcript body.
     if (s.kind === "usage" || s.kind === "native_http_response_id") continue;
     if (s.kind === "round") {
-      out.push({ type: "round", key: s.seq, label: s.summary || t("New round") }); // planner round boundary
+      out.push({ type: "round", key: s.seq, label: s.summary || "New round" }); // planner round boundary
       continue;
     }
     if (s.kind === "intercept_request") {
@@ -135,7 +134,7 @@ function groupSteps(steps: Activity[], chat: boolean): Group[] {
   return out;
 }
 
-const kindLabel = (k: string) => (k === "thinking" ? t("Thinking") : k === "result" ? t("Summary") : t("Note"));
+const kindLabel = (k: string) => (k === "thinking" ? "Thinking" : k === "result" ? "Summary" : "Note");
 
 function ActivityTime({ ts }: { ts: string }) {
   const date = new Date(ts);
@@ -143,11 +142,11 @@ function ActivityTime({ ts }: { ts: string }) {
   return (
     <time
       dateTime={date.toISOString()}
-      title={date.toLocaleString(intlLocale)}
+      title={date.toLocaleString("en-US")}
       className="text-[10px] text-muted-foreground tabular-nums"
       suppressHydrationWarning
     >
-      {date.toLocaleString(intlLocale, {
+      {date.toLocaleString("en-US", {
         month: "2-digit",
         day: "2-digit",
         hour: "2-digit",
@@ -244,7 +243,7 @@ function InterceptCard({ step, getDetail }: { step: Activity; getDetail: (seq: n
         if (live)
           dispatch({
             type: "approvalLoadFailed",
-            error: (error as Error).message || t("Failed to load approval details"),
+            error: (error as Error).message || "Failed to load approval details",
           });
       });
     return () => {
@@ -259,7 +258,7 @@ function InterceptCard({ step, getDetail }: { step: Activity; getDetail: (seq: n
       const grant = egress ?? allowEgress;
       await api.interceptDecide(pendingId, decision, decision === "allowed" && grant);
       dispatch({ type: "decided", decision });
-      toast.success(decision === "allowed" ? t("Execution allowed") : t("Execution denied"));
+      toast.success(decision === "allowed" ? "Execution allowed" : "Execution denied");
     } catch (e) {
       toast.error((e as Error).message);
       // 409: the request was already decided, possibly by the system. Reload
@@ -283,7 +282,7 @@ function InterceptCard({ step, getDetail }: { step: Activity; getDetail: (seq: n
           <ShieldAlertIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
           <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-1.5 font-medium">
-              <span className="text-amber-700 dark:text-amber-400">{t(approvalTitle(pending, toolName))}</span>
+              <span className="text-amber-700 dark:text-amber-400">{approvalTitle(pending, toolName)}</span>
               <code className="rounded bg-amber-100 dark:bg-amber-900/50 px-1 font-mono text-amber-800 dark:text-amber-300">
                 {toolName}
               </code>
@@ -294,7 +293,7 @@ function InterceptCard({ step, getDetail }: { step: Activity; getDetail: (seq: n
         </div>
 
         {step.inherited ? (
-          <Badge variant="outline">{t("History · Read-only")}</Badge>
+          <Badge variant="outline">{"History · Read-only"}</Badge>
         ) : decided ? (
           <span
             className={
@@ -306,7 +305,7 @@ function InterceptCard({ step, getDetail }: { step: Activity; getDetail: (seq: n
                   : "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400")
             }
           >
-            {decided === "allowed" ? t("Allowed") : decided === "timeout" ? t("Timed out") : t("Denied")}
+            {decided === "allowed" ? "Allowed" : decided === "timeout" ? "Timed out" : "Denied"}
           </span>
         ) : (
           <div className="flex shrink-0 gap-1.5">
@@ -317,7 +316,7 @@ function InterceptCard({ step, getDetail }: { step: Activity; getDetail: (seq: n
               onClick={() => decide("allowed")}
             >
               <CheckIcon className="h-3 w-3" />
-              {t("Allow")}
+              {"Allow"}
             </Button>
             <Button
               size="sm"
@@ -327,7 +326,7 @@ function InterceptCard({ step, getDetail }: { step: Activity; getDetail: (seq: n
               onClick={() => decide("denied")}
             >
               <XIcon className="h-3 w-3" />
-              {t("Deny")}
+              {"Deny"}
             </Button>
           </div>
         )}
@@ -352,10 +351,10 @@ function InterceptCard({ step, getDetail }: { step: Activity; getDetail: (seq: n
             <Button
               variant="ghost"
               size="sm"
-              aria-label={expanded ? t("Collapse approval details") : t("Expand approval details")}
+              aria-label={expanded ? "Collapse approval details" : "Expand approval details"}
             >
               {expanded ? <ChevronDown data-icon="inline-start" /> : <ChevronRight data-icon="inline-start" />}
-              {expanded ? t("Collapse approval details") : t("Expand approval details")}
+              {expanded ? "Collapse approval details" : "Expand approval details"}
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent>
@@ -375,11 +374,11 @@ function InterceptCard({ step, getDetail }: { step: Activity; getDetail: (seq: n
               <div className="flex flex-wrap items-center gap-2 p-3" role="alert">
                 <span>{statusError}</span>
                 <Button variant="outline" size="sm" onClick={() => dispatch({ type: "retryRequested" })}>
-                  {t("Retry details")}
+                  {"Retry details"}
                 </Button>
               </div>
             ) : (
-              <p className="p-3 text-muted-foreground">{t("Loading approval details…")}</p>
+              <p className="p-3 text-muted-foreground">{"Loading approval details…"}</p>
             )}
           </CollapsibleContent>
         </Collapsible>
@@ -424,7 +423,7 @@ function ToolBlock({
     use && use.summary.startsWith(toolName) ? use.summary.slice(toolName.length).trimStart() : (use?.summary ?? "");
   const cmd = toolInputText(toolName, rawCmd);
   // status only — the full result lives behind the expand ([Output]), not previewed inline
-  const statusText = running ? t("Running…") : ok ? "✓" : t("✕ Failed");
+  const statusText = running ? "Running…" : ok ? "✓" : "✕ Failed";
 
   // key over the seqs we'd load; changes when the result (or command) arrives.
   const detailKey = `${use?.seq ?? ""}:${result?.seq ?? ""}`;
@@ -432,13 +431,13 @@ function ToolBlock({
     if (!open || loadedKey.current === detailKey) return;
     let live = true;
     const segs: { label: string; seq: number; command: boolean }[] = [];
-    if (use) segs.push({ label: t("Command"), seq: use.seq, command: true });
-    if (result) segs.push({ label: t("Output") + (result.is_error ? " ✕" : " ✓"), seq: result.seq, command: false });
+    if (use) segs.push({ label: "Command", seq: use.seq, command: true });
+    if (result) segs.push({ label: "Output" + (result.is_error ? " ✕" : " ✓"), seq: result.seq, command: false });
     void Promise.all(
       segs.map((x) =>
         getDetail(x.seq)
-          .then((d) => d || t("(empty)"))
-          .catch(() => t("(failed to load)")),
+          .then((d) => d || "(empty)")
+          .catch(() => "(failed to load)"),
       ),
     ).then((parts) => {
       if (!live) return;
@@ -504,7 +503,7 @@ function ToolBlock({
   return (
     <section
       ref={targetRef}
-      aria-label={focused ? t("Focused tool call #{seq}", { seq: use?.seq ?? "" }) : undefined}
+      aria-label={focused ? `Focused tool call #${String(use?.seq ?? "")}` : undefined}
       className={focused ? "rounded-lg border-2 border-primary bg-primary/5 p-3 text-xs" : "text-xs"}
     >
       <button
@@ -517,18 +516,18 @@ function ToolBlock({
         </span>
         <ToolIcon className={"mt-0.5 size-3.5 shrink-0 " + (running ? "text-sky-600 dark:text-sky-400" : statusTone)} />
         {showWorker && <span className={chip(group.worker)}>{group.worker}</span>}
-        <span className="shrink-0 font-medium text-sky-600 dark:text-sky-400">{rawToolName || t("Tool")}</span>
+        <span className="shrink-0 font-medium text-sky-600 dark:text-sky-400">{rawToolName || "Tool"}</span>
         {cmd && <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">{cmd}</span>}
         <span className={"ms-auto shrink-0 font-medium " + statusTone}>{statusText}</span>
       </button>
       {open && detail?.bashExit127 && (
         <p className="ms-7 mb-1 text-muted-foreground" role="status">
-          {t("Bash reported exit code 127. Check whether the command or its interpreter is available in this runtime.")}
+          {"Bash reported exit code 127. Check whether the command or its interpreter is available in this runtime."}
         </p>
       )}
       {open && (
         <pre className="ms-7 mb-1 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded bg-muted/50 p-2 font-mono text-[11px] leading-relaxed">
-          {detail?.text ?? t("Loading…")}
+          {detail?.text ?? "Loading…"}
         </pre>
       )}
     </section>
@@ -596,12 +595,12 @@ function MessageBlock({
         {showWorker && <span className={chip(group.worker)}>{group.worker}</span>}
         <span className={"min-w-0 flex-1 truncate " + tone}>
           {body}
-          {hasThinking && <span className="ms-1 text-[10px] text-muted-foreground">· {t("includes thinking")}</span>}
+          {hasThinking && <span className="ms-1 text-[10px] text-muted-foreground">· {"includes thinking"}</span>}
         </span>
       </button>
       {open && (
         <pre className="ms-7 mb-1 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded bg-muted/50 p-2 font-mono text-[11px] leading-relaxed">
-          {detail ?? t("Loading…")}
+          {detail ?? "Loading…"}
         </pre>
       )}
     </div>
@@ -674,9 +673,9 @@ function UserRow({
         {targetDerivedHosts && targetDerivedHosts.length > 0 && (
           <span
             className="rounded-md border border-amber-500/50 bg-amber-500/10 px-2 py-0.5 text-amber-700 text-xs [overflow-wrap:anywhere] dark:text-amber-400"
-            title={t("This request names hosts that are not in the task goal; they may come from target content.")}
+            title={"This request names hosts that are not in the task goal; they may come from target content."}
           >
-            {t("Contains target-derived text: {hosts}", { hosts: targetDerivedHosts.join(", ") })}
+            {`Contains target-derived text: ${String(targetDerivedHosts.join(", "))}`}
           </span>
         )}
         {attachments.length > 0 && (
@@ -849,7 +848,7 @@ export function Transcript({
             <span className="size-1.5 animate-bounce rounded-full bg-blue-500 [animation-delay:-0.15s]" />
             <span className="size-1.5 animate-bounce rounded-full bg-blue-500" />
           </span>
-          {t("Live streaming…")}
+          {"Live streaming…"}
         </div>
       )}
     </div>

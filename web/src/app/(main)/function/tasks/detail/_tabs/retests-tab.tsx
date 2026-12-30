@@ -14,14 +14,13 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import type { Finding } from "@/lib/types";
 
 import { initialRetestsTabState, PAGE_SIZE, retestsTabReducer } from "../_state/retests-tab.reducer";
 
 function findingLabel(finding: Finding) {
-  return finding.name?.trim() || finding.vulnclass.trim() || t("Uncategorized");
+  return finding.name?.trim() || finding.vulnclass.trim() || "Uncategorized";
 }
 
 export function RetestsTab({ taskId }: { taskId: string }) {
@@ -69,9 +68,9 @@ export function RetestsTab({ taskId }: { taskId: string }) {
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>
-            {t("Failed to load task vulnerabilities: {error}", { error })}
+            {`Failed to load task vulnerabilities: ${String(error)}`}
             <Button variant="outline" size="sm" onClick={refresh}>
-              {t("Retry")}
+              {"Retry"}
             </Button>
           </AlertDescription>
         </Alert>
@@ -80,11 +79,11 @@ export function RetestsTab({ taskId }: { taskId: string }) {
         <Card className="min-w-0">
           <CardHeader>
             <CardTitle>
-              {t("Select a vulnerability")}
+              {"Select a vulnerability"}
               {data ? ` · ${data.total}` : ""}
             </CardTitle>
             <CardDescription>
-              {t("View retest history for this task's vulnerabilities, or start a new retest.")}
+              {"View retest history for this task's vulnerabilities, or start a new retest."}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex max-h-[32rem] flex-col overflow-y-auto">
@@ -95,7 +94,7 @@ export function RetestsTab({ taskId }: { taskId: string }) {
                 <Button
                   variant={finding.id === selectedId ? "secondary" : "ghost"}
                   className="h-auto w-full shrink-0 flex-col items-start gap-2 whitespace-normal py-3 text-start"
-                  aria-label={t("Select vulnerability: {name}", { name: findingLabel(finding) })}
+                  aria-label={`Select vulnerability: ${String(findingLabel(finding))}`}
                   aria-pressed={finding.id === selectedId}
                   onClick={() => dispatch({ type: "findingSelected", id: finding.id })}
                 >
@@ -110,9 +109,9 @@ export function RetestsTab({ taskId }: { taskId: string }) {
             {loaded && findings.length === 0 ? (
               <Empty>
                 <EmptyHeader>
-                  <EmptyTitle>{t("No vulnerabilities to retest")}</EmptyTitle>
+                  <EmptyTitle>{"No vulnerabilities to retest"}</EmptyTitle>
                   <EmptyDescription>
-                    {t("Once this task discovers vulnerabilities, you can manually start a retest here.")}
+                    {"Once this task discovers vulnerabilities, you can manually start a retest here."}
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
@@ -123,19 +122,19 @@ export function RetestsTab({ taskId }: { taskId: string }) {
               <Button
                 variant="outline"
                 size="icon-sm"
-                aria-label={t("Previous page of vulnerabilities")}
+                aria-label={"Previous page of vulnerabilities"}
                 disabled={page === 1}
                 onClick={() => dispatch({ type: "pagination/pageChanged", page: page - 1 })}
               >
                 <ChevronLeftIcon />
               </Button>
               <span className="text-muted-foreground text-xs">
-                {t("Page {page} / {total}", { page, total: Math.ceil(data.total / PAGE_SIZE) })}
+                {`Page ${String(page)} / ${String(Math.ceil(data.total / PAGE_SIZE))}`}
               </span>
               <Button
                 variant="outline"
                 size="icon-sm"
-                aria-label={t("Next page of vulnerabilities")}
+                aria-label={"Next page of vulnerabilities"}
                 disabled={page * PAGE_SIZE >= data.total}
                 onClick={() => dispatch({ type: "pagination/pageChanged", page: page + 1 })}
               >
@@ -151,7 +150,7 @@ export function RetestsTab({ taskId }: { taskId: string }) {
                 <h2 className="min-w-0 flex-1 break-words font-medium">{findingLabel(selected)}</h2>
                 <Button asChild variant="ghost" size="sm">
                   <Link href={`/function/findings/detail?id=${selected.finding_id || selected.id}`}>
-                    {t("Vulnerability details")} <ArrowUpRightIcon data-icon="inline-end" />
+                    {"Vulnerability details"} <ArrowUpRightIcon data-icon="inline-end" />
                   </Link>
                 </Button>
               </div>

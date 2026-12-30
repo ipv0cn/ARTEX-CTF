@@ -13,7 +13,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useRecordHistory } from "@/hooks/use-record-history";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatShortDateTime } from "@/lib/format";
 import type { CommandRecord } from "@/lib/types";
@@ -120,7 +119,7 @@ export default function CommandsPage() {
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <TerminalIcon className="h-5 w-5 text-muted-foreground" />
-          <h1 className="text-xl font-semibold tracking-tight">{t("Tool executions")}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{"Tool executions"}</h1>
           <Badge variant="secondary">{total}</Badge>
         </div>
       </div>
@@ -130,16 +129,16 @@ export default function CommandsPage() {
         <div className="relative max-w-sm flex-1">
           <SearchIcon className="absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder={t("Search tools / arguments...")}
-            aria-label={t("Search tools / arguments...")}
+            placeholder={"Search tools / arguments..."}
+            aria-label={"Search tools / arguments..."}
             value={filters.query}
             onChange={(e) => dispatch({ type: "queryChanged", query: e.target.value })}
             className="h-8 ps-8"
           />
         </div>
         <Input
-          placeholder={t("Task ID")}
-          aria-label={t("Task ID")}
+          placeholder={"Task ID"}
+          aria-label={"Task ID"}
           className="h-8 w-28"
           value={filters.task}
           onChange={(e) => dispatch({ type: "taskFilterChanged", task: e.target.value })}
@@ -148,13 +147,13 @@ export default function CommandsPage() {
           value={String(size)}
           onValueChange={(v) => dispatch({ type: "pagination/sizeChanged", size: Number(v) })}
         >
-          <SelectTrigger size="sm" className="w-28" aria-label={t("Rows per page")}>
+          <SelectTrigger size="sm" className="w-28" aria-label={"Rows per page"}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {PAGE_SIZES.map((n) => (
               <SelectItem key={n} value={String(n)}>
-                {t("{count} / page", { count: n })}
+                {`${String(n)} / page`}
               </SelectItem>
             ))}
           </SelectContent>
@@ -167,7 +166,7 @@ export default function CommandsPage() {
           onClick={() => dispatch({ type: "statsOpenChanged", open: true })}
         >
           <BarChart3Icon className="size-4" />
-          {t("Stats")}
+          {"Stats"}
         </Button>
 
         <div className="ms-auto flex items-center gap-2 text-xs text-muted-foreground">
@@ -179,7 +178,7 @@ export default function CommandsPage() {
             size="icon"
             className="size-8"
             disabled={page <= 0}
-            aria-label={t("Previous page")}
+            aria-label={"Previous page"}
             onClick={() => dispatch({ type: "pagination/pageChanged", page: page - 1 })}
           >
             <ChevronLeftIcon />
@@ -192,7 +191,7 @@ export default function CommandsPage() {
             size="icon"
             className="size-8"
             disabled={page + 1 >= totalPages}
-            aria-label={t("Next page")}
+            aria-label={"Next page"}
             onClick={() => dispatch({ type: "pagination/pageChanged", page: Math.min(totalPages - 1, page + 1) })}
           >
             <ChevronRightIcon />
@@ -207,12 +206,12 @@ export default function CommandsPage() {
             <Table>
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow>
-                  <TableHead className="w-[130px]">{t("Time")}</TableHead>
-                  <TableHead className="w-[60px]">{t("Task")}</TableHead>
-                  <TableHead className="w-[90px]">{t("Worker")}</TableHead>
-                  <TableHead className="w-[110px]">{t("Tool")}</TableHead>
-                  <TableHead>{t("Input")}</TableHead>
-                  <TableHead className="w-[60px]">{t("Status")}</TableHead>
+                  <TableHead className="w-[130px]">{"Time"}</TableHead>
+                  <TableHead className="w-[60px]">{"Task"}</TableHead>
+                  <TableHead className="w-[90px]">{"Worker"}</TableHead>
+                  <TableHead className="w-[110px]">{"Tool"}</TableHead>
+                  <TableHead>{"Input"}</TableHead>
+                  <TableHead className="w-[60px]">{"Status"}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -225,7 +224,7 @@ export default function CommandsPage() {
                 ) : commands.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
-                      {t("No tool execution records yet")}
+                      {"No tool execution records yet"}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -257,11 +256,11 @@ export default function CommandsPage() {
                       <TableCell>
                         {cmd.is_error ? (
                           <Badge variant="destructive" className="text-xs">
-                            {t("Failed")}
+                            {"Failed"}
                           </Badge>
                         ) : (
                           <Badge variant="secondary" className="text-xs text-emerald-600">
-                            {t("Success")}
+                            {"Success"}
                           </Badge>
                         )}
                       </TableCell>
@@ -278,21 +277,19 @@ export default function CommandsPage() {
       <Dialog open={stats.open} onOpenChange={(open) => dispatch({ type: "statsOpenChanged", open })}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{t("Tool call stats")}</DialogTitle>
+            <DialogTitle>{"Tool call stats"}</DialogTitle>
             <DialogDescription>
               {filters.task || filters.debouncedQuery
-                ? t("All records under the current filters")
-                : t("All tool execution records")}
+                ? "All records under the current filters"
+                : "All tool execution records"}
               {stats.items.length > 0 && (
                 <span className="tabular-nums">
                   {" · "}
-                  {t("{tools} tools · {calls} calls", { tools: stats.items.length, calls: statsTotal })}
+                  {`${String(stats.items.length)} tools · ${String(statsTotal)} calls`}
                   {statsErrors > 0 && (
                     <>
                       {" · "}
-                      <span className="text-red-600 dark:text-red-400">
-                        {t("Failed {count}", { count: statsErrors })}
-                      </span>
+                      <span className="text-red-600 dark:text-red-400">{`Failed ${String(statsErrors)}`}</span>
                     </>
                   )}
                 </span>
@@ -305,7 +302,7 @@ export default function CommandsPage() {
               <Loader2Icon className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
             </div>
           ) : stats.items.length === 0 ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">{t("No stats data")}</div>
+            <div className="py-10 text-center text-sm text-muted-foreground">{"No stats data"}</div>
           ) : (
             <div className="-me-2 max-h-[55vh] space-y-1 overflow-auto pe-2">
               {stats.items.map((s) => (
@@ -315,7 +312,7 @@ export default function CommandsPage() {
                       <span className="truncate font-mono text-xs font-medium">{s.tool}</span>
                       {s.errors > 0 && (
                         <span className="text-[11px] tabular-nums text-red-600 dark:text-red-400">
-                          {t("Failed {count}", { count: s.errors })}
+                          {`Failed ${String(s.errors)}`}
                         </span>
                       )}
                     </div>
@@ -344,7 +341,7 @@ export default function CommandsPage() {
           {selected && (
             <>
               <SheetHeader className="border-b px-5 py-4">
-                <SheetTitle className="pe-8">{t("Tool execution details")}</SheetTitle>
+                <SheetTitle className="pe-8">{"Tool execution details"}</SheetTitle>
                 <SheetDescription>{formatShortDateTime(selected.created_at)}</SheetDescription>
                 <div className="flex flex-wrap items-center gap-2 pt-2">
                   <Badge variant="outline" className="text-xs font-mono">
@@ -358,18 +355,18 @@ export default function CommandsPage() {
                   </Badge>
                   {selected.is_error ? (
                     <Badge variant="destructive" className="text-xs">
-                      {t("Failed")}
+                      {"Failed"}
                     </Badge>
                   ) : (
                     <Badge variant="secondary" className="text-xs text-emerald-600">
-                      {t("Success")}
+                      {"Success"}
                     </Badge>
                   )}
                 </div>
               </SheetHeader>
               <div className="grid min-h-0 flex-1 grid-rows-2 divide-y">
                 <div className="flex min-h-0 min-w-0 flex-col">
-                  <div className="border-b px-5 py-2 text-xs font-medium text-muted-foreground">{t("Input")}</div>
+                  <div className="border-b px-5 py-2 text-xs font-medium text-muted-foreground">{"Input"}</div>
                   <div className="min-h-0 flex-1 overflow-auto">
                     <pre className="p-5 font-mono text-xs break-all whitespace-pre-wrap">
                       {toolInput(selected.tool, selected.command)}
@@ -377,7 +374,7 @@ export default function CommandsPage() {
                   </div>
                 </div>
                 <div className="flex min-h-0 min-w-0 flex-col">
-                  <div className="border-b px-5 py-2 text-xs font-medium text-muted-foreground">{t("Output")}</div>
+                  <div className="border-b px-5 py-2 text-xs font-medium text-muted-foreground">{"Output"}</div>
                   <div className="min-h-0 flex-1 overflow-auto">
                     <pre
                       className={cn(
@@ -385,7 +382,7 @@ export default function CommandsPage() {
                         selected.is_error && "text-red-600 dark:text-red-400",
                       )}
                     >
-                      {selected.output || t("(empty)")}
+                      {selected.output || "(empty)"}
                     </pre>
                   </div>
                 </div>

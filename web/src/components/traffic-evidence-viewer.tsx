@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
 import { OPENED_RECORD, writeQueryData } from "@/lib/query/client";
 import { queryKeys } from "@/lib/query/keys";
@@ -63,9 +62,9 @@ export function TrafficEvidenceViewer({
     >
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
-          <DialogTitle>{t("Traffic evidence #{id}", { id: bindingId ?? "" })}</DialogTitle>
+          <DialogTitle>{`Traffic evidence #${String(bindingId ?? "")}`}</DialogTitle>
           <DialogDescription className="break-all">
-            {detail?.binding.snapshot.url ?? t("View the request and response saved at binding time")}
+            {detail?.binding.snapshot.url ?? "View the request and response saved at binding time"}
           </DialogDescription>
         </DialogHeader>
         {readFailed && <ReadErrorNotice error={detailQuery.error} onRetry={() => void detailQuery.refetch()} />}
@@ -74,23 +73,21 @@ export function TrafficEvidenceViewer({
             {detail.binding.snapshot.rewritten ? (
               <p className="text-xs text-amber-600 dark:text-amber-400">
                 {detail.binding.snapshot.rewrite_rule_ids?.length
-                  ? t("Rewritten by capture rules: {ids}", {
-                      ids: detail.binding.snapshot.rewrite_rule_ids.map((id) => `#${id}`).join(", "),
-                    })
-                  : t("Rewritten by capture rules")}
+                  ? `Rewritten by capture rules: ${String(detail.binding.snapshot.rewrite_rule_ids.map((id) => `#${id}`).join(", "))}`
+                  : "Rewritten by capture rules"}
               </p>
             ) : null}
             <Tabs defaultValue="request">
               <TabsList>
-                <TabsTrigger value="request">{t("Request")}</TabsTrigger>
-                <TabsTrigger value="response">{t("Response")}</TabsTrigger>
+                <TabsTrigger value="request">{"Request"}</TabsTrigger>
+                <TabsTrigger value="response">{"Response"}</TabsTrigger>
               </TabsList>
               {(["request", "response"] as const).map((side) => (
                 <TabsContent key={side} value={side}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs text-muted-foreground">
-                      {t("Body {size} bytes", { size: detail[side].total.toLocaleString(intlLocale) })}
-                      {detail[side].truncated ? ` · ${t("preview")}` : ""}
+                      {`Body ${String(detail[side].total.toLocaleString("en-US"))} bytes`}
+                      {detail[side].truncated ? ` · ${"preview"}` : ""}
                     </span>
                     <Button
                       variant="outline"
@@ -101,7 +98,7 @@ export function TrafficEvidenceViewer({
                           .catch((e: Error) => toast.error(e.message))
                       }
                     >
-                      {side === "request" ? t("Download full request body") : t("Download full response body")}
+                      {side === "request" ? "Download full request body" : "Download full response body"}
                     </Button>
                   </div>
                   <HttpCodeBlock
@@ -116,7 +113,7 @@ export function TrafficEvidenceViewer({
                         more.mutate({ binding: detail.binding.id, side, offset: detail[side].next_offset })
                       }
                     >
-                      {t("Load more body")}
+                      {"Load more body"}
                     </Button>
                   ) : null}
                 </TabsContent>
@@ -151,17 +148,17 @@ export function CapturedTrafficViewer({ id, onClose }: { id: string | null; onCl
     >
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
-          <DialogTitle>{t("Traffic preview")}</DialogTitle>
+          <DialogTitle>{"Traffic preview"}</DialogTitle>
           <DialogDescription>
-            {t("Traffic ID: {id}. The full body is saved when binding.", { id: id ?? "" })}
+            {`Traffic ID: ${String(id ?? "")}. The full body is saved when binding.`}
           </DialogDescription>
         </DialogHeader>
         {readFailed && <ReadErrorNotice error={detailQuery.error} onRetry={() => void detailQuery.refetch()} />}
         {detail ? (
           <Tabs defaultValue="request">
             <TabsList>
-              <TabsTrigger value="request">{t("Request")}</TabsTrigger>
-              <TabsTrigger value="response">{t("Response")}</TabsTrigger>
+              <TabsTrigger value="request">{"Request"}</TabsTrigger>
+              <TabsTrigger value="response">{"Response"}</TabsTrigger>
             </TabsList>
             <TabsContent value="request">
               <HttpCodeBlock raw={detail.req} />

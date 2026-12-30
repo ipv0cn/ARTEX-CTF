@@ -17,7 +17,6 @@ import {
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import type { FindingRetest } from "@/lib/types";
 
@@ -45,11 +44,11 @@ export function FindingRetestDialog({ findingId, findingName, onClose, onStarted
       onClose();
       toast.success(
         result.created
-          ? t("Retest started; click 'Retesting' to view the session")
-          : t("This vulnerability is already being retested; view the existing session"),
+          ? "Retest started; click 'Retesting' to view the session"
+          : "This vulnerability is already being retested; view the existing session",
       );
     } catch (e) {
-      toast.error(t("Failed to start retest: {error}", { error: (e as Error).message }));
+      toast.error(`Failed to start retest: ${String((e as Error).message)}`);
     } finally {
       submitLock.current = false;
       setSubmitting(false);
@@ -60,17 +59,17 @@ export function FindingRetestDialog({ findingId, findingName, onClose, onStarted
     <Dialog open onOpenChange={(open) => !open && !submitLock.current && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t("Retest vulnerability #{id}", { id: findingId })}</DialogTitle>
+          <DialogTitle>{`Retest vulnerability #${String(findingId)}`}</DialogTitle>
           <DialogDescription className="break-words">
             {findingName ? <span className="mb-2 block">{findingName}</span> : null}
-            {t(
-              'Retest Agent reads the original evidence and test constraints, then runs targeted verification in a separate session. When the retest completes successfully and confirms the fix, the vulnerability status automatically becomes "Fixed"; other verdicts keep the current status.',
-            )}
+            {
+              'Retest Agent reads the original evidence and test constraints, then runs targeted verification in a separate session. When the retest completes successfully and confirms the fix, the vulnerability status automatically becomes "Fixed"; other verdicts keep the current status.'
+            }
           </DialogDescription>
         </DialogHeader>
         <FieldGroup>
           <Field data-disabled={submitting}>
-            <FieldLabel htmlFor={notesId}>{t("Notes (optional)")}</FieldLabel>
+            <FieldLabel htmlFor={notesId}>{"Notes (optional)"}</FieldLabel>
             <Textarea
               id={notesId}
               value={notes}
@@ -78,20 +77,18 @@ export function FindingRetestDialog({ findingId, findingName, onClose, onStarted
               rows={4}
               disabled={submitting}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder={t("e.g. verify the original endpoint with the original test account; fix version is v2.")}
+              placeholder={"e.g. verify the original endpoint with the original test account; fix version is v2."}
             />
-            <FieldDescription>
-              {t("Add the fix version, test conditions, or limitations of this run.")}
-            </FieldDescription>
+            <FieldDescription>{"Add the fix version, test conditions, or limitations of this run."}</FieldDescription>
           </Field>
         </FieldGroup>
         <DialogFooter>
           <Button variant="outline" disabled={submitting} onClick={onClose}>
-            {t("Cancel")}
+            {"Cancel"}
           </Button>
           <Button disabled={submitting} onClick={() => void start()}>
             {submitting ? <Spinner data-icon="inline-start" /> : <RotateCcwIcon data-icon="inline-start" />}
-            {submitting ? t("Creating…") : t("Start retest")}
+            {submitting ? "Creating…" : "Start retest"}
           </Button>
         </DialogFooter>
       </DialogContent>

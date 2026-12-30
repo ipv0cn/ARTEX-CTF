@@ -1,4 +1,3 @@
-import { t } from "@/i18n";
 import { clearSession } from "@/lib/auth";
 
 export function getToken(): string | null {
@@ -55,12 +54,12 @@ export async function apiFetch(path: string, init?: RequestInit): Promise<Respon
 
   if (r.status === 401) {
     if (path === "/auth/login") {
-      throw new ApiError(await errorMessage(r, t("Unauthorized")), 401);
+      throw new ApiError(await errorMessage(r, "Unauthorized"), 401);
     }
 
     // Do not clear a newer session created in another tab.
     if (getToken() === token) clearSession();
-    throw new ApiError(t("Unauthorized"), r.status);
+    throw new ApiError("Unauthorized", r.status);
   }
 
   if (r.status === 403) {

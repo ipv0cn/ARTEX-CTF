@@ -1,6 +1,5 @@
 import { CopyButton } from "@/components/copy-button";
 import { Card } from "@/components/ui/card";
-import { t } from "@/i18n";
 import type { Finding } from "@/lib/types";
 
 export function FindingSummary({ finding }: { finding: Partial<Pick<Finding, "summary" | "assets">> }) {
@@ -11,7 +10,7 @@ export function FindingSummary({ finding }: { finding: Partial<Pick<Finding, "su
       <div className="grid @3xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)] @3xl:divide-x divide-y @3xl:divide-y-0">
         <section className="min-w-0 p-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">{t("Summary")}</h2>
+            <h2 className="font-semibold">{"Summary"}</h2>
             {hasSummary && (
               <CopyButton
                 text={finding.summary}
@@ -19,8 +18,8 @@ export function FindingSummary({ finding }: { finding: Partial<Pick<Finding, "su
                 variant="ghost"
                 label={
                   <>
-                    {t("Copy")}
-                    <span className="sr-only"> {t("Summary")}</span>
+                    {"Copy"}
+                    <span className="sr-only"> {"Summary"}</span>
                   </>
                 }
               />
@@ -29,11 +28,11 @@ export function FindingSummary({ finding }: { finding: Partial<Pick<Finding, "su
           {hasSummary ? (
             <p className="whitespace-pre-wrap leading-6">{finding.summary}</p>
           ) : (
-            <p className="text-muted-foreground">{t("(no digest)")}</p>
+            <p className="text-muted-foreground">{"(no digest)"}</p>
           )}
         </section>
         <section className="min-w-0 p-4">
-          <h2 className="mb-2 font-semibold">{t("Assets involved · {count}", { count: assets.length })}</h2>
+          <h2 className="mb-2 font-semibold">{`Assets involved · ${String(assets.length)}`}</h2>
           {assets.length ? (
             <ul className="max-h-48 divide-y overflow-auto">
               {assets.map((asset) => (
@@ -44,7 +43,7 @@ export function FindingSummary({ finding }: { finding: Partial<Pick<Finding, "su
               ))}
             </ul>
           ) : (
-            <p className="text-muted-foreground">{t("Not recorded")}</p>
+            <p className="text-muted-foreground">{"Not recorded"}</p>
           )}
         </section>
       </div>

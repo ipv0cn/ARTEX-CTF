@@ -26,7 +26,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useQueryState } from "@/hooks/use-query-state";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatBytes, formatShortDateTime } from "@/lib/format";
 import type { WorkspaceEntry, WorkspaceFile } from "@/lib/types";
@@ -105,7 +104,7 @@ export default function WorkspacePage() {
 
   const crumbs = React.useMemo(() => {
     const parts = path ? path.split("/") : [];
-    const acc: { name: string; path: string }[] = [{ name: t("Workspace"), path: "" }];
+    const acc: { name: string; path: string }[] = [{ name: "Workspace", path: "" }];
     let cur = "";
     for (const part of parts) {
       cur = cur ? `${cur}/${part}` : part;
@@ -129,17 +128,16 @@ export default function WorkspacePage() {
         if (!controller.signal.aborted) dispatch({ type: "fileOpened", file });
       })
       .catch((err) => {
-        if (!controller.signal.aborted)
-          toast.error(t("Failed to open file: {error}", { error: (err as Error).message }));
+        if (!controller.signal.aborted) toast.error(`Failed to open file: ${String((err as Error).message)}`);
       });
   };
 
   const closeEditor = () => {
     if (edit?.saving) {
-      toast.info(t("Saving…"));
+      toast.info("Saving…");
       return;
     }
-    if (hasPendingChanges && !window.confirm(t("Discard unsaved changes?"))) return;
+    if (hasPendingChanges && !window.confirm("Discard unsaved changes?")) return;
     dispatch({ type: "editorClosed" });
   };
 
@@ -154,23 +152,23 @@ export default function WorkspacePage() {
         refresh();
       })
       .catch((err) => {
-        toast.error(t("Save failed: {error}", { error: (err as Error).message }));
+        toast.error(`Save failed: ${String((err as Error).message)}`);
         dispatch({ type: "saveFailed", snapshot });
       });
   };
 
   const del = (e: WorkspaceEntry) => {
     const question = e.dir
-      ? t('Confirm deleting directory "{name}"? (including everything inside)', { name: e.name })
-      : t('Confirm deleting file "{name}"?', { name: e.name });
+      ? `Confirm deleting directory "${String(e.name)}"? (including everything inside)`
+      : `Confirm deleting file "${String(e.name)}"?`;
     if (!window.confirm(question)) return;
     api
       .workspaceDelete(e.path)
       .then(() => {
-        toast.success(t("Deleted"));
+        toast.success("Deleted");
         refresh();
       })
-      .catch((err) => toast.error(t("Delete failed: {error}", { error: (err as Error).message })));
+      .catch((err) => toast.error(`Delete failed: ${String((err as Error).message)}`));
   };
 
   const doUpload = (files: FileList | null) => {
@@ -183,16 +181,14 @@ export default function WorkspacePage() {
         },
       })
       .then((r) => {
-        toast.success(t("Uploaded {count} files", { count: r.uploaded }));
+        toast.success(`Uploaded ${String(r.uploaded)} files`);
       })
       .catch((err) => {
         const error = (err as Error).message;
         if (completedCount > 0) {
-          toast.error(
-            `${t("Uploaded {count} files", { count: completedCount })} — ${t("Upload failed: {error}", { error })}`,
-          );
+          toast.error(`${`Uploaded ${String(completedCount)} files`} — ${`Upload failed: ${String(error)}`}`);
         } else {
-          toast.error(t("Upload failed: {error}", { error }));
+          toast.error(`Upload failed: ${String(error)}`);
         }
       })
       .finally(() => {
@@ -208,15 +204,15 @@ export default function WorkspacePage() {
     api
       .workspaceMkdir(target)
       .then(() => {
-        toast.success(t("Directory created"));
+        toast.success("Directory created");
         dispatch({ type: "directoryCreated", mkdir });
         refresh();
       })
-      .catch((err) => toast.error(t("Create failed: {error}", { error: (err as Error).message })));
+      .catch((err) => toast.error(`Create failed: ${String((err as Error).message)}`));
   };
 
   const view = edit && sheetView(edit.file);
-  const syncStatus = edit?.dirty ? t("Unsaved changes") : t("In sync");
+  const syncStatus = edit?.dirty ? "Unsaved changes" : "In sync";
 
   return (
     <div className="flex flex-col gap-4">
@@ -242,12 +238,12 @@ export default function WorkspacePage() {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => dispatch({ type: "mkdirOpenChanged", open: true })}>
-            <FolderPlusIcon /> {t("New folder")}
+            <FolderPlusIcon /> {"New folder"}
           </Button>
           <Button variant="outline" size="sm" onClick={() => uploadRef.current?.click()}>
-            <UploadIcon /> {t("Upload")}
+            <UploadIcon /> {"Upload"}
           </Button>
-          <Button variant="ghost" size="icon" className="size-8" onClick={refresh} title={t("Refresh")}>
+          <Button variant="ghost" size="icon" className="size-8" onClick={refresh} title={"Refresh"}>
             <RefreshCwIcon className={cn("size-4", loading && "animate-spin")} />
           </Button>
           <input ref={uploadRef} type="file" multiple className="hidden" onChange={(e) => doUpload(e.target.files)} />
@@ -259,19 +255,19 @@ export default function WorkspacePage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>{t("Name")}</TableHead>
-                <TableHead className="w-28 text-end">{t("Size")}</TableHead>
-                <TableHead className="w-40">{t("Modified")}</TableHead>
-                <TableHead className="w-24 text-end">{t("Actions")}</TableHead>
+                <TableHead>{"Name"}</TableHead>
+                <TableHead className="w-28 text-end">{"Size"}</TableHead>
+                <TableHead className="w-40">{"Modified"}</TableHead>
+                <TableHead className="w-24 text-end">{"Actions"}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {directory?.status === "failed" ? (
                 <TableRow>
                   <TableCell colSpan={4} className="py-10 text-center text-sm">
-                    <p role="alert">{t("Failed to read directory: {error}", { error: directory.error })}</p>
+                    <p role="alert">{`Failed to read directory: ${String(directory.error)}`}</p>
                     <Button className="mt-2" size="sm" variant="outline" onClick={refresh}>
-                      {t("Retry")}
+                      {"Retry"}
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -279,7 +275,7 @@ export default function WorkspacePage() {
                 entries.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={4} className="text-muted-foreground py-10 text-center text-sm">
-                      {loading ? t("Loading…") : t("Empty directory")}
+                      {loading ? "Loading…" : "Empty directory"}
                     </TableCell>
                   </TableRow>
                 )
@@ -313,7 +309,7 @@ export default function WorkspacePage() {
                           variant="ghost"
                           size="icon"
                           className="size-7"
-                          title={t("Download")}
+                          title={"Download"}
                           onClick={() => downloadFile(e.path)}
                         >
                           <DownloadIcon className="size-3.5" />
@@ -323,7 +319,7 @@ export default function WorkspacePage() {
                         variant="ghost"
                         size="icon"
                         className="text-destructive size-7"
-                        title={t("Delete")}
+                        title={"Delete"}
                         onClick={() => del(e)}
                       >
                         <Trash2Icon className="size-3.5" />
@@ -366,7 +362,7 @@ export default function WorkspacePage() {
               {view === "none" && (
                 <WorkspaceNoPreview
                   path={edit.file.path}
-                  message={t("Binary file; online preview/editing is not supported.")}
+                  message={"Binary file; online preview/editing is not supported."}
                 />
               )}
               {view === "text" && (
@@ -379,10 +375,10 @@ export default function WorkspacePage() {
                     <div className="border-b px-3 py-2">
                       <TabsList>
                         <TabsTrigger value="preview">
-                          <EyeIcon /> {t("Preview")}
+                          <EyeIcon /> {"Preview"}
                         </TabsTrigger>
                         <TabsTrigger value="edit">
-                          <PencilIcon /> {t("Edit")}
+                          <PencilIcon /> {"Edit"}
                         </TabsTrigger>
                       </TabsList>
                     </div>
@@ -401,14 +397,14 @@ export default function WorkspacePage() {
                   </Tabs>
                   <SheetFooter className="flex-row items-center justify-between border-t p-3">
                     <span role="status" className="text-muted-foreground text-xs">
-                      {edit.saving ? t("Saving…") : syncStatus}
+                      {edit.saving ? "Saving…" : syncStatus}
                     </span>
                     <div className="flex gap-2">
                       <Button variant="outline" onClick={() => downloadFile(edit.file.path)}>
-                        <DownloadIcon /> {t("Download")}
+                        <DownloadIcon /> {"Download"}
                       </Button>
                       <Button onClick={saveFile} disabled={!edit.dirty || edit.saving !== null}>
-                        <SaveIcon /> {edit.saving ? t("Saving…") : t("Save")}
+                        <SaveIcon /> {edit.saving ? "Saving…" : "Save"}
                       </Button>
                     </div>
                   </SheetFooter>
@@ -423,22 +419,22 @@ export default function WorkspacePage() {
       <Dialog open={mkdir.open} onOpenChange={(open) => dispatch({ type: "mkdirOpenChanged", open })}>
         <DialogContent className="sm:max-w-sm" aria-describedby={undefined}>
           <DialogHeader>
-            <DialogTitle>{t("New folder")}</DialogTitle>
+            <DialogTitle>{"New folder"}</DialogTitle>
           </DialogHeader>
           <Input
             autoFocus
-            aria-label={t("Folder name")}
+            aria-label={"Folder name"}
             value={mkdir.name}
             onChange={(e) => dispatch({ type: "mkdirNameChanged", name: e.target.value })}
             onKeyDown={(e) => e.key === "Enter" && doMkdir()}
-            placeholder={t("Folder name")}
+            placeholder={"Folder name"}
           />
           <DialogFooter>
             <Button variant="outline" onClick={() => dispatch({ type: "mkdirOpenChanged", open: false })}>
-              {t("Cancel")}
+              {"Cancel"}
             </Button>
             <Button onClick={doMkdir} disabled={!mkdir.name.trim()}>
-              {t("Create")}
+              {"Create"}
             </Button>
           </DialogFooter>
         </DialogContent>

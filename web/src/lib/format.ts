@@ -1,8 +1,6 @@
 // Shared display formatters (sizes, token counts, durations, timestamps), so every
 // page renders the same value the same way.
 
-import { intlLocale } from "@/i18n";
-
 const BYTE_UNITS = ["B", "KB", "MB", "GB"] as const;
 
 /** Human file size: 512 B, 1.5 KB, 3.2 MB, 2.0 GB. Missing or non-positive sizes render as `empty` (default "0 B"). */
@@ -51,7 +49,7 @@ export function formatShortDateTime(
   if (value == null || value === "") return empty;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return empty;
-  return date.toLocaleString(intlLocale, {
+  return date.toLocaleString("en-US", {
     ...(year ? { year: "2-digit" as const } : {}),
     month: "2-digit",
     day: "2-digit",

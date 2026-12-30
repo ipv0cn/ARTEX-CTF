@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
 import { refreshQueries } from "@/lib/query/client";
 import { queryKeys } from "@/lib/query/keys";
@@ -33,7 +32,7 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
     queryKey: queryKeys.notifyDeliveries(q),
     queryFn: () => api.notifyDeliveries(q),
   });
-  useQueryErrorToast(deliveries, (message) => t("Failed to load delivery records: {error}", { error: message }));
+  useQueryErrorToast(deliveries, (message) => `Failed to load delivery records: ${String(message)}`);
   const rows = deliveries.data?.deliveries ?? [];
   const total = deliveries.data?.total ?? 0;
   const loading = deliveries.isFetching;
@@ -41,15 +40,15 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
   React.useEffect(() => {
     if (settledTotal !== null) dispatch({ type: "pageClamped", total: settledTotal });
   }, [settledTotal]);
-  const emptyLabel = deliveries.isError ? t("Failed to load") : t("No delivery records");
+  const emptyLabel = deliveries.isError ? "Failed to load" : "No delivery records";
 
   async function retry(id: number) {
     try {
       await api.notifyRetryDelivery(id);
-      toast.success(t("Re-queued"));
+      toast.success("Re-queued");
       void refreshQueries(queryClient, { queryKey: queryKeys.notifyDeliveriesAll() });
     } catch (e) {
-      toast.error(t("Retry failed: {error}", { error: (e as Error).message }));
+      toast.error(`Retry failed: ${String((e as Error).message)}`);
     }
   }
 
@@ -64,11 +63,11 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
             dispatch({ type: "filtersChanged", patch: { channelID: v === "all" ? undefined : Number(v) } });
           }}
         >
-          <SelectTrigger size="sm" className="w-44" aria-label={t("Channel")}>
-            <SelectValue placeholder={t("All channels")} />
+          <SelectTrigger size="sm" className="w-44" aria-label={"Channel"}>
+            <SelectValue placeholder={"All channels"} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">{t("All channels")}</SelectItem>
+            <SelectItem value="all">{"All channels"}</SelectItem>
             {channels.map((c) => (
               <SelectItem key={c.id} value={String(c.id)}>
                 {c.name}
@@ -82,11 +81,11 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
             dispatch({ type: "filtersChanged", patch: { state: v === "all" ? undefined : v } });
           }}
         >
-          <SelectTrigger size="sm" className="w-32" aria-label={t("Status")}>
-            <SelectValue placeholder={t("All statuses")} />
+          <SelectTrigger size="sm" className="w-32" aria-label={"Status"}>
+            <SelectValue placeholder={"All statuses"} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">{t("All statuses")}</SelectItem>
+            <SelectItem value="all">{"All statuses"}</SelectItem>
             {["pending", "sending", "sent", "failed", "skipped"].map((s) => (
               <SelectItem key={s} value={s}>
                 {statusMeta("delivery", s).label}
@@ -95,21 +94,21 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
           </SelectContent>
         </Select>
         <Button size="sm" variant="outline" onClick={() => void deliveries.refetch()} disabled={loading}>
-          <RefreshCwIcon className={loading ? "animate-spin" : ""} /> {t("Refresh")}
+          <RefreshCwIcon className={loading ? "animate-spin" : ""} /> {"Refresh"}
         </Button>
-        <span className="text-muted-foreground ms-auto text-xs">{t("{count} in total", { count: total })}</span>
+        <span className="text-muted-foreground ms-auto text-xs">{`${String(total)} in total`}</span>
       </div>
 
       <Card className="py-0">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-40">{t("Time")}</TableHead>
-              <TableHead>{t("Vulnerability")}</TableHead>
-              <TableHead className="w-40">{t("Channel")}</TableHead>
-              <TableHead className="w-24">{t("Status")}</TableHead>
-              <TableHead className="w-16">{t("Attempts")}</TableHead>
-              <TableHead>{t("Error")}</TableHead>
+              <TableHead className="w-40">{"Time"}</TableHead>
+              <TableHead>{"Vulnerability"}</TableHead>
+              <TableHead className="w-40">{"Channel"}</TableHead>
+              <TableHead className="w-24">{"Status"}</TableHead>
+              <TableHead className="w-16">{"Attempts"}</TableHead>
+              <TableHead>{"Error"}</TableHead>
               <TableHead className="w-20" />
             </TableRow>
           </TableHeader>
@@ -117,7 +116,7 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
             {rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-muted-foreground py-8 text-center">
-                  {loading ? t("Loading…") : emptyLabel}
+                  {loading ? "Loading…" : emptyLabel}
                 </TableCell>
               </TableRow>
             ) : (
@@ -131,10 +130,10 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
                       <Badge variant="outline" className={toneClasses[statusMeta("severity", d.severity).tone]}>
                         {statusMeta("severity", d.severity).label}
                       </Badge>
-                      <span className="truncate text-sm">{d.title || t("(untitled)")}</span>
+                      <span className="truncate text-sm">{d.title || "(untitled)"}</span>
                       {d.event_kind === "finding_status_changed" && (
                         <Badge variant="outline" className="shrink-0">
-                          {t("Status change")}
+                          {"Status change"}
                         </Badge>
                       )}
                     </div>
@@ -151,7 +150,7 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
                     {/* Only failed/skipped items get a retry button: re-sending a delivered one would duplicate the push. */}
                     {(d.state === "failed" || d.state === "skipped") && (
                       <Button size="sm" variant="outline" onClick={() => retry(d.id)}>
-                        <RotateCcwIcon /> {t("Retry")}
+                        <RotateCcwIcon /> {"Retry"}
                       </Button>
                     )}
                   </TableCell>
@@ -170,7 +169,7 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
             disabled={page <= 1}
             onClick={() => dispatch({ type: "pageStepped", delta: -1 })}
           >
-            {t("Previous")}
+            {"Previous"}
           </Button>
           <span className="text-muted-foreground text-sm">
             {page} / {maxPage}
@@ -181,7 +180,7 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
             disabled={page >= maxPage}
             onClick={() => dispatch({ type: "pageStepped", delta: 1 })}
           >
-            {t("Next")}
+            {"Next"}
           </Button>
         </div>
       )}
@@ -192,5 +191,5 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
 function formatTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(intlLocale, { hour12: false });
+  return d.toLocaleString("en-US", { hour12: false });
 }

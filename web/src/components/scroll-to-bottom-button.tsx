@@ -5,7 +5,6 @@ import * as React from "react";
 import { ArrowDownIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 export const DEFAULT_BOTTOM_THRESHOLD = 60;
@@ -258,8 +257,8 @@ export function ScrollToBottomButton({
       variant="outline"
       size="icon"
       onClick={onClick}
-      aria-label={t("Scroll to end")}
-      title={t("Scroll to end")}
+      aria-label={"Scroll to end"}
+      title={"Scroll to end"}
       className={cn(
         "absolute bottom-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-background/95 shadow-md backdrop-blur-sm hover:bg-muted",
         className,

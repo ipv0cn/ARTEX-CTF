@@ -7,7 +7,6 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem } from "@/components/ui/pagination";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { t } from "@/i18n";
 
 interface TablePaginationProps {
   page: number; // 1-based
@@ -54,7 +53,7 @@ export function TablePagination({
     <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 lg:px-6">
       <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs">
         <Select value={String(pageSize)} onValueChange={(v) => onPageSizeChange(Number(v))}>
-          <SelectTrigger size="sm" className="h-7 w-16" aria-label={t("Rows per page")}>
+          <SelectTrigger size="sm" className="h-7 w-16" aria-label={"Rows per page"}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper">
@@ -65,11 +64,11 @@ export function TablePagination({
             ))}
           </SelectContent>
         </Select>
-        <span>{t("per page")}</span>
+        <span>{"per page"}</span>
         {total > 0 ? (
-          <span className="tabular-nums">{t("{from}–{to} / {total} total", { from, to, total })}</span>
+          <span className="tabular-nums">{`${String(from)}–${String(to)} / ${String(total)} total`}</span>
         ) : (
-          <span>{t("{total} total", { total: 0 })}</span>
+          <span>{`${String(0)} total`}</span>
         )}
       </div>
 
@@ -83,7 +82,7 @@ export function TablePagination({
                 size="icon-sm"
                 disabled={safePage === 1}
                 onClick={() => onPageChange(safePage - 1)}
-                aria-label={t("Previous page")}
+                aria-label={"Previous page"}
               >
                 <ChevronLeftIcon className="size-4 rtl:rotate-180" />
               </Button>
@@ -115,7 +114,7 @@ export function TablePagination({
                 size="icon-sm"
                 disabled={safePage === totalPages}
                 onClick={() => onPageChange(safePage + 1)}
-                aria-label={t("Next page")}
+                aria-label={"Next page"}
               >
                 <ChevronRightIcon className="size-4 rtl:rotate-180" />
               </Button>

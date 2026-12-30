@@ -10,7 +10,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
 
@@ -69,11 +68,11 @@ export function CredentialsTab({ taskId }: { taskId: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("Test accounts")}</CardTitle>
+        <CardTitle>{"Test accounts"}</CardTitle>
         <CardDescription>
-          {t(
-            "Test accounts for this task. Entries with an empty password mean the agent registers that account and records it. Agent-recorded accounts appear here automatically.",
-          )}
+          {
+            "Test accounts for this task. Entries with an empty password mean the agent registers that account and records it. Agent-recorded accounts appear here automatically."
+          }
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -83,11 +82,11 @@ export function CredentialsTab({ taskId }: { taskId: string }) {
         ) : items.length === 0 ? (
           <Empty>
             <EmptyHeader>
-              <EmptyTitle>{t("No test accounts")}</EmptyTitle>
+              <EmptyTitle>{"No test accounts"}</EmptyTitle>
               <EmptyDescription>
-                {t(
-                  "Add one below, or declare them when creating the task — the agent reuses them for authenticated testing.",
-                )}
+                {
+                  "Add one below, or declare them when creating the task — the agent reuses them for authenticated testing."
+                }
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -98,17 +97,17 @@ export function CredentialsTab({ taskId }: { taskId: string }) {
                 <code className="text-sm font-medium">{c.domain}</code>
                 <span className="text-muted-foreground text-sm">{c.username}</span>
                 <Badge variant={c.source === "agent" ? "secondary" : "outline"}>
-                  {c.source === "agent" ? t("agent-recorded") : t("declared")}
+                  {c.source === "agent" ? "agent-recorded" : "declared"}
                 </Badge>
                 <div className="ms-auto flex items-center gap-1">
                   <code className="max-w-40 truncate rounded bg-muted px-2 py-0.5 text-sm">
-                    {c.password === "" ? t("— agent generates —") : t("stored, hidden")}
+                    {c.password === "" ? "— agent generates —" : "stored, hidden"}
                   </code>
                   <Button
                     size="icon"
                     variant="ghost"
                     className="size-7"
-                    aria-label={t("Delete credential")}
+                    aria-label={"Delete credential"}
                     onClick={() => remove(c.id)}
                   >
                     <TrashIcon />
@@ -121,36 +120,36 @@ export function CredentialsTab({ taskId }: { taskId: string }) {
         )}
         <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
           <Input
-            placeholder={t("domain (e.g. target.example.com)")}
+            placeholder={"domain (e.g. target.example.com)"}
             value={domain}
             onChange={(e) => dispatch({ type: "formFieldChanged", patch: { domain: e.target.value } })}
           />
           <Input
-            placeholder={t("email or username")}
+            placeholder={"email or username"}
             value={username}
             onChange={(e) => dispatch({ type: "formFieldChanged", patch: { username: e.target.value } })}
           />
           <Input
-            placeholder={t("password (empty = agent generates)")}
+            placeholder={"password (empty = agent generates)"}
             type="password"
             autoComplete="new-password"
             value={password}
             onChange={(e) => dispatch({ type: "formFieldChanged", patch: { password: e.target.value } })}
           />
           <Button variant="outline" disabled={adding || !domain.trim() || !username.trim()} onClick={add}>
-            <PlusIcon /> {t("Add")}
+            <PlusIcon /> {"Add"}
           </Button>
           <Input
             className="sm:col-span-4"
-            placeholder={t("note (optional, e.g. program alias account)")}
+            placeholder={"note (optional, e.g. program alias account)"}
             value={note}
             onChange={(e) => dispatch({ type: "formFieldChanged", patch: { note: e.target.value } })}
           />
         </div>
         <p className="text-muted-foreground text-sm">
-          {t(
-            "Test accounts reused by the agent for authenticated testing. Leave the password empty to have the agent register that account itself and record the password it chose. Use dedicated test accounts only — anything declared here is sent to the configured LLM provider during the task.",
-          )}
+          {
+            "Test accounts reused by the agent for authenticated testing. Leave the password empty to have the agent register that account itself and record the password it chose. Use dedicated test accounts only — anything declared here is sent to the configured LLM provider during the task."
+          }
         </p>
       </CardContent>
     </Card>

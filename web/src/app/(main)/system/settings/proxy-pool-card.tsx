@@ -30,7 +30,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatShortDateTime } from "@/lib/format";
 import { queryKeys } from "@/lib/query/keys";
@@ -59,16 +58,16 @@ import {
 } from "./_state/proxy-views";
 
 const stepLabels = {
-  recorder: t("recording proxy upstream"),
-  browser_sync: t("browser MCP proxy"),
-  agents: t("agent rebuild"),
+  recorder: "recording proxy upstream",
+  browser_sync: "browser MCP proxy",
+  agents: "agent rebuild",
 } as const;
 
 const handshakeLabels = {
-  tcp: t("TCP connect (credentials not verified)"),
-  tls: t("TLS handshake (credentials not verified)"),
-  socks5: t("SOCKS5 greeting"),
-  socks5_auth: t("SOCKS5 login"),
+  tcp: "TCP connect (credentials not verified)",
+  tls: "TLS handshake (credentials not verified)",
+  socks5: "SOCKS5 greeting",
+  socks5_auth: "SOCKS5 login",
 } as const;
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -76,18 +75,15 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 function checkToast(label: string, c: ProxyCheckResult) {
   const opts = c.note ? { description: c.note } : undefined;
   if (!c.ok) {
-    toast.error(t("Check of {label} failed: {error}", { label, error: c.error ?? t("unknown error") }), opts);
+    toast.error(`Check of ${String(label)} failed: ${String(c.error ?? "unknown error")}`, opts);
   } else if (c.egress_ip) {
     toast.success(
-      t("Check of {label} passed · {latency} ms · egress IP {ip}", { label, latency: c.latency_ms, ip: c.egress_ip }),
+      `Check of ${String(label)} passed · ${String(c.latency_ms)} ms · egress IP ${String(c.egress_ip)}`,
       opts,
     );
   } else {
     const handshake = c.handshake ? handshakeLabels[c.handshake] : "";
-    toast.success(
-      t("Check of {label} passed · {latency} ms · {handshake}", { label, latency: c.latency_ms, handshake }),
-      opts,
-    );
+    toast.success(`Check of ${String(label)} passed · ${String(c.latency_ms)} ms · ${String(handshake)}`, opts);
   }
 }
 
@@ -96,14 +92,11 @@ function checkToast(label: string, c: ProxyCheckResult) {
 function appliedToast(e: ProxyPoolEntry) {
   const failed = failedApplySteps(e.applied);
   if (!failed.length) {
-    toast.success(t("{label} is now the global proxy", { label: e.label }));
+    toast.success(`${String(e.label)} is now the global proxy`);
     return;
   }
   toast.warning(
-    t("{label} is saved as the global proxy, but these steps failed: {steps}", {
-      label: e.label,
-      steps: failed.map((s) => stepLabels[s]).join(", "),
-    }),
+    `${String(e.label)} is saved as the global proxy, but these steps failed: ${String(failed.map((s) => stepLabels[s]).join(", "))}`,
     { duration: 15000 },
   );
 }
@@ -167,7 +160,7 @@ export function ProxyPoolCard() {
   // unknown. Read from the cache, so a dialog opened before can't get past it.
   const mutateOnRoute: typeof mutate = (run, onError) => {
     if (proxyRoute(queryClient) !== "known") {
-      toast.error(t("Which proxy pool entry is active is unknown. Press Refresh first."));
+      toast.error("Which proxy pool entry is active is unknown. Press Refresh first.");
       return;
     }
     mutate(run, onError);
@@ -191,9 +184,7 @@ export function ProxyPoolCard() {
         !reapplyStillCurrent(e.id, await withDeadline((signal) => api.settingsFresh(signal), proxyRefreshTimeoutMs))
       ) {
         toast.error(
-          t("{label} is no longer the active entry, so nothing was changed. Activate it if you want to switch to it.", {
-            label: e.label,
-          }),
+          `${String(e.label)} is no longer the active entry, so nothing was changed. Activate it if you want to switch to it.`,
         );
         return;
       }
@@ -216,7 +207,7 @@ export function ProxyPoolCard() {
       const e = current(id);
       if (!e) return; // already gone
       await api.proxyPoolDelete(e.id);
-      toast.success(t("Deleted {label}", { label: e.label }));
+      toast.success(`Deleted ${String(e.label)}`);
     });
 
   // On failure the dialog stays open with the draft, and the list is re-read.
@@ -225,13 +216,13 @@ export function ProxyPoolCard() {
     const { entry, form } = editing;
     const base = entry && current(entry.id);
     if (entry && !base) {
-      toast.error(t("This entry no longer exists."));
+      toast.error("This entry no longer exists.");
       setEditing(null);
       return;
     }
     // A pasted masked value would be dropped (or kept in the address): refuse it.
     if (holdsMask(form.address)) {
-      toast.error(t("That is the placeholder for a hidden saved value, not a proxy address."));
+      toast.error("That is the placeholder for a hidden saved value, not a proxy address.");
       return;
     }
     // Compared with the entry as the dialog showed it: a field the operator did
@@ -250,15 +241,15 @@ export function ProxyPoolCard() {
           : await api.proxyPoolCreate({ label: form.label.trim(), address: form.address.trim() });
         setEditing(null);
         if (out.applied) appliedToast(out);
-        else toast.success(base ? t("Saved {label}", { label: out.label }) : t("Added {label}", { label: out.label }));
+        else toast.success(base ? `Saved ${String(out.label)}` : `Added ${String(out.label)}`);
       },
-      (e) => toast.error(t("Save failed: {error}", { error: errMsg(e) })),
+      (e) => toast.error(`Save failed: ${String(errMsg(e))}`),
     );
   };
 
   const saveCheckURL = (value: string) => {
     if (isMasked(value)) {
-      toast.error(t("Type the new URL: the stored one is never shown."));
+      toast.error("Type the new URL: the stored one is never shown.");
       return;
     }
     // Shares the write lock, so no check starts while the URL is changing.
@@ -266,9 +257,9 @@ export function ProxyPoolCard() {
       async () => {
         await api.setSettings({ proxy_check_url: value });
         setCheckURL("");
-        toast.success(value ? t("Saved the echo URL") : t("Cleared the echo URL (checks test reachability only)"));
+        toast.success(value ? "Saved the echo URL" : "Cleared the echo URL (checks test reachability only)");
       },
-      (e) => toast.error(t("Save failed: {error}", { error: errMsg(e) })),
+      (e) => toast.error(`Save failed: ${String(errMsg(e))}`),
     );
   };
 
@@ -281,25 +272,25 @@ export function ProxyPoolCard() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <NetworkIcon className="size-4" />
-          {t("Proxy pool")}
+          {"Proxy pool"}
         </CardTitle>
         <CardDescription>
-          {t(
-            "Stored candidates for the global proxy. Activating an entry makes its address the global proxy, so the pool covers exactly the traffic the global proxy covers, and nothing more. Saving the global proxy by hand deactivates the pool.",
-          )}
+          {
+            "Stored candidates for the global proxy. Activating an entry makes its address the global proxy, so the pool covers exactly the traffic the global proxy covers, and nothing more. Saving the global proxy by hand deactivates the pool."
+          }
           <br />
-          {t(
-            "Switching drains: connections and tunnels already open keep the proxy they started with. With traffic capture off, a running browser takes the new proxy only when it restarts, and it gets the address without the username and password: an entry that needs them can pass Check and still leave the browser unable to connect. With capture on, the recording proxy signs in upstream for it. Addresses are write-only and never shown after saving.",
-          )}
+          {
+            "Switching drains: connections and tunnels already open keep the proxy they started with. With traffic capture off, a running browser takes the new proxy only when it restarts, and it gets the address without the username and password: an entry that needs them can pass Check and still leave the browser unable to connect. With capture on, the recording proxy signs in upstream for it. Addresses are write-only and never shown after saving."
+          }
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-4">
-          <span className="font-medium text-sm">{t("Entries")}</span>
+          <span className="font-medium text-sm">{"Entries"}</span>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading || mutating}>
               <RefreshCwIcon data-icon="inline-start" className={loading ? "animate-spin" : undefined} />
-              {t("Refresh")}
+              {"Refresh"}
             </Button>
             <Button
               size="sm"
@@ -308,24 +299,24 @@ export function ProxyPoolCard() {
               disabled={mutating}
             >
               <PlusIcon data-icon="inline-start" />
-              {t("Add")}
+              {"Add"}
             </Button>
           </div>
         </div>
         {loadError && (
           <p className="text-destructive text-xs" role="alert">
-            {t("Failed to load the proxy pool: {error}", { error: loadError })}
+            {`Failed to load the proxy pool: ${String(loadError)}`}
           </p>
         )}
         {!routeKnown && (
           <p className="text-destructive text-xs" role="alert">
-            {t(
-              "Which entry is active is unknown: the proxy state could not be read again after the last change. Activate, enable, edit and delete are paused until Refresh succeeds.",
-            )}
+            {
+              "Which entry is active is unknown: the proxy state could not be read again after the last change. Activate, enable, edit and delete are paused until Refresh succeeds."
+            }
           </p>
         )}
         {entries?.length ? (
-          <ul aria-label={t("Proxy pool entries")} className="flex flex-col divide-y rounded-md border">
+          <ul aria-label={"Proxy pool entries"} className="flex flex-col divide-y rounded-md border">
             {entries.map((e) => {
               const isBusy = mutating;
               const last = lastCheck(e);
@@ -336,29 +327,29 @@ export function ProxyPoolCard() {
                       <span className="truncate font-medium text-sm" title={e.label}>
                         {e.label}
                       </span>
-                      {e.active && <Badge>{t("Active")}</Badge>}
+                      {e.active && <Badge>{"Active"}</Badge>}
                     </div>
                     <Switch
-                      aria-label={t("Enable {label}", { label: e.label })}
+                      aria-label={`Enable ${String(e.label)}`}
                       checked={e.enabled}
                       disabled={isBusy || !routeKnown || (e.enabled && !canDisableOrDelete(e))}
                       onCheckedChange={(v) => setEnabled(e, v)}
                     />
                   </div>
                   <p className="text-xs">
-                    <span className="text-muted-foreground">{t("Last check")}: </span>
+                    <span className="text-muted-foreground">{"Last check"}: </span>
                     {last === "never" ? (
-                      <span className="text-muted-foreground">{t("Never checked")}</span>
+                      <span className="text-muted-foreground">{"Never checked"}</span>
                     ) : (
                       <span className={last === "ok" ? undefined : "text-destructive"}>
-                        {last === "ok" ? t("Passed") : t("Failed")} · {formatShortDateTime(e.last_check_at)}
+                        {last === "ok" ? "Passed" : "Failed"} · {formatShortDateTime(e.last_check_at)}
                         {e.egress_ip && <span className="font-mono"> · {e.egress_ip}</span>}
                       </span>
                     )}
                   </p>
                   <div className="flex flex-wrap gap-1">
                     <Button variant="outline" size="sm" disabled={isBusy} onClick={() => check(e)}>
-                      {t("Check")}
+                      {"Check"}
                     </Button>
                     <Button
                       variant="outline"
@@ -366,7 +357,7 @@ export function ProxyPoolCard() {
                       disabled={isBusy || !routeKnown || !canActivate(e)}
                       onClick={() => activate(e)}
                     >
-                      {e.active ? t("Reapply") : t("Activate")}
+                      {e.active ? "Reapply" : "Activate"}
                     </Button>
                     <Button
                       variant="ghost"
@@ -374,7 +365,7 @@ export function ProxyPoolCard() {
                       disabled={isBusy || !routeKnown}
                       onClick={() => setEditing({ entry: e, form: { label: e.label, address: "" } })}
                     >
-                      {t("Edit")}
+                      {"Edit"}
                     </Button>
                     <Button
                       variant="ghost"
@@ -382,7 +373,7 @@ export function ProxyPoolCard() {
                       disabled={isBusy || !routeKnown || !canDisableOrDelete(e)}
                       onClick={() => setDeleting(e)}
                     >
-                      {t("Delete")}
+                      {"Delete"}
                     </Button>
                   </div>
                 </li>
@@ -390,17 +381,17 @@ export function ProxyPoolCard() {
             })}
           </ul>
         ) : entries ? (
-          <p className="text-muted-foreground text-sm">{t("No proxy pool entries yet.")}</p>
+          <p className="text-muted-foreground text-sm">{"No proxy pool entries yet."}</p>
         ) : null}
 
         <div className="flex flex-col gap-2">
           <Label htmlFor="proxy-check-url" className="text-sm font-normal text-muted-foreground">
-            {t("Echo URL for checks")}
+            {"Echo URL for checks"}
           </Label>
           <p className="text-muted-foreground text-xs">
-            {t(
-              "Without an echo URL, a check tests reachability: TCP for http, TLS for https, the greeting and login for SOCKS5. With one, it fetches the URL through the proxy and records the exit IP when the response body is an IP address. No third-party host is built in.",
-            )}
+            {
+              "Without an echo URL, a check tests reachability: TCP for http, TLS for https, the greeting and login for SOCKS5. With one, it fetches the URL through the proxy and records the exit IP when the response body is an IP address. No third-party host is built in."
+            }
           </p>
           <div className="flex items-center gap-2">
             <Input
@@ -409,8 +400,8 @@ export function ProxyPoolCard() {
               autoComplete="off"
               placeholder={
                 checkURLSet
-                  ? t("Set (hidden) · type a new URL to replace it")
-                  : t("https://echo.example/ip (empty = reachability only)")
+                  ? "Set (hidden) · type a new URL to replace it"
+                  : "https://echo.example/ip (empty = reachability only)"
               }
               value={checkURL}
               disabled={mutating}
@@ -418,11 +409,11 @@ export function ProxyPoolCard() {
             />
             {checkURLSet && (
               <Button type="button" variant="outline" disabled={mutating} onClick={() => saveCheckURL("")}>
-                {t("Clear")}
+                {"Clear"}
               </Button>
             )}
             <Button type="button" disabled={mutating || !checkURL.trim()} onClick={() => saveCheckURL(checkURL.trim())}>
-              {t("Save")}
+              {"Save"}
             </Button>
           </div>
         </div>
@@ -431,16 +422,16 @@ export function ProxyPoolCard() {
       <Dialog open={!!editing} onOpenChange={(open) => !open && !mutating && setEditing(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editing?.entry ? t("Edit proxy pool entry") : t("Add proxy pool entry")}</DialogTitle>
+            <DialogTitle>{editing?.entry ? "Edit proxy pool entry" : "Add proxy pool entry"}</DialogTitle>
             <DialogDescription>
               {(editing?.entry && entries?.find((x) => x.id === editing.entry?.id))?.active
-                ? t("This entry is active: a new address becomes the global proxy when you save.")
-                : t("Adding or editing an entry does not change the global proxy until it is activated.")}
+                ? "This entry is active: a new address becomes the global proxy when you save."
+                : "Adding or editing an entry does not change the global proxy until it is activated."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="proxy-pool-label">{t("Label")}</Label>
+              <Label htmlFor="proxy-pool-label">{"Label"}</Label>
               <Input
                 id="proxy-pool-label"
                 autoComplete="off"
@@ -451,15 +442,15 @@ export function ProxyPoolCard() {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="proxy-pool-address">{t("Proxy address")}</Label>
+              <Label htmlFor="proxy-pool-address">{"Proxy address"}</Label>
               <Input
                 id="proxy-pool-address"
                 type="password"
                 autoComplete="off"
                 placeholder={
                   editing?.entry
-                    ? t("Leave blank to keep the stored address")
-                    : t("socks5://user:pass@host:1080 or http://host:port")
+                    ? "Leave blank to keep the stored address"
+                    : "socks5://user:pass@host:1080 or http://host:port"
                 }
                 value={form?.address ?? ""}
                 disabled={mutating}
@@ -469,10 +460,10 @@ export function ProxyPoolCard() {
           </div>
           <DialogFooter>
             <Button variant="outline" disabled={mutating} onClick={() => setEditing(null)}>
-              {t("Cancel")}
+              {"Cancel"}
             </Button>
             <Button disabled={mutating || !formValid || (!!editing?.entry && !routeKnown)} onClick={saveEdit}>
-              {t("Save")}
+              {"Save"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -481,13 +472,13 @@ export function ProxyPoolCard() {
       <AlertDialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("Delete {label}?", { label: deleting?.label ?? "" })}</AlertDialogTitle>
-            <AlertDialogDescription>{t("This action cannot be undone.")}</AlertDialogDescription>
+            <AlertDialogTitle>{`Delete ${String(deleting?.label ?? "")}?`}</AlertDialogTitle>
+            <AlertDialogDescription>{"This action cannot be undone."}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogCancel>{"Cancel"}</AlertDialogCancel>
             <AlertDialogAction disabled={!routeKnown} onClick={() => deleting && remove(deleting.id)}>
-              {t("Delete")}
+              {"Delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

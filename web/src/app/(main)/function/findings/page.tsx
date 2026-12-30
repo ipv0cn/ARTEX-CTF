@@ -55,7 +55,6 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useQueryState } from "@/hooks/use-query-state";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatShortDateTime } from "@/lib/format";
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
@@ -193,7 +192,7 @@ function FindingGroupFindings({
       )}
       {data && (!groupQuery.isError || data.items.length > 0) && (
         <>
-          <FindingsTable items={data.items} selectAllLabel={t("Select all on this page in this group")} {...rowProps} />
+          <FindingsTable items={data.items} selectAllLabel={"Select all on this page in this group"} {...rowProps} />
           <TablePagination
             page={groupPage.page}
             pageSize={groupPage.pageSize}
@@ -315,7 +314,7 @@ export default function FindingsPage() {
   React.useEffect(() => {
     if (!activeRetestsQuery.error || !activeRetestsQuery.errorUpdatedAt || retestsFailed.current) return;
     retestsFailed.current = true;
-    toast.error(t("Failed to load retest status: {error}", { error: activeRetestsQuery.error.message }));
+    toast.error(`Failed to load retest status: ${String(activeRetestsQuery.error.message)}`);
   }, [activeRetestsQuery.error, activeRetestsQuery.errorUpdatedAt]);
   const activeRetestFingerprint = Object.values(activeRetests)
     .map((item) => item.id)
@@ -451,9 +450,9 @@ export default function FindingsPage() {
       }),
     onSuccess: () => {
       dispatch({ type: "exportDialogChanged", patch: { open: false } });
-      toast.success(t("Export download started"));
+      toast.success("Export download started");
     },
-    onError: (e) => toast.error(t("Export failed: {error}", { error: e.message })),
+    onError: (e) => toast.error(`Export failed: ${String(e.message)}`),
   });
   const exporting = exportFindings.isPending;
 
@@ -511,15 +510,15 @@ export default function FindingsPage() {
       await setFindings(finding, (cur) => cur.map((x) => (isSameFinding(x, finding) ? { ...x, ...patch } : x)));
       refreshStats();
       if ("status" in patch) {
-        toast.success(t('Marked as "{label}"', { label: statusMeta("finding", patch.status).label }));
+        toast.success(`Marked as "${String(statusMeta("finding", patch.status).label)}"`);
         // drop the row if it no longer matches the status filter
         await removeFinding(finding, { status: patch.status });
       } else if ("report_state" in patch) {
-        toast.success(t('Report stage set to "{label}"', { label: REPORT_STATE_META[patch.report_state].label }));
+        toast.success(`Report stage set to "${String(REPORT_STATE_META[patch.report_state].label)}"`);
         await removeFinding(finding, { reportState: patch.report_state });
       }
     },
-    onError: (e) => toast.error(t("Update failed: {error}", { error: e.message })),
+    onError: (e) => toast.error(`Update failed: ${String(e.message)}`),
     onSettled: refreshFindings,
   });
 
@@ -540,11 +539,11 @@ export default function FindingsPage() {
       if ("status" in change) {
         const r = await api.bulkSetFindingStatus(ids, change.status);
         const label = statusMeta("finding", change.status).label;
-        return t('Marked {count} findings as "{label}"', { count: r.updated, label });
+        return `Marked ${String(r.updated)} findings as "${String(label)}"`;
       }
       const r = await api.bulkSetFindingReportState(ids, change.reportState);
       const label = REPORT_STATE_META[change.reportState].label;
-      return t('Set report stage of {count} findings to "{label}"', { count: r.updated, label });
+      return `Set report stage of ${String(r.updated)} findings to "${String(label)}"`;
     },
     onSuccess: (message) => {
       dispatch({ type: "selection/cleared" });
@@ -552,7 +551,7 @@ export default function FindingsPage() {
       refreshFindings();
       refreshStats();
     },
-    onError: (e) => toast.error(t("Bulk update failed: {error}", { error: e.message })),
+    onError: (e) => toast.error(`Bulk update failed: ${String(e.message)}`),
   });
 
   const bulkDelete = useMutation({
@@ -562,10 +561,10 @@ export default function FindingsPage() {
       }),
     onSuccess: (result) => {
       if (result.error) {
-        toast.error(t("Bulk delete failed: {error}", { error: (result.error as Error).message }));
+        toast.error(`Bulk delete failed: ${String((result.error as Error).message)}`);
       }
       if (result.processed.length > 0) {
-        toast.success(t("Deleted {count} findings", { count: result.deleted }));
+        toast.success(`Deleted ${String(result.deleted)} findings`);
       }
     },
     onSettled: async (_result, _error, variables) =>
@@ -617,11 +616,11 @@ export default function FindingsPage() {
         ),
       );
       await removeFinding(f, { severity: updated.severity, vulnclass: updated.vulnclass });
-      toast.success(t("Saved"));
+      toast.success("Saved");
       refreshStats();
       refreshFindings();
     },
-    onError: (e) => toast.error(t("Save failed: {error}", { error: e.message })),
+    onError: (e) => toast.error(`Save failed: ${String(e.message)}`),
   });
   const saving = save.isPending;
   const saveEdit = (f: Finding) => {
@@ -652,11 +651,11 @@ export default function FindingsPage() {
       await removeFinding(f);
       const rowKey = findingRowKey(f);
       dispatch({ type: "findingDeleted", findingId: f.finding_id as string, rowKey });
-      toast.success(t("Vulnerability deleted"));
+      toast.success("Vulnerability deleted");
       refreshStats();
       refreshFindings();
     } catch (e) {
-      toast.error(t("Delete failed: {error}", { error: (e as Error).message }));
+      toast.error(`Delete failed: ${String((e as Error).message)}`);
     }
   };
 
@@ -678,13 +677,13 @@ export default function FindingsPage() {
     onSuccess: (result) => {
       toast.success(
         result.queued
-          ? t("Deepen intent #{id} has entered the task queue", { id: result.intent_id })
-          : t("Created high-priority worker intent #{id}", { id: result.intent_id }),
+          ? `Deepen intent #${String(result.intent_id)} has entered the task queue`
+          : `Created high-priority worker intent #${String(result.intent_id)}`,
       );
       refreshFindings();
       dispatch({ type: "deepenClosed" });
     },
-    onError: (error) => toast.error(t("Submit failed: {error}", { error: error.message })),
+    onError: (error) => toast.error(`Submit failed: ${String(error.message)}`),
   });
   const deepening = deepenRequest.isPending;
   const submitDeepen = () => {
@@ -701,14 +700,14 @@ export default function FindingsPage() {
   };
 
   const statCards = [
-    { label: t("Total findings"), value: stats.total, icon: BugIcon },
-    { label: t("Pending"), value: stats.pending, tone: "text-amber-500", icon: ClockIcon },
-    { label: t("Submitted"), value: stats.submitted, tone: "text-amber-500", icon: FileUpIcon },
-    { label: t("Accepted"), value: stats.accepted, tone: "text-emerald-500", icon: CircleCheckIcon },
-    { label: t("Critical"), value: stats.critical, tone: "text-rose-600", icon: ShieldAlertIcon },
-    { label: t("High"), value: stats.high, tone: "text-red-500", icon: TriangleAlertIcon },
-    { label: t("Medium"), value: stats.medium, tone: "text-amber-500", icon: TriangleAlertIcon },
-    { label: t("Low"), value: stats.low, tone: "text-slate-500", icon: InfoIcon },
+    { label: "Total findings", value: stats.total, icon: BugIcon },
+    { label: "Pending", value: stats.pending, tone: "text-amber-500", icon: ClockIcon },
+    { label: "Submitted", value: stats.submitted, tone: "text-amber-500", icon: FileUpIcon },
+    { label: "Accepted", value: stats.accepted, tone: "text-emerald-500", icon: CircleCheckIcon },
+    { label: "Critical", value: stats.critical, tone: "text-rose-600", icon: ShieldAlertIcon },
+    { label: "High", value: stats.high, tone: "text-red-500", icon: TriangleAlertIcon },
+    { label: "Medium", value: stats.medium, tone: "text-amber-500", icon: TriangleAlertIcon },
+    { label: "Low", value: stats.low, tone: "text-slate-500", icon: InfoIcon },
   ];
 
   // The "current filter" count in the export dialog: both views share the same filters, only the counting source differs.
@@ -756,7 +755,7 @@ export default function FindingsPage() {
             </div>
           ) : (
             <>
-              <FindingsTable items={flatItems} selectAllLabel={t("Select all on this page")} {...rowProps} />
+              <FindingsTable items={flatItems} selectAllLabel={"Select all on this page"} {...rowProps} />
               <TablePagination
                 page={flatPage}
                 pageSize={flatPageSize}
@@ -777,8 +776,8 @@ export default function FindingsPage() {
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t("Findings")}</h1>
-          <p className="text-muted-foreground text-sm">{t("Cross-task vulnerability overview")}</p>
+          <h1 className="text-xl font-semibold tracking-tight">{"Findings"}</h1>
+          <p className="text-muted-foreground text-sm">{"Cross-task vulnerability overview"}</p>
         </div>
         <Tabs
           value={view}
@@ -789,9 +788,9 @@ export default function FindingsPage() {
           }}
         >
           <TabsList>
-            <TabsTrigger value="flat">{t("All findings")}</TabsTrigger>
-            <TabsTrigger value="grouped">{t("By task")}</TabsTrigger>
-            <TabsTrigger value="asset">{t("By asset")}</TabsTrigger>
+            <TabsTrigger value="flat">{"All findings"}</TabsTrigger>
+            <TabsTrigger value="grouped">{"By task"}</TabsTrigger>
+            <TabsTrigger value="asset">{"By asset"}</TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
@@ -819,8 +818,8 @@ export default function FindingsPage() {
               type="search"
               value={search}
               onChange={(event) => dispatch({ type: "filterChanged", patch: { search: event.target.value } })}
-              placeholder={t("Search findings")}
-              aria-label={t("Search findings")}
+              placeholder={"Search findings"}
+              aria-label={"Search findings"}
             />
             <InputGroupAddon>
               <SearchIcon aria-hidden="true" />
@@ -839,14 +838,14 @@ export default function FindingsPage() {
           >
             {(
               [
-                ["all", t("All")],
-                ["critical", t("Critical")],
-                ["high", t("High")],
-                ["medium", t("Medium")],
-                ["low", t("Low")],
+                ["all", "All"],
+                ["critical", "Critical"],
+                ["high", "High"],
+                ["medium", "Medium"],
+                ["low", "Low"],
               ] as const
             ).map(([val, label]) => (
-              <ToggleGroupItem key={val} value={val} aria-label={t("Filter by {label} severity", { label })}>
+              <ToggleGroupItem key={val} value={val} aria-label={`Filter by ${String(label)} severity`}>
                 {label}
               </ToggleGroupItem>
             ))}
@@ -856,11 +855,11 @@ export default function FindingsPage() {
             value={status}
             onValueChange={(v) => dispatch({ type: "filterChanged", patch: { status: v as "all" | FindingStatus } })}
           >
-            <SelectTrigger size="sm" className="w-32" aria-label={t("Status")}>
-              <SelectValue placeholder={t("Status")} />
+            <SelectTrigger size="sm" className="w-32" aria-label={"Status"}>
+              <SelectValue placeholder={"Status"} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">{t("All statuses")}</SelectItem>
+              <SelectItem value="all">{"All statuses"}</SelectItem>
               {FINDING_STATUSES.map((st) => (
                 <SelectItem key={st} value={st}>
                   {statusMeta("finding", st).label}
@@ -875,11 +874,11 @@ export default function FindingsPage() {
               dispatch({ type: "filterChanged", patch: { reportState: v as "all" | FindingReportState } })
             }
           >
-            <SelectTrigger size="sm" className="w-40" aria-label={t("Report stage")}>
-              <SelectValue placeholder={t("Report stage")} />
+            <SelectTrigger size="sm" className="w-40" aria-label={"Report stage"}>
+              <SelectValue placeholder={"Report stage"} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">{t("All report stages")}</SelectItem>
+              <SelectItem value="all">{"All report stages"}</SelectItem>
               {FINDING_REPORT_STATES.map((st) => (
                 <SelectItem key={st} value={st}>
                   {REPORT_STATE_META[st].label}
@@ -894,11 +893,11 @@ export default function FindingsPage() {
               dispatch({ type: "filterChanged", patch: { verificationStatus: v as "all" | VerificationStatus } })
             }
           >
-            <SelectTrigger size="sm" className="w-48" aria-label={t("Verification")}>
-              <SelectValue placeholder={t("Verification")} />
+            <SelectTrigger size="sm" className="w-48" aria-label={"Verification"}>
+              <SelectValue placeholder={"Verification"} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">{t("All verification states")}</SelectItem>
+              <SelectItem value="all">{"All verification states"}</SelectItem>
               {VERIFICATION_STATUSES.map((st) => (
                 <SelectItem key={st} value={st}>
                   {VERIFICATION_META[st].label}
@@ -908,11 +907,11 @@ export default function FindingsPage() {
           </Select>
 
           <Select value={vulnclass} onValueChange={(v) => dispatch({ type: "filterChanged", patch: { vulnclass: v } })}>
-            <SelectTrigger size="sm" className="w-40" aria-label={t("Vulnerability type")}>
-              <SelectValue placeholder={t("Vulnerability type")} />
+            <SelectTrigger size="sm" className="w-40" aria-label={"Vulnerability type"}>
+              <SelectValue placeholder={"Vulnerability type"} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">{t("All types")}</SelectItem>
+              <SelectItem value="all">{"All types"}</SelectItem>
               {vulnclass !== "all" && !stats.vulnclasses.includes(vulnclass) && (
                 <SelectItem value={vulnclass}>{vulnclass}</SelectItem>
               )}
@@ -925,20 +924,20 @@ export default function FindingsPage() {
           </Select>
 
           <Select value={task} onValueChange={(v) => dispatch({ type: "filterChanged", patch: { task: v } })}>
-            <SelectTrigger size="sm" className="w-48" aria-label={t("Task")}>
-              <SelectValue placeholder={t("Task")} />
+            <SelectTrigger size="sm" className="w-48" aria-label={"Task"}>
+              <SelectValue placeholder={"Task"} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">{t("All tasks")}</SelectItem>
-              <SelectItem value={UNASSIGNED_TASK}>{t("Unlinked / task deleted")}</SelectItem>
+              <SelectItem value="all">{"All tasks"}</SelectItem>
+              <SelectItem value={UNASSIGNED_TASK}>{"Unlinked / task deleted"}</SelectItem>
               {task !== "all" &&
                 task !== UNASSIGNED_TASK &&
                 !(stats.tasks ?? []).some((option) => String(option.id) === task) && (
-                  <SelectItem value={task}>{t("Task #{id}", { id: task })}</SelectItem>
+                  <SelectItem value={task}>{`Task #${String(task)}`}</SelectItem>
                 )}
               {(stats.tasks ?? []).map((option) => {
                 const id = String(option.id);
-                const label = option.name || option.description || t("Task #{id} (deleted)", { id });
+                const label = option.name || option.description || `Task #${String(id)} (deleted)`;
                 return (
                   <SelectItem key={id} value={id}>
                     <span className="flex w-full items-center gap-2">
@@ -960,12 +959,12 @@ export default function FindingsPage() {
             value={sort}
             onValueChange={(v) => dispatch({ type: "filterChanged", patch: { sort: v as "severity" | "time" } })}
           >
-            <SelectTrigger size="sm" className="w-36" aria-label={t("Sort findings")}>
+            <SelectTrigger size="sm" className="w-36" aria-label={"Sort findings"}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="severity">{t("By severity")}</SelectItem>
-              <SelectItem value="time">{t("By time")}</SelectItem>
+              <SelectItem value="severity">{"By severity"}</SelectItem>
+              <SelectItem value="time">{"By time"}</SelectItem>
             </SelectContent>
           </Select>
 
@@ -973,7 +972,7 @@ export default function FindingsPage() {
             {selectedIds.size > 0 && (
               <div className="flex items-center gap-2">
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {t("{count} selected", { count: selectedIds.size })}
+                  {`${String(selectedIds.size)} selected`}
                 </span>
                 <Select
                   value=""
@@ -982,8 +981,8 @@ export default function FindingsPage() {
                   }}
                   disabled={bulkBusy}
                 >
-                  <SelectTrigger size="sm" className="w-40" aria-label={t("Set the status of the selected findings")}>
-                    <SelectValue placeholder={bulkBusy ? t("Updating…") : t("Set status")} />
+                  <SelectTrigger size="sm" className="w-40" aria-label={"Set the status of the selected findings"}>
+                    <SelectValue placeholder={bulkBusy ? "Updating…" : "Set status"} />
                   </SelectTrigger>
                   <SelectContent>
                     {FINDING_STATUSES.map((st) => (
@@ -1003,9 +1002,9 @@ export default function FindingsPage() {
                   <SelectTrigger
                     size="sm"
                     className="w-44"
-                    aria-label={t("Set the report stage of the selected findings")}
+                    aria-label={"Set the report stage of the selected findings"}
                   >
-                    <SelectValue placeholder={bulkBusy ? t("Updating…") : t("Set report stage")} />
+                    <SelectValue placeholder={bulkBusy ? "Updating…" : "Set report stage"} />
                   </SelectTrigger>
                   <SelectContent>
                     {FINDING_REPORT_STATES.map((st) => (
@@ -1018,30 +1017,28 @@ export default function FindingsPage() {
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button size="sm" variant="destructive" disabled={bulkBusy}>
-                      <Trash2Icon /> {t("Delete")}
+                      <Trash2Icon /> {"Delete"}
                     </Button>
                   </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
-                      <AlertDialogTitle>
-                        {t("Delete {count} selected findings?", { count: selectedIds.size })}
-                      </AlertDialogTitle>
+                      <AlertDialogTitle>{`Delete ${String(selectedIds.size)} selected findings?`}</AlertDialogTitle>
                       <AlertDialogDescription>
-                        {t(
-                          "The selected findings will be permanently deleted and removed from the findings list, task findings tabs, and exploration graphs. This action cannot be undone.",
-                        )}
+                        {
+                          "The selected findings will be permanently deleted and removed from the findings list, task findings tabs, and exploration graphs. This action cannot be undone."
+                        }
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                      <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-                      <AlertDialogAction onClick={() => void deleteSelectedFindings()}>{t("Delete")}</AlertDialogAction>
+                      <AlertDialogCancel>{"Cancel"}</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => void deleteSelectedFindings()}>{"Delete"}</AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
               </div>
             )}
             <Button size="sm" variant="outline" onClick={() => dispatch({ type: "exportOpened" })}>
-              <DownloadIcon /> {t("Export")}
+              <DownloadIcon /> {"Export"}
             </Button>
           </div>
         </div>
@@ -1083,7 +1080,7 @@ export default function FindingsPage() {
                   className={cn("hover:text-foreground", assetScope === null && "font-medium text-foreground")}
                   onClick={() => setAssetScope(null)}
                 >
-                  {t("All assets")}
+                  {"All assets"}
                 </button>
                 {assetPath.map((node) => (
                   <React.Fragment key={node.key}>
@@ -1101,9 +1098,7 @@ export default function FindingsPage() {
                     </button>
                   </React.Fragment>
                 ))}
-                <span className="ms-auto shrink-0 text-xs tabular-nums">
-                  {t("{count} in total", { count: flatTotal })}
-                </span>
+                <span className="ms-auto shrink-0 text-xs tabular-nums">{`${String(flatTotal)} in total`}</span>
               </div>
               {flatListCard}
             </div>
@@ -1137,13 +1132,13 @@ export default function FindingsPage() {
                         <div className="flex min-w-0 flex-col gap-1">
                           <CardTitle className="truncate text-sm">
                             {group.task_id === null
-                              ? t("Unlinked / task deleted")
+                              ? "Unlinked / task deleted"
                               : group.task_name
-                                ? t("{name} (task #{id})", { name: group.task_name, id: group.task_id })
-                                : t("Task #{id}", { id: group.task_id })}
+                                ? `${String(group.task_name)} (task #${String(group.task_id)})`
+                                : `Task #${String(group.task_id)}`}
                           </CardTitle>
                           <CardDescription className="truncate" title={group.task_description}>
-                            {group.task_description || t("Source task unavailable")}
+                            {group.task_description || "Source task unavailable"}
                           </CardDescription>
                         </div>
                       </button>
@@ -1166,7 +1161,7 @@ export default function FindingsPage() {
                           <Button size="icon-sm" variant="ghost" asChild>
                             <Link
                               href={`/function/tasks/detail?id=${group.task_id}`}
-                              aria-label={t("View task #{id}", { id: group.task_id })}
+                              aria-label={`View task #${String(group.task_id)}`}
                             >
                               <ArrowUpRightIcon />
                             </Link>
@@ -1191,7 +1186,7 @@ export default function FindingsPage() {
               <Card>
                 <CardContent className="py-12 text-center text-sm text-muted-foreground">
                   {groupsQuery.data ? (
-                    t("No matching findings.")
+                    "No matching findings."
                   ) : (
                     <div className="flex items-center justify-center">
                       <Spinner />
@@ -1247,30 +1242,27 @@ export default function FindingsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t("Deepen exploitation")}</DialogTitle>
+            <DialogTitle>{"Deepen exploitation"}</DialogTitle>
             <DialogDescription className="break-words">
-              {t(
-                "A priority-10 worker intent will be created in the original task #{id} to run secondary verification based on this vulnerability:",
-                { id: deepenFinding?.task_id ?? "" },
-              )}{" "}
+              {`A priority-10 worker intent will be created in the original task #${String(deepenFinding?.task_id ?? "")} to run secondary verification based on this vulnerability:`}{" "}
               {deepenFinding?.name || deepenFinding?.vulnclass || deepenFinding?.summary}
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="finding-deepen-description">{t("Exploitation description")}</FieldLabel>
+              <FieldLabel htmlFor="finding-deepen-description">{"Exploitation description"}</FieldLabel>
               <Textarea
                 id="finding-deepen-description"
                 value={deepen.description}
                 onChange={(event) => dispatch({ type: "deepenDescriptionChanged", description: event.target.value })}
                 maxLength={4000}
-                placeholder={t(
-                  "Describe the exploitation path to verify, boundary conditions, targets, or expected evidence",
-                )}
+                placeholder={
+                  "Describe the exploitation path to verify, boundary conditions, targets, or expected evidence"
+                }
                 disabled={deepening}
               />
               <FieldDescription className="flex justify-between gap-3">
-                <span>{t("The new intent inherits this vulnerability's asset anchors.")}</span>
+                <span>{"The new intent inherits this vulnerability's asset anchors."}</span>
                 <span className="shrink-0 tabular-nums">{deepen.description.length} / 4000</span>
               </FieldDescription>
             </Field>
@@ -1283,11 +1275,11 @@ export default function FindingsPage() {
               }}
               disabled={deepening}
             >
-              {t("Cancel")}
+              {"Cancel"}
             </Button>
             <Button onClick={submitDeepen} disabled={deepening || !deepen.description.trim()}>
               {deepening && <Spinner data-icon="inline-start" />}
-              {t("Create deepen intent")}
+              {"Create deepen intent"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1299,52 +1291,52 @@ export default function FindingsPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t("Export findings")}</DialogTitle>
+            <DialogTitle>{"Export findings"}</DialogTitle>
             <DialogDescription>
-              {t("Choose the export scope and format; the browser downloads the file automatically once generated.")}
+              {"Choose the export scope and format; the browser downloads the file automatically once generated."}
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-col gap-5 py-1">
             <div className="flex flex-col gap-2">
-              <span className="text-xs text-muted-foreground">{t("Export scope")}</span>
+              <span className="text-xs text-muted-foreground">{"Export scope"}</span>
               <RadioGroup
                 value={exportDialog.scope}
                 onValueChange={(v) => dispatch({ type: "exportDialogChanged", patch: { scope: v as ExportScope } })}
               >
                 <label htmlFor="export-scope-filtered" className="flex items-center gap-2 text-sm">
                   <RadioGroupItem id="export-scope-filtered" value="filtered" />{" "}
-                  {t("Export the current filter results ({count} items)", { count: filteredTotal })}
+                  {`Export the current filter results (${String(filteredTotal)} items)`}
                 </label>
                 <label htmlFor="export-scope-all" className="flex items-center gap-2 text-sm">
-                  <RadioGroupItem id="export-scope-all" value="all" /> {t("Export all")}
+                  <RadioGroupItem id="export-scope-all" value="all" /> {"Export all"}
                 </label>
                 <label
                   htmlFor="export-scope-selected"
                   className={cn("flex items-center gap-2 text-sm", selectedIds.size === 0 && "text-muted-foreground")}
                 >
                   <RadioGroupItem id="export-scope-selected" value="selected" disabled={selectedIds.size === 0} />
-                  {t("Export the {count} selected items", { count: selectedIds.size })}
+                  {`Export the ${String(selectedIds.size)} selected items`}
                 </label>
               </RadioGroup>
             </div>
 
             <div className="flex flex-col gap-2">
-              <span className="text-xs text-muted-foreground">{t("Export format")}</span>
+              <span className="text-xs text-muted-foreground">{"Export format"}</span>
               <RadioGroup
                 value={exportDialog.format}
                 onValueChange={(v) => dispatch({ type: "exportDialogChanged", patch: { format: v as ExportFormat } })}
               >
                 <label htmlFor="export-format-md-single" className="flex items-center gap-2 text-sm">
                   <RadioGroupItem id="export-format-md-single" value="md-single" />{" "}
-                  {t("Markdown summary report (a single .md file)")}
+                  {"Markdown summary report (a single .md file)"}
                 </label>
                 <label htmlFor="export-format-md-zip" className="flex items-center gap-2 text-sm">
                   <RadioGroupItem id="export-format-md-zip" value="md-zip" />{" "}
-                  {t("Markdown per finding (one .md per vulnerability, packaged as .zip)")}
+                  {"Markdown per finding (one .md per vulnerability, packaged as .zip)"}
                 </label>
                 <label htmlFor="export-format-csv" className="flex items-center gap-2 text-sm">
-                  <RadioGroupItem id="export-format-csv" value="csv" /> {t("CSV table (.csv)")}
+                  <RadioGroupItem id="export-format-csv" value="csv" /> {"CSV table (.csv)"}
                 </label>
                 <label htmlFor="export-format-json" className="flex items-center gap-2 text-sm">
                   <RadioGroupItem id="export-format-json" value="json" /> JSON (.json)
@@ -1359,13 +1351,13 @@ export default function FindingsPage() {
               onClick={() => dispatch({ type: "exportDialogChanged", patch: { open: false } })}
               disabled={exporting}
             >
-              {t("Cancel")}
+              {"Cancel"}
             </Button>
             <Button
               onClick={() => exportFindings.mutate()}
               disabled={exporting || (exportDialog.scope === "selected" && selectedIds.size === 0)}
             >
-              <DownloadIcon /> {exporting ? t("Exporting…") : t("Export")}
+              <DownloadIcon /> {exporting ? "Exporting…" : "Export"}
             </Button>
           </DialogFooter>
         </DialogContent>

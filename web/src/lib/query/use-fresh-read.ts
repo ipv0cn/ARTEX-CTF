@@ -3,18 +3,16 @@ import * as React from "react";
 import { hashKey, type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { t } from "@/i18n";
-
 import { type ReadState, watchFreshRead } from "./fresh-read";
 
 const NOT_READ: ReadState = { fresh: false, seen: false };
 
 export function retryToast(id: string, message: string, retry: () => Promise<void>) {
-  toast.error(t("Load failed: {error}", { error: message }), {
+  toast.error(`Load failed: ${String(message)}`, {
     id,
     duration: Number.POSITIVE_INFINITY,
     action: {
-      label: t("Retry"),
+      label: "Retry",
       onClick: (event) => {
         event.preventDefault();
         void retry();

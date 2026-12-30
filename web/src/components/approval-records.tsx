@@ -36,7 +36,6 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { approvalArgumentsPreview, approvalCommand, approvalReason, approvalTitle } from "@/lib/approval-presentation";
 import { formatShortDateTime } from "@/lib/format";
@@ -61,13 +60,13 @@ function source(row: InterceptApprovalRow) {
 
 function originLabel(row: InterceptApprovalRow) {
   if (row.task_id) return row.task_id;
-  if (row.conversation_id) return t("Conversation #{id}", { id: row.conversation_id });
+  if (row.conversation_id) return `Conversation #${String(row.conversation_id)}`;
   return "—";
 }
 
 function ApprovalOrigin({ row, detail = false }: { row: InterceptApprovalRow; detail?: boolean }) {
   const [locating, setLocating] = React.useState(false);
-  const label = detail && row.task_id ? t("Task {id}", { id: row.task_id }) : originLabel(row);
+  const label = detail && row.task_id ? `Task ${String(row.task_id)}` : originLabel(row);
   const query = new URLSearchParams({ approval: String(row.id) });
   let href: string | undefined;
   if (row.conversation_id) {
@@ -81,7 +80,7 @@ function ApprovalOrigin({ row, detail = false }: { row: InterceptApprovalRow; de
     <a
       href={href}
       className="text-primary underline-offset-4 hover:underline"
-      aria-label={t("Locate the source of approval #{id}: {label}", { id: row.id, label })}
+      aria-label={`Locate the source of approval #${String(row.id)}: ${String(label)}`}
       aria-busy={locating}
       onClick={async (e) => {
         e.stopPropagation();
@@ -93,7 +92,7 @@ function ApprovalOrigin({ row, detail = false }: { row: InterceptApprovalRow; de
           await api.interceptExecution(row.id, row.conversation_id ?? undefined);
           window.location.assign(href);
         } catch (error) {
-          toast.error((error as Error).message || t("Unable to locate the corresponding execution"));
+          toast.error((error as Error).message || "Unable to locate the corresponding execution");
           setLocating(false);
         }
       }}
@@ -107,10 +106,10 @@ function ApprovalOrigin({ row, detail = false }: { row: InterceptApprovalRow; de
 
 function StatusBadge({ status }: { status: string }) {
   const labels: Record<string, string> = {
-    pending: t("Pending approval"),
-    allowed: t("Allowed"),
-    denied: t("Denied"),
-    timeout: t("Timed out"),
+    pending: "Pending approval",
+    allowed: "Allowed",
+    denied: "Denied",
+    timeout: "Timed out",
   };
   let variant: "default" | "destructive" | "secondary" | "outline" = "outline";
   if (status === "allowed") variant = "default";
@@ -120,11 +119,11 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 const decidedByLabels: Record<string, string> = {
-  human: t("Human"),
-  rule: t("Rule"),
-  model: t("Model"),
-  system: t("System"),
-  turbo: t("Turbo"),
+  human: "Human",
+  rule: "Rule",
+  model: "Model",
+  system: "System",
+  turbo: "Turbo",
 };
 
 // decided_by is shown exactly as stored, so a row always sits under the
@@ -135,7 +134,7 @@ function DecidedByBadge({ row }: { row: InterceptApprovalRow }) {
   if (!row.decided_by) {
     return (
       <Badge variant="outline" className="text-muted-foreground">
-        {t("Legacy")}
+        {"Legacy"}
       </Badge>
     );
   }
@@ -151,7 +150,7 @@ function DecidedByBadge({ row }: { row: InterceptApprovalRow }) {
   return <Badge variant="outline">{decidedByLabels[row.decided_by] ?? row.decided_by}</Badge>;
 }
 
-const riskLabels: Record<InterceptRisk["level"], string> = { low: t("Low"), medium: t("Medium"), high: t("High") };
+const riskLabels: Record<InterceptRisk["level"], string> = { low: "Low", medium: "Medium", high: "High" };
 
 // RiskBadge shows the server's deterministic risk level of a pending request.
 function RiskBadge({ risk }: { risk?: InterceptRisk }) {
@@ -160,7 +159,7 @@ function RiskBadge({ risk }: { risk?: InterceptRisk }) {
   if (risk.level === "high") variant = "destructive";
   if (risk.level === "medium") variant = "secondary";
   return (
-    <Badge variant={variant} title={t("Risk score {score}/100", { score: risk.score })}>
+    <Badge variant={variant} title={`Risk score ${String(risk.score)}/100`}>
       {riskLabels[risk.level] ?? risk.level}
     </Badge>
   );
@@ -173,14 +172,14 @@ function MatchCell({ row, showReason = true }: { row: InterceptApprovalRow; show
       {source(row) === "model" ? (
         <Badge variant="outline">
           <BotIcon />
-          {t("Model decision")}
+          {"Model decision"}
         </Badge>
       ) : (
-        <span className="truncate">{row.rule_name || t("Rule not recorded or deleted")}</span>
+        <span className="truncate">{row.rule_name || "Rule not recorded or deleted"}</span>
       )}
       {showReason ? (
         <p className="truncate text-muted-foreground text-xs" title={reason}>
-          {reason || t("No reason recorded")}
+          {reason || "No reason recorded"}
         </p>
       ) : null}
     </div>
@@ -189,67 +188,67 @@ function MatchCell({ row, showReason = true }: { row: InterceptApprovalRow; show
 
 function CodeBlock({ label, text, truncated = false }: { label: string; text: string; truncated?: boolean }) {
   async function copy() {
-    if (await copyText(text)) toast.success(t("Copied"));
-    else toast.error(t("Copy failed; select the content manually to copy"));
+    if (await copyText(text)) toast.success("Copied");
+    else toast.error("Copy failed; select the content manually to copy");
   }
   return (
     <section className="flex min-w-0 flex-col gap-2" aria-label={label}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-medium text-muted-foreground text-xs">{label}</h3>
         {text ? (
-          <Button variant="ghost" size="icon-xs" aria-label={t("Copy {label}", { label })} onClick={() => void copy()}>
+          <Button variant="ghost" size="icon-xs" aria-label={`Copy ${String(label)}`} onClick={() => void copy()}>
             <CopyIcon />
           </Button>
         ) : null}
       </div>
       <pre className="max-h-80 min-w-0 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/60 p-3 font-mono text-xs leading-6 [overflow-wrap:anywhere]">
-        {text || t("Not recorded")}
+        {text || "Not recorded"}
       </pre>
       {truncated ? (
-        <p className="text-muted-foreground text-xs">{t("Content truncated; the above is the saved excerpt.")}</p>
+        <p className="text-muted-foreground text-xs">{"Content truncated; the above is the saved excerpt."}</p>
       ) : null}
     </section>
   );
 }
 
 const contextLabels: Record<string, string> = {
-  user: t("User message"),
-  assistant: t("Agent message"),
-  text: t("Agent message"),
-  tool_use: t("Tool request"),
-  tool_result: t("Tool output"),
+  user: "User message",
+  assistant: "Agent message",
+  text: "Agent message",
+  tool_use: "Tool request",
+  tool_result: "Tool output",
 };
 
 const actionLabels: Record<string, string> = {
-  allow: t("Allow"),
-  ask: t("Escalate to human approval"),
-  deny: t("Deny"),
+  allow: "Allow",
+  ask: "Escalate to human approval",
+  deny: "Deny",
 };
 const executionLabels: Record<InterceptAudit["execution_status"], string> = {
-  not_started: t("Not started"),
-  not_executed: t("Not executed"),
-  awaiting_result: t("Allowed, awaiting execution result"),
-  succeeded: t("Execution succeeded"),
-  failed: t("Execution failed"),
-  unknown: t("Execution result unknown"),
+  not_started: "Not started",
+  not_executed: "Not executed",
+  awaiting_result: "Allowed, awaiting execution result",
+  succeeded: "Execution succeeded",
+  failed: "Execution failed",
+  unknown: "Execution result unknown",
 };
 
 function ModelReviewContext({ input }: { input: InterceptReviewInput }) {
   return (
-    <section className="flex min-w-0 flex-col gap-4" aria-label={t("Model review context")}>
+    <section className="flex min-w-0 flex-col gap-4" aria-label={"Model review context"}>
       <div className="flex flex-col gap-2">
-        <h3 className="font-medium text-sm">{t("Model review context")}</h3>
+        <h3 className="font-medium text-sm">{"Model review context"}</h3>
         <p className="text-muted-foreground text-xs">
-          {t(
-            "Below is the snapshot of the input actually sent to the review model for this decision. The background only helps it understand the current action; the verdict follows the review policy.",
-          )}
+          {
+            "Below is the snapshot of the input actually sent to the review model for this decision. The background only helps it understand the current action; the verdict follows the review policy."
+          }
           {input.version < 4
-            ? ` ${t("This record used the legacy input format; the content actually sent at the time is preserved.")}`
+            ? ` ${"This record used the legacy input format; the content actually sent at the time is preserved."}`
             : null}
         </p>
       </div>
       <CodeBlock
-        label={t("Call under review")}
+        label={"Call under review"}
         text={JSON.stringify({ tool_name: input.tool_name, arguments: input.arguments }, null, 2)}
       />
       {input.version >= 2 ? (
@@ -258,28 +257,26 @@ function ModelReviewContext({ input }: { input: InterceptReviewInput }) {
             <CodeBlock
               label={
                 input.background.source === "user_message"
-                  ? t("Background · user message")
-                  : t("Background · Worker intent summary (legacy)")
+                  ? "Background · user message"
+                  : "Background · Worker intent summary (legacy)"
               }
               text={input.background.text}
               truncated={input.background.truncated}
             />
             <p className="text-muted-foreground text-xs">
               {input.background.source === "user_message"
-                ? t("Taken from the current user message.")
-                : t(
-                    "This is the legacy Worker intent summary that used to be sent; the new Worker review no longer sends it.",
-                  )}
+                ? "Taken from the current user message."
+                : "This is the legacy Worker intent summary that used to be sent; the new Worker review no longer sends it."}
             </p>
           </div>
         ) : (
-          <p className="text-muted-foreground text-xs">{t("No background message was attached to this review.")}</p>
+          <p className="text-muted-foreground text-xs">{"No background message was attached to this review."}</p>
         )
       ) : (
         <>
           {input.turn_input ? (
             <CodeBlock
-              label={t("Current turn input (legacy)")}
+              label={"Current turn input (legacy)"}
               text={input.turn_input}
               truncated={input.background_truncated}
             />
@@ -287,58 +284,51 @@ function ModelReviewContext({ input }: { input: InterceptReviewInput }) {
           {input.task ? (
             <>
               <CodeBlock
-                label={t("Task description (legacy)")}
+                label={"Task description (legacy)"}
                 text={input.task.description}
                 truncated={input.task.truncated}
               />
-              <CodeBlock label={t("Task goals (legacy)")} text={input.task.goal} truncated={input.task.truncated} />
+              <CodeBlock label={"Task goals (legacy)"} text={input.task.goal} truncated={input.task.truncated} />
               <CodeBlock
-                label={t("Task operation constraints (legacy)")}
+                label={"Task operation constraints (legacy)"}
                 text={JSON.stringify(input.task.constraints, null, 2)}
               />
             </>
           ) : null}
           {input.worker_intent ? (
             <CodeBlock
-              label={t("Worker intent (legacy)")}
+              label={"Worker intent (legacy)"}
               text={input.worker_intent}
               truncated={input.background_truncated}
             />
           ) : null}
         </>
       )}
-      {input.working_directory ? <CodeBlock label={t("Working directory")} text={input.working_directory} /> : null}
+      {input.working_directory ? <CodeBlock label={"Working directory"} text={input.working_directory} /> : null}
       {input.version >= 3 ? (
         <p className="text-muted-foreground text-xs">
-          {t("No past calls or execution results were sent for this review.")}
+          {"No past calls or execution results were sent for this review."}
         </p>
       ) : (
         <div className="flex min-w-0 flex-col gap-3">
           <h4 className="font-medium text-muted-foreground text-xs">
-            {t("Past calls provided to the model at the time (legacy)")}
+            {"Past calls provided to the model at the time (legacy)"}
           </h4>
           {input.history?.length ? (
             input.history.map((entry) => (
               <div key={entry.tool_use_id} className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
                 <p className="break-words font-medium text-xs">
-                  {entry.tool} ·{" "}
-                  {entry.status === "succeeded" ? t("Succeeded") : t("Failed (may have partial side effects)")}
+                  {entry.tool} · {entry.status === "succeeded" ? "Succeeded" : "Failed (may have partial side effects)"}
                 </p>
-                <CodeBlock
-                  label={t("Past call arguments")}
-                  text={entry.arguments_preview}
-                  truncated={entry.truncated}
-                />
-                <CodeBlock label={t("Past execution result")} text={entry.result} truncated={entry.truncated} />
+                <CodeBlock label={"Past call arguments"} text={entry.arguments_preview} truncated={entry.truncated} />
+                <CodeBlock label={"Past execution result"} text={entry.result} truncated={entry.truncated} />
               </div>
             ))
           ) : (
-            <p className="text-muted-foreground text-xs">{t("No paired past tool executions were provided.")}</p>
+            <p className="text-muted-foreground text-xs">{"No paired past tool executions were provided."}</p>
           )}
           {input.history_truncated ? (
-            <p className="text-muted-foreground text-xs">
-              {t("History is a limited window; some content is truncated.")}
-            </p>
+            <p className="text-muted-foreground text-xs">{"History is a limited window; some content is truncated."}</p>
           ) : null}
         </div>
       )}
@@ -347,11 +337,11 @@ function ModelReviewContext({ input }: { input: InterceptReviewInput }) {
         <CollapsibleTrigger asChild>
           <Button variant="outline" size="sm" className="self-start">
             <ChevronDownIcon data-icon="inline-start" />
-            {t("View full model review input JSON")}
+            {"View full model review input JSON"}
           </Button>
         </CollapsibleTrigger>
         <CollapsibleContent className="pt-3">
-          <CodeBlock label={t("Model review input")} text={JSON.stringify(input, null, 2)} />
+          <CodeBlock label={"Model review input"} text={JSON.stringify(input, null, 2)} />
         </CollapsibleContent>
       </Collapsible>
     </section>
@@ -364,8 +354,8 @@ export function egressGrantLines(targets: { host: string; resolved_ips?: string[
   if (!targets?.length) return [];
   return targets.map((target) => {
     const addresses = (target.resolved_ips ?? []).map((ip) => ip.trim()).filter(Boolean);
-    if (!addresses.length) return t("{host}: no address was shown", { host: target.host });
-    return t("{host}: {addresses}", { host: target.host, addresses: addresses.join(", ") });
+    if (!addresses.length) return `${String(target.host)}: no address was shown`;
+    return `${String(target.host)}: ${String(addresses.join(", "))}`;
   });
 }
 
@@ -392,7 +382,7 @@ export function EgressOptIn({
           disabled={disabled}
           onCheckedChange={(value) => onCheckedChange(value === true)}
         />
-        <label htmlFor={id}>{t("Also allow this target for the task's egress")}</label>
+        <label htmlFor={id}>{"Also allow this target for the task's egress"}</label>
       </div>
       {lines.map((line, index) => (
         <p key={`${index}-${line}`} className="ps-6">
@@ -400,9 +390,9 @@ export function EgressOptIn({
         </p>
       ))}
       <p id={noteID} className="ps-6">
-        {t(
-          "Checking this writes the exact host and the addresses already shown. Those rows stay until you withdraw them. The proxy may later connect to a new address for that name. The grant is not limited to the pin's port, and an address looked up after you click is not included.",
-        )}
+        {
+          "Checking this writes the exact host and the addresses already shown. Those rows stay until you withdraw them. The proxy may later connect to a new address for that name. The grant is not limited to the pin's port, and an address looked up after you click is not included."
+        }
       </p>
     </div>
   );
@@ -434,11 +424,11 @@ function DecisionActions({
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={busy} onClick={() => void decide(row.id, "allowed", allowEgress)}>
           <CheckIcon data-icon="inline-start" />
-          {t("Allow")}
+          {"Allow"}
         </Button>
         <Button size="sm" variant="destructive" disabled={busy} onClick={() => void decide(row.id, "denied")}>
           <XIcon data-icon="inline-start" />
-          {t("Deny")}
+          {"Deny"}
         </Button>
       </div>
       {canGrantEgress ? (
@@ -463,8 +453,8 @@ function AlwaysAllowAction({ id, prefix }: { id: number; prefix?: string }) {
       const res = await api.interceptAlwaysAllow(id);
       toast.success(
         res.created
-          ? t("Rule created, the request is still pending approval")
-          : t("Rule already exists, the request is still pending approval"),
+          ? "Rule created, the request is still pending approval"
+          : "Rule already exists, the request is still pending approval",
       );
     } catch (e) {
       toast.error((e as Error).message);
@@ -475,12 +465,12 @@ function AlwaysAllowAction({ id, prefix }: { id: number; prefix?: string }) {
   return (
     <div className="flex flex-col gap-1">
       <Button size="sm" variant="outline" className="self-start" disabled={busy} onClick={() => void create()}>
-        {prefix ? t('Always allow "{prefix} *"', { prefix }) : t("Always allow")}
+        {prefix ? `Always allow "${String(prefix)} *"` : "Always allow"}
       </Button>
       <p className="text-muted-foreground text-xs">
-        {t(
-          "The prefix does not constrain flags, and it does not cover what the program does next (git hooks, npm scripts, docker images).",
-        )}
+        {
+          "The prefix does not constrain flags, and it does not cover what the program does next (git hooks, npm scripts, docker images)."
+        }
       </p>
     </div>
   );
@@ -526,7 +516,7 @@ export function ApprovalDetail({
         if (next.status === "pending" || next.audit?.execution_status === "awaiting_result")
           timer = setTimeout(() => void load(), 5000);
       } catch (e) {
-        if (!cancelled) setError((e as Error).message || t("Failed to load details"));
+        if (!cancelled) setError((e as Error).message || "Failed to load details");
       }
     }
     void load();
@@ -539,20 +529,20 @@ export function ApprovalDetail({
   // Row updates are authoritative until the lazy detail has caught up.
   const current = detail?.status === row.status ? detail : row;
   const audit = detail?.audit;
-  let execution = audit ? executionLabels[audit.execution_status] : t("Not recorded");
-  if (row.status === "pending") execution = t("Not started");
+  let execution = audit ? executionLabels[audit.execution_status] : "Not recorded";
+  if (row.status === "pending") execution = "Not started";
   if (audit && audit.correlation !== "exact" && audit.effective_action === "allow")
-    execution = t("No linked execution result");
+    execution = "No linked execution result";
   const command = approvalCommand(row, detail);
-  let initialLabel = source(row) === "model" ? t("Model initial decision") : t("Rule initial decision");
-  if (audit?.model_fallback) initialLabel = t("Model error fallback");
+  let initialLabel = source(row) === "model" ? "Model initial decision" : "Rule initial decision";
+  if (audit?.model_fallback) initialLabel = "Model error fallback";
 
   return (
     <div className="flex min-w-0 flex-col gap-4 p-3 sm:p-5">
       <div className="grid min-w-0 gap-5 rounded-xl border bg-muted/20 p-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
           <CodeBlock
-            label={t("{agent} · tool request", { agent: current.agent_name || current.conv_agent_key || t("Agent") })}
+            label={`${String(current.agent_name || current.conv_agent_key || "Agent")} · tool request`}
             text={JSON.stringify(row.tool_input ?? {}, null, 2)}
           />
           {command ? (
@@ -560,49 +550,49 @@ export function ApprovalDetail({
               <CollapsibleTrigger asChild>
                 <Button variant="ghost" size="sm">
                   <ChevronDownIcon data-icon="inline-start" />
-                  {t("View command content")}
+                  {"View command content"}
                 </Button>
               </CollapsibleTrigger>
               <CollapsibleContent className="pt-2">
-                <CodeBlock label={t("Command content")} text={command} />
+                <CodeBlock label={"Command content"} text={command} />
               </CollapsibleContent>
             </Collapsible>
           ) : null}
           <p className="text-muted-foreground text-xs">
-            {t("Execution result:")} <span className="text-foreground">{detail ? execution : t("Loading…")}</span>
+            {"Execution result:"} <span className="text-foreground">{detail ? execution : "Loading…"}</span>
           </p>
         </div>
         <div className="flex min-w-0 flex-col gap-4 lg:border-s lg:ps-5">
           <h3 className="font-medium text-muted-foreground text-xs">
-            {current.status === "pending" ? t("Review status") : t("Approval decision")}
+            {current.status === "pending" ? "Review status" : "Approval decision"}
           </h3>
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={current.status} />
             <MatchCell row={current} showReason={false} />
           </div>
           <p className="whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">
-            {approvalReason(current.reason)?.replace(/^\[model\]\s*/, "") || t("No approval reason recorded")}
+            {approvalReason(current.reason)?.replace(/^\[model\]\s*/, "") || "No approval reason recorded"}
           </p>
           {audit?.decision_reason ? <p className="text-sm">{audit.decision_reason}</p> : null}
           {audit?.effective_action ? (
-            <p className="text-sm">{t("Final action: {action}", { action: actionLabels[audit.effective_action] })}</p>
+            <p className="text-sm">{`Final action: ${String(actionLabels[audit.effective_action])}`}</p>
           ) : null}
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-xs">
-            <dt className="text-muted-foreground">{t("Source")}</dt>
+            <dt className="text-muted-foreground">{"Source"}</dt>
             <dd className="break-words">
               <ApprovalOrigin row={current} detail />
             </dd>
-            <dt className="text-muted-foreground">{t("Requested at")}</dt>
+            <dt className="text-muted-foreground">{"Requested at"}</dt>
             <dd>{formatShortDateTime(row.created_at, { empty: "—" })}</dd>
-            <dt className="text-muted-foreground">{t("Decided at")}</dt>
+            <dt className="text-muted-foreground">{"Decided at"}</dt>
             <dd>{formatShortDateTime(current.decided_at, { empty: "—" })}</dd>
-            <dt className="text-muted-foreground">{t("Decided by")}</dt>
+            <dt className="text-muted-foreground">{"Decided by"}</dt>
             <dd>
               <DecidedByBadge row={current} />
             </dd>
             {row.risk ? (
               <>
-                <dt className="text-muted-foreground">{t("Risk")}</dt>
+                <dt className="text-muted-foreground">{"Risk"}</dt>
                 <dd className="flex flex-col gap-1">
                   <span className="flex items-center gap-2">
                     <RiskBadge risk={row.risk} />
@@ -620,13 +610,13 @@ export function ApprovalDetail({
             ) : null}
             {audit?.rule_name ? (
               <>
-                <dt className="text-muted-foreground">{t("Rule snapshot")}</dt>
+                <dt className="text-muted-foreground">{"Rule snapshot"}</dt>
                 <dd>{audit.rule_name}</dd>
               </>
             ) : null}
             {audit?.profile_id ? (
               <>
-                <dt className="text-muted-foreground">{t("Approval model profile")}</dt>
+                <dt className="text-muted-foreground">{"Approval model profile"}</dt>
                 <dd>#{audit.profile_id}</dd>
               </>
             ) : null}
@@ -652,9 +642,9 @@ export function ApprovalDetail({
         <Alert variant="destructive">
           <AlertDescription>
             <div className="flex flex-wrap items-center gap-2">
-              <span>{t("Failed to load details: {error}", { error })}</span>
+              <span>{`Failed to load details: ${String(error)}`}</span>
               <Button variant="outline" size="sm" onClick={() => setRetry((v) => v + 1)}>
-                {t("Retry")}
+                {"Retry"}
               </Button>
             </div>
           </AlertDescription>
@@ -664,9 +654,9 @@ export function ApprovalDetail({
       {detail && !audit ? (
         <Alert>
           <AlertDescription>
-            {t(
-              "This record has no saved approval detail snapshot, so the context, model initial decision, and execution output at the time cannot be restored.",
-            )}
+            {
+              "This record has no saved approval detail snapshot, so the context, model initial decision, and execution output at the time cannot be restored."
+            }
           </AlertDescription>
         </Alert>
       ) : null}
@@ -675,7 +665,7 @@ export function ApprovalDetail({
           <CollapsibleTrigger asChild>
             <Button variant="ghost" size="sm">
               <ChevronDownIcon data-icon="inline-start" className={cn(more && "rotate-180")} />
-              {more ? t("Collapse context") : t("View context and execution result")}
+              {more ? "Collapse context" : "View context and execution result"}
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent className="pt-4">
@@ -686,12 +676,8 @@ export function ApprovalDetail({
                 <Alert>
                   <AlertDescription>
                     {audit.model_input_digest
-                      ? t(
-                          "This legacy record saved only the review input fingerprint, not the input itself, so the context sent to the model at the time cannot be restored. This does not mean the review had no context; newly produced model decisions keep an input snapshot.",
-                        )
-                      : t(
-                          "This record has no saved model review input; it may have been decided directly by a rule, failed before the model call, or come from an old version.",
-                        )}
+                      ? "This legacy record saved only the review input fingerprint, not the input itself, so the context sent to the model at the time cannot be restored. This does not mean the review had no context; newly produced model decisions keep an input snapshot."
+                      : "This record has no saved model review input; it may have been decided directly by a rule, failed before the model call, or come from an old version."}
                   </AlertDescription>
                 </Alert>
               )}
@@ -701,47 +687,40 @@ export function ApprovalDetail({
                     <Button variant="ghost" size="sm">
                       <ChevronDownIcon data-icon="inline-start" />
                       {audit.model_input && audit.model_input.version >= 3
-                        ? t("View conversation audit excerpt (not sent to model)")
-                        : t("View conversation audit excerpt")}
+                        ? "View conversation audit excerpt (not sent to model)"
+                        : "View conversation audit excerpt"}
                     </Button>
                   </CollapsibleTrigger>
                   <CollapsibleContent className="pt-3">
                     <div className="flex min-w-0 flex-col gap-3">
                       {audit.user_message ? (
                         <CodeBlock
-                          label={t("Conversation current-turn input (audit excerpt)")}
+                          label={"Conversation current-turn input (audit excerpt)"}
                           text={audit.user_message}
                           truncated={audit.user_truncated}
                         />
                       ) : null}
                       <section className="flex min-w-0 flex-col gap-3">
-                        <h3 className="font-medium text-muted-foreground text-xs">
-                          {t("Visible conversation context")}
-                        </h3>
+                        <h3 className="font-medium text-muted-foreground text-xs">{"Visible conversation context"}</h3>
                         <p className="text-muted-foreground text-xs">
-                          {t(
-                            'Conversation record excerpt saved at {time}. What the model actually used follows "Model review input".',
-                            {
-                              time: formatShortDateTime(audit.captured_at, { empty: "—" }),
-                            },
-                          )}
+                          {`Conversation record excerpt saved at ${String(formatShortDateTime(audit.captured_at, { empty: "—" }))}. What the model actually used follows "Model review input".`}
                         </p>
                         {audit.context_truncated ? (
                           <p className="text-muted-foreground text-xs">
-                            {t("Only the most recent context is saved; some content is truncated.")}
+                            {"Only the most recent context is saved; some content is truncated."}
                           </p>
                         ) : null}
                         {audit.context?.length ? (
                           audit.context.map((entry, index) => (
                             <CodeBlock
                               key={`${entry.kind}-${entry.tool_use_id || index}`}
-                              label={`${contextLabels[entry.kind] ?? entry.kind}${entry.tool ? ` · ${entry.tool}` : ""}${entry.is_error ? ` · ${t("error")}` : ""}`}
+                              label={`${contextLabels[entry.kind] ?? entry.kind}${entry.tool ? ` · ${entry.tool}` : ""}${entry.is_error ? ` · ${"error"}` : ""}`}
                               text={entry.text}
                               truncated={entry.truncated}
                             />
                           ))
                         ) : (
-                          <p className="text-muted-foreground text-sm">{t("No linkable context recorded")}</p>
+                          <p className="text-muted-foreground text-sm">{"No linkable context recorded"}</p>
                         )}
                       </section>
                     </div>
@@ -754,17 +733,17 @@ export function ApprovalDetail({
               />
               {audit.judge_answers?.length ? (
                 <CodeBlock
-                  label={t("Judge answers")}
+                  label={"Judge answers"}
                   text={audit.judge_answers
                     .map((a) => `${a.id}: ${a.answer}${a.evidence ? ` - ${a.evidence}` : ""}`)
                     .join("\n")}
                 />
               ) : null}
               <CodeBlock
-                label={t("Execution output")}
+                label={"Execution output"}
                 text={
                   audit.output ??
-                  (audit.execution_status === "not_executed" ? t("Tool not executed.") : t("No execution output yet"))
+                  (audit.execution_status === "not_executed" ? "Tool not executed." : "No execution output yet")
                 }
                 truncated={audit.output_truncated}
               />
@@ -772,27 +751,21 @@ export function ApprovalDetail({
                 <Alert>
                   <AlertDescription>
                     {audit.correlation === "ambiguous"
-                      ? t(
-                          "Concurrent calls with identical arguments exist, so the tool call cannot be uniquely linked; this record does not show a guessed execution result.",
-                        )
-                      : t("No uniquely linkable tool call ID recorded.")}
+                      ? "Concurrent calls with identical arguments exist, so the tool call cannot be uniquely linked; this record does not show a guessed execution result."
+                      : "No uniquely linkable tool call ID recorded."}
                   </AlertDescription>
                 </Alert>
               ) : null}
               <dl className="grid gap-2 text-muted-foreground text-xs [overflow-wrap:anywhere]">
-                <div>{t("Tool call ID: {value}", { value: audit.tool_use_id || t("Not recorded") })}</div>
-                <div>{t("Arguments digest SHA-256: {value}", { value: audit.input_digest })}</div>
-                <div>
-                  {t("Review config fingerprint SHA-256: {value}", { value: audit.config_digest || t("Not recorded") })}
-                </div>
+                <div>{`Tool call ID: ${String(audit.tool_use_id || "Not recorded")}`}</div>
+                <div>{`Arguments digest SHA-256: ${String(audit.input_digest)}`}</div>
+                <div>{`Review config fingerprint SHA-256: ${String(audit.config_digest || "Not recorded")}`}</div>
                 {audit.model_input_digest ? (
-                  <div>{t("Model review input SHA-256: {value}", { value: audit.model_input_digest })}</div>
+                  <div>{`Model review input SHA-256: ${String(audit.model_input_digest)}`}</div>
                 ) : null}
                 {audit.execution_ended_at ? (
                   <div>
-                    {t("Result recorded at: {time}", {
-                      time: formatShortDateTime(audit.execution_ended_at, { empty: "—" }),
-                    })}
+                    {`Result recorded at: ${String(formatShortDateTime(audit.execution_ended_at, { empty: "—" }))}`}
                   </div>
                 ) : null}
               </dl>
@@ -864,7 +837,7 @@ function ApprovalTable({
           {selection ? (
             <TableHead className="w-10">
               <Checkbox
-                aria-label={t("Select all pending approvals on this page")}
+                aria-label={"Select all pending approvals on this page"}
                 checked={allChecked}
                 disabled={busy || !rows.length}
                 onCheckedChange={() => selection.toggleAll()}
@@ -872,17 +845,17 @@ function ApprovalTable({
             </TableHead>
           ) : null}
           <TableHead className="w-10">
-            <span className="sr-only">{t("Expand details")}</span>
+            <span className="sr-only">{"Expand details"}</span>
           </TableHead>
           <TableHead className="hidden w-14 sm:table-cell">#</TableHead>
-          <TableHead className="w-28">{t("Tool")}</TableHead>
-          <TableHead className="hidden md:table-cell">{t("Source")}</TableHead>
-          <TableHead className="hidden lg:table-cell">{t("Matched rule")}</TableHead>
-          <TableHead className="hidden xl:table-cell">{t("Arguments")}</TableHead>
-          <TableHead className="w-24">{t("Status")}</TableHead>
-          <TableHead className="hidden w-24 lg:table-cell">{t("Decided by")}</TableHead>
-          <TableHead className="hidden w-36 lg:table-cell">{t("Requested at")}</TableHead>
-          <TableHead className="hidden w-36 xl:table-cell">{t("Decided at")}</TableHead>
+          <TableHead className="w-28">{"Tool"}</TableHead>
+          <TableHead className="hidden md:table-cell">{"Source"}</TableHead>
+          <TableHead className="hidden lg:table-cell">{"Matched rule"}</TableHead>
+          <TableHead className="hidden xl:table-cell">{"Arguments"}</TableHead>
+          <TableHead className="w-24">{"Status"}</TableHead>
+          <TableHead className="hidden w-24 lg:table-cell">{"Decided by"}</TableHead>
+          <TableHead className="hidden w-36 lg:table-cell">{"Requested at"}</TableHead>
+          <TableHead className="hidden w-36 xl:table-cell">{"Decided at"}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -899,7 +872,7 @@ function ApprovalTable({
                 {selection ? (
                   <TableCell onClick={(e) => e.stopPropagation()}>
                     <Checkbox
-                      aria-label={t("Select approval #{id}", { id: row.id })}
+                      aria-label={`Select approval #${String(row.id)}`}
                       checked={selection.selected.has(row.id)}
                       disabled={busy || row.status !== "pending"}
                       onCheckedChange={() => selection.toggle(row.id)}
@@ -910,9 +883,7 @@ function ApprovalTable({
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={
-                      open ? t("Collapse approval #{id}", { id: row.id }) : t("Expand approval #{id}", { id: row.id })
-                    }
+                    aria-label={open ? `Collapse approval #${String(row.id)}` : `Expand approval #${String(row.id)}`}
                     aria-expanded={open}
                     aria-controls={open ? panelID : undefined}
                     onClick={(e) => {
@@ -965,7 +936,7 @@ function ApprovalTable({
               {open ? (
                 <TableRow className="hover:bg-transparent has-aria-expanded:bg-transparent">
                   <TableCell colSpan={columns} className="whitespace-normal p-0">
-                    <section id={panelID} aria-label={t("Approval details #{id}", { id: row.id })}>
+                    <section id={panelID} aria-label={`Approval details #${String(row.id)}`}>
                       <ApprovalDetail row={row} busy={busy} decide={decide} revision={revision} />
                     </section>
                   </TableCell>
@@ -1024,16 +995,16 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
           history:
             history.status === "fulfilled"
               ? { ok: true, value: history.value }
-              : { ok: false, error: (history.reason as Error).message || t("Failed to load") },
+              : { ok: false, error: (history.reason as Error).message || "Failed to load" },
           pending:
             pending.status === "fulfilled"
               ? { ok: true, value: pending.value }
-              : { ok: false, error: (pending.reason as Error).message || t("Failed to load") },
+              : { ok: false, error: (pending.reason as Error).message || "Failed to load" },
           manual,
         });
       } catch (e) {
         if (id === request.current)
-          dispatch({ type: "historyFailed", error: (e as Error).message || t("Failed to load") });
+          dispatch({ type: "historyFailed", error: (e as Error).message || "Failed to load" });
       } finally {
         if (id === request.current) dispatch({ type: "list/loadFinished" });
       }
@@ -1069,7 +1040,7 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
       // Optimistically drop the decided item from the independent pending queue
       // for instant feedback; the re-fetch below reconciles with server truth.
       dispatch({ type: "decided", id, decision, at: new Date().toISOString() });
-      toast.success(decision === "allowed" ? t("Execution allowed") : t("Execution denied"));
+      toast.success(decision === "allowed" ? "Execution allowed" : "Execution denied");
       // Re-fetch counts and rows: a decided item may no longer match the filter.
       await latestLoad.current(true);
     } catch (e) {
@@ -1087,7 +1058,7 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
     .map((row) => ({
       conv_title: "",
       conv_agent_key: "",
-      rule_name: row.rule_id ? t("Rule #{id}", { id: row.rule_id }) : "",
+      rule_name: row.rule_id ? `Rule #${String(row.rule_id)}` : "",
       ...historyById.get(row.id),
       ...row,
     }));
@@ -1129,10 +1100,10 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
           );
           decided += res.decided;
           for (const r of res.results) {
-            if (!r.ok) failed.push({ id: r.id, error: r.error || t("Not decided") });
+            if (!r.ok) failed.push({ id: r.id, error: r.error || "Not decided" });
           }
         } catch (e) {
-          const error = t("Not sent: {error}", { error: (e as Error).message || t("request failed") });
+          const error = `Not sent: ${String((e as Error).message || "request failed")}`;
           for (const id of ids.slice(start)) failed.push({ id, error });
           break;
         }
@@ -1142,19 +1113,10 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
       if (failed.length)
         toast.error(
           decision === "allowed"
-            ? t("{decided} allowed, {failed} not decided (see the errors listed above)", {
-                decided,
-                failed: failed.length,
-              })
-            : t("{decided} denied, {failed} not decided (see the errors listed above)", {
-                decided,
-                failed: failed.length,
-              }),
+            ? `${String(decided)} allowed, ${String(failed.length)} not decided (see the errors listed above)`
+            : `${String(decided)} denied, ${String(failed.length)} not decided (see the errors listed above)`,
         );
-      else
-        toast.success(
-          decision === "allowed" ? t("{count} allowed", { count: decided }) : t("{count} denied", { count: decided }),
-        );
+      else toast.success(decision === "allowed" ? `${String(decided)} allowed` : `${String(decided)} denied`);
     } finally {
       decisionLock.current = false;
       dispatch({ type: "request/finished", key: "decide" });
@@ -1163,28 +1125,28 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
       await latestLoad.current(true);
     }
   };
-  const title = taskId ? t("Interception approval") : t("Approval records");
+  const title = taskId ? "Interception approval" : "Approval records";
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <ClipboardListIcon className="size-5 text-muted-foreground" />
           <h1 className="font-semibold text-xl">{title}</h1>
-          {pending.length ? <Badge variant="secondary">{t("{count} pending", { count: pending.length })}</Badge> : null}
+          {pending.length ? <Badge variant="secondary">{`${String(pending.length)} pending`}</Badge> : null}
         </div>
         <Button variant="outline" size="sm" onClick={() => void load(true)} disabled={loading || refreshing}>
           <RefreshCwIcon data-icon="inline-start" className={cn(refreshing && "animate-spin")} />
-          {t("Refresh")}
+          {"Refresh"}
         </Button>
       </div>
       <p className="text-muted-foreground text-sm">
-        {t(
-          "Expand a record to view the tool request and approval decision, along with the context and execution result at the time.",
-        )}
+        {
+          "Expand a record to view the tool request and approval decision, along with the context and execution result at the time."
+        }
       </p>
-      <FieldGroup className="flex-row flex-wrap items-end gap-3" aria-label={t("Approval record filters")}>
+      <FieldGroup className="flex-row flex-wrap items-end gap-3" aria-label={"Approval record filters"}>
         <Field className="w-full sm:w-40">
-          <FieldLabel htmlFor={`${filterID}-status`}>{t("Approval status")}</FieldLabel>
+          <FieldLabel htmlFor={`${filterID}-status`}>{"Approval status"}</FieldLabel>
           <Select
             value={filter.status ?? "all"}
             onValueChange={(value) =>
@@ -1199,17 +1161,17 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                <SelectItem value="all">{t("All statuses")}</SelectItem>
-                <SelectItem value="denied">{t("Denied")}</SelectItem>
-                <SelectItem value="pending">{t("Pending approval")}</SelectItem>
-                <SelectItem value="allowed">{t("Allowed")}</SelectItem>
-                <SelectItem value="timeout">{t("Timed out")}</SelectItem>
+                <SelectItem value="all">{"All statuses"}</SelectItem>
+                <SelectItem value="denied">{"Denied"}</SelectItem>
+                <SelectItem value="pending">{"Pending approval"}</SelectItem>
+                <SelectItem value="allowed">{"Allowed"}</SelectItem>
+                <SelectItem value="timeout">{"Timed out"}</SelectItem>
               </SelectGroup>
             </SelectContent>
           </Select>
         </Field>
         <Field className="w-full sm:w-40">
-          <FieldLabel htmlFor={`${filterID}-source`}>{t("Decision source")}</FieldLabel>
+          <FieldLabel htmlFor={`${filterID}-source`}>{"Decision source"}</FieldLabel>
           <Select
             value={filter.decision_source ?? "all"}
             onValueChange={(value) =>
@@ -1224,16 +1186,16 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                <SelectItem value="all">{t("All sources")}</SelectItem>
-                <SelectItem value="model">{t("Model decision")}</SelectItem>
-                <SelectItem value="rule">{t("Rule decision")}</SelectItem>
-                <SelectItem value="unknown">{t("Unknown source")}</SelectItem>
+                <SelectItem value="all">{"All sources"}</SelectItem>
+                <SelectItem value="model">{"Model decision"}</SelectItem>
+                <SelectItem value="rule">{"Rule decision"}</SelectItem>
+                <SelectItem value="unknown">{"Unknown source"}</SelectItem>
               </SelectGroup>
             </SelectContent>
           </Select>
         </Field>
         <Field className="w-full sm:w-40">
-          <FieldLabel htmlFor={`${filterID}-decided-by`}>{t("Decided by")}</FieldLabel>
+          <FieldLabel htmlFor={`${filterID}-decided-by`}>{"Decided by"}</FieldLabel>
           <Select
             value={filter.decided_by ?? "all"}
             onValueChange={(value) =>
@@ -1248,40 +1210,38 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                <SelectItem value="all">{t("All actors")}</SelectItem>
-                <SelectItem value="model">{t("AI-decided")}</SelectItem>
-                <SelectItem value="human">{t("Human")}</SelectItem>
-                <SelectItem value="rule">{t("Rule")}</SelectItem>
-                <SelectItem value="system">{t("System")}</SelectItem>
-                <SelectItem value="turbo">{t("Turbo")}</SelectItem>
+                <SelectItem value="all">{"All actors"}</SelectItem>
+                <SelectItem value="model">{"AI-decided"}</SelectItem>
+                <SelectItem value="human">{"Human"}</SelectItem>
+                <SelectItem value="rule">{"Rule"}</SelectItem>
+                <SelectItem value="system">{"System"}</SelectItem>
+                <SelectItem value="turbo">{"Turbo"}</SelectItem>
               </SelectGroup>
             </SelectContent>
           </Select>
         </Field>
         {filtered ? (
           <Button variant="ghost" size="sm" onClick={() => changeFilter({})}>
-            {t("Clear filters")}
+            {"Clear filters"}
           </Button>
         ) : null}
       </FieldGroup>
       {error ? (
         <Alert variant="destructive">
-          <AlertDescription>
-            {t("Failed to load records: {error}. Click Refresh to retry.", { error })}
-          </AlertDescription>
+          <AlertDescription>{`Failed to load records: ${String(error)}. Click Refresh to retry.`}</AlertDescription>
         </Alert>
       ) : null}
       {pendingError ? (
         <Alert variant="destructive">
           <AlertDescription>
-            {t("Failed to load pending approvals: {error}. Click Refresh to retry.", { error: pendingError })}
+            {`Failed to load pending approvals: ${String(pendingError)}. Click Refresh to retry.`}
           </AlertDescription>
         </Alert>
       ) : null}
       {batchErrors.length ? (
         <Alert variant="destructive">
           <AlertDescription>
-            <p>{t("{count} selected request(s) were not decided and stay pending:", { count: batchErrors.length })}</p>
+            <p>{`${String(batchErrors.length)} selected request(s) were not decided and stay pending:`}</p>
             <ul className="list-disc ps-4">
               {batchErrors.map((f) => (
                 <li key={f.id}>
@@ -1296,19 +1256,19 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
         <section className="overflow-hidden rounded-xl border">
           <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-3 font-medium text-sm">
             <ShieldAlertIcon className="size-4" />
-            {t("Pending ({count})", { count: pending.length })}
-            <span className="text-muted-foreground text-xs">{t("expand to allow or deny")}</span>
+            {`Pending (${String(pending.length)})`}
+            <span className="text-muted-foreground text-xs">{"expand to allow or deny"}</span>
           </div>
           <ApprovalTable
             rows={pending}
             busy={deciding}
             decide={decide}
             revision={revision}
-            label={t("Pending approvals")}
+            label={"Pending approvals"}
             selection={selection}
           />
           <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-sm">
-            <span className="text-muted-foreground">{t("{count} selected", { count: selectedRows.length })}</span>
+            <span className="text-muted-foreground">{`${String(selectedRows.length)} selected`}</span>
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
@@ -1316,7 +1276,7 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
                 onClick={() => dispatch({ type: "batchChanged", patch: { decision: "allowed" } })}
               >
                 <CheckIcon data-icon="inline-start" />
-                {t("Approve selected")}
+                {"Approve selected"}
               </Button>
               <Button
                 size="sm"
@@ -1325,7 +1285,7 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
                 onClick={() => dispatch({ type: "batchChanged", patch: { decision: "denied" } })}
               >
                 <XIcon data-icon="inline-start" />
-                {t("Deny selected")}
+                {"Deny selected"}
               </Button>
             </div>
           </div>
@@ -1344,14 +1304,12 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
           <AlertDialogHeader>
             <AlertDialogTitle>
               {batchDecision === "denied"
-                ? t("Deny {count} request(s)?", { count: selectedRows.length })
-                : t("Approve {count} request(s)?", { count: selectedRows.length })}
+                ? `Deny ${String(selectedRows.length)} request(s)?`
+                : `Approve ${String(selectedRows.length)} request(s)?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {selectedHigh
-                ? t("{count} of them are high risk.", { count: selectedHigh })
-                : t("None of them is high risk.")}{" "}
-              {t("Each request is decided on its own; one that cannot be decided stays pending and is listed.")}
+              {selectedHigh ? `${String(selectedHigh)} of them are high risk.` : "None of them is high risk."}{" "}
+              {"Each request is decided on its own; one that cannot be decided stays pending and is listed."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {batchDecision === "allowed" &&
@@ -1366,7 +1324,7 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
             />
           ) : null}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deciding}>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogCancel disabled={deciding}>{"Cancel"}</AlertDialogCancel>
             <AlertDialogAction
               variant={batchDecision === "denied" ? "destructive" : "default"}
               disabled={deciding || !selectedRows.length}
@@ -1375,14 +1333,14 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
                 if (batchDecision) void batchDecide(batchDecision);
               }}
             >
-              {batchDecision === "denied" ? t("Deny selected") : t("Approve selected")}
+              {batchDecision === "denied" ? "Deny selected" : "Approve selected"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
       <section className="overflow-hidden rounded-xl border">
         <div className="border-b px-4 py-3 font-medium text-sm">
-          {filtered ? t("Filtered results ({total})", { total }) : t("All records ({total})", { total })}
+          {filtered ? `Filtered results (${String(total)})` : `All records (${String(total)})`}
         </div>
         {loading ? (
           <div className="flex flex-col gap-3 p-4">
@@ -1397,15 +1355,11 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
               <EmptyMedia variant="icon">
                 <ClipboardListIcon />
               </EmptyMedia>
-              <EmptyTitle>
-                {filtered ? t("No approval records match the filters") : t("No approval records")}
-              </EmptyTitle>
+              <EmptyTitle>{filtered ? "No approval records match the filters" : "No approval records"}</EmptyTitle>
               <EmptyDescription>
                 {filtered
-                  ? t(
-                      "Adjust the approval status, decision source or deciding actor, or clear the filters to see all records.",
-                    )
-                  : t("Records will appear here once a rule or model makes an approval decision.")}
+                  ? "Adjust the approval status, decision source or deciding actor, or clear the filters to see all records."
+                  : "Records will appear here once a rule or model makes an approval decision."}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -1416,7 +1370,7 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
             busy={deciding}
             decide={decide}
             revision={revision}
-            label={t("Approval record list")}
+            label={"Approval record list"}
           />
         ) : null}
         {!loading && !error ? (

@@ -4,7 +4,6 @@ import * as React from "react"
 import { Combobox as ComboboxPrimitive } from "@base-ui/react"
 
 import { cn } from "@/lib/utils"
-import { t } from "@/i18n"
 import { Button } from "@/components/ui/button"
 import {
   InputGroup,
@@ -41,7 +40,7 @@ function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
   return (
     <ComboboxPrimitive.Clear
       data-slot="combobox-clear"
-      aria-label={t("Clear selection")}
+      aria-label={"Clear selection"}
       render={<InputGroupButton variant="ghost" size="icon-xs" />}
       className={cn(className)}
       {...props}
@@ -80,7 +79,7 @@ function ComboboxInput({
           >
             <ComboboxTrigger
               render={(props, state) => (
-                <button {...props} aria-label={state.open ? t("Collapse") : t("Expand")} />
+                <button {...props} aria-label={state.open ? "Collapse" : "Expand"} />
               )}
             />
           </InputGroupButton>
@@ -266,7 +265,7 @@ function ComboboxChip({
           className="-ms-1 opacity-50 hover:opacity-100"
           data-slot="combobox-chip-remove"
           id={`${id}-remove`}
-          aria-label={t("Remove")}
+          aria-label={"Remove"}
           aria-labelledby={`${id}-remove ${id}`}
         >
           <XIcon className="pointer-events-none" />

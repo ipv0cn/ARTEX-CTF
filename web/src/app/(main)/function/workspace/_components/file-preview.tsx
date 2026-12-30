@@ -9,7 +9,6 @@ import { JsonBody, MarkupBody } from "@/components/http-code-block";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -23,16 +22,14 @@ import {
 } from "../_state/file-preview";
 
 export function downloadFile(path: string) {
-  api
-    .workspaceDownload(path)
-    .catch((err) => toast.error(t("Download failed: {error}", { error: (err as Error).message })));
+  api.workspaceDownload(path).catch((err) => toast.error(`Download failed: ${String((err as Error).message)}`));
 }
 
 function DownloadBar({ path }: { path: string }) {
   return (
     <div className="flex justify-end border-t p-3">
       <Button variant="outline" onClick={() => downloadFile(path)}>
-        <DownloadIcon /> {t("Download")}
+        <DownloadIcon /> {"Download"}
       </Button>
     </div>
   );
@@ -44,7 +41,7 @@ export function WorkspaceNoPreview({ path, message }: { path: string; message: s
     <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
       <p className="text-muted-foreground text-sm">{message}</p>
       <Button variant="outline" onClick={() => downloadFile(path)}>
-        <DownloadIcon /> {t("Download file")}
+        <DownloadIcon /> {"Download file"}
       </Button>
     </div>
   );
@@ -97,18 +94,15 @@ export function WorkspaceTextPreview({
     );
   }
 
-  const wrapLabel = wrap ? t("Disable word wrap") : t("Enable word wrap");
+  const wrapLabel = wrap ? "Disable word wrap" : "Enable word wrap";
   const whitespace = wrap ? "break-words whitespace-pre-wrap" : "whitespace-pre";
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {!rich && (
         <p className="text-muted-foreground border-b px-4 py-2 text-xs">
           {tail
-            ? t("Showing the last {shown} of {total}. Download the file to see all of it.", {
-                shown: formatBytes(tail.shown),
-                total: formatBytes(tail.total),
-              })
-            : t("Large file: shown as plain text without line numbers or highlighting.")}
+            ? `Showing the last ${String(formatBytes(tail.shown))} of ${String(formatBytes(tail.total))}. Download the file to see all of it.`
+            : "Large file: shown as plain text without line numbers or highlighting."}
         </p>
       )}
       <div className="relative min-h-0 flex-1">
@@ -192,13 +186,13 @@ export function WorkspaceImagePreview({ path, size, type }: { path: string; size
   }, [path, type, tooLarge]);
 
   if (state.status === "loading") {
-    return <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">{t("Loading…")}</div>;
+    return <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">{"Loading…"}</div>;
   }
   if (state.status === "too_large") {
-    return <WorkspaceNoPreview path={path} message={t("File too large for online preview/editing.")} />;
+    return <WorkspaceNoPreview path={path} message={"File too large for online preview/editing."} />;
   }
   if (state.status === "failed") {
-    return <WorkspaceNoPreview path={path} message={t("Preview failed: {error}", { error: state.error })} />;
+    return <WorkspaceNoPreview path={path} message={`Preview failed: ${String(state.error)}`} />;
   }
   return (
     <>
@@ -208,7 +202,7 @@ export function WorkspaceImagePreview({ path, size, type }: { path: string; size
           src={state.url}
           alt={path.split("/").pop() ?? path}
           className="max-h-full max-w-full object-contain"
-          onError={() => setState({ status: "failed", error: t("This image could not be displayed.") })}
+          onError={() => setState({ status: "failed", error: "This image could not be displayed." })}
         />
       </div>
       <DownloadBar path={path} />
@@ -246,13 +240,13 @@ export function WorkspaceTailPreview({ path, size }: { path: string; size: numbe
   }, [path]);
 
   if (state.status === "loading") {
-    return <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">{t("Loading…")}</div>;
+    return <div className="text-muted-foreground flex flex-1 items-center justify-center text-sm">{"Loading…"}</div>;
   }
   if (state.status === "none") {
-    return <WorkspaceNoPreview path={path} message={t("File too large for online preview/editing.")} />;
+    return <WorkspaceNoPreview path={path} message={"File too large for online preview/editing."} />;
   }
   if (state.status === "failed") {
-    return <WorkspaceNoPreview path={path} message={t("Preview failed: {error}", { error: state.error })} />;
+    return <WorkspaceNoPreview path={path} message={`Preview failed: ${String(state.error)}`} />;
   }
   return (
     <>

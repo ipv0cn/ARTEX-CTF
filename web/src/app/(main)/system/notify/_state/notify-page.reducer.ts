@@ -40,7 +40,7 @@ export type NotifyPageAction =
   | { type: "globalsRetried" }
   | { type: "globalsSaved"; settings: NotificationSettings };
 
-/** `emptyForm` lives with the channel field table (which needs i18n), so the page passes the initial form in. */
+/** `emptyForm` lives with the channel field table, so the page passes the initial form in. */
 export function initNotifyPageState(form: ChannelForm): NotifyPageState {
   return {
     editor: { open: false, editing: null, form },

@@ -19,7 +19,6 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import type { Company } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -76,7 +75,7 @@ export function CompanySwitcher() {
           <PopoverTrigger asChild>
             <SidebarMenuButton
               size="lg"
-              aria-label={t("Switch company")}
+              aria-label={"Switch company"}
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
               {active ? (
@@ -92,13 +91,13 @@ export function CompanySwitcher() {
                 </div>
               )}
               <div className="grid flex-1 text-start leading-tight">
-                <span className="truncate font-medium text-sm">{companyName || t("All companies")}</span>
+                <span className="truncate font-medium text-sm">{companyName || "All companies"}</span>
                 <span className="truncate text-muted-foreground text-xs">
                   {companyId === null
-                    ? t("Every target in view")
+                    ? "Every target in view"
                     : active
-                      ? t("{count} assets", { count: active.asset_count })
-                      : t("Company")}
+                      ? `${String(active.asset_count)} assets`
+                      : "Company"}
                 </span>
               </div>
               <ChevronsUpDown className="ms-auto size-4 shrink-0 opacity-60" />
@@ -106,20 +105,20 @@ export function CompanySwitcher() {
           </PopoverTrigger>
           <PopoverContent className="w-64 p-0" align="start">
             <Command>
-              <CommandInput placeholder={t("Search company…")} />
+              <CommandInput placeholder={"Search company…"} />
               <CommandList>
-                <CommandEmpty>{error ? t("Failed to load companies") : t("No company found")}</CommandEmpty>
+                <CommandEmpty>{error ? "Failed to load companies" : "No company found"}</CommandEmpty>
                 <CommandGroup>
                   <CommandItem value="__all__ all companies" onSelect={() => select(null)}>
                     <LayersIcon className="size-4" />
-                    <span className="flex-1 truncate">{t("All companies")}</span>
+                    <span className="flex-1 truncate">{"All companies"}</span>
                     <CheckIcon className={cn("size-4", companyId === null ? "opacity-100" : "opacity-0")} />
                   </CommandItem>
                 </CommandGroup>
                 {companies.length > 0 ? (
                   <>
                     <CommandSeparator />
-                    <CommandGroup heading={t("Companies")}>
+                    <CommandGroup heading={"Companies"}>
                       {companies.map((company) => (
                         <CommandItem
                           key={company.id}
@@ -140,7 +139,7 @@ export function CompanySwitcher() {
             <div className="border-t p-2">
               <Button variant="ghost" size="sm" className="w-full justify-start" asChild>
                 <Link prefetch={false} href="/function/assets">
-                  {t("Manage companies")}
+                  {"Manage companies"}
                 </Link>
               </Button>
             </div>

@@ -1,19 +1,6 @@
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import test from "node:test";
 
-// format.ts reads the UI locale from "@/i18n", which needs the browser and the bundler.
-// Replace it with a fixed locale so these tests run under plain `node --test`.
-register(
-  `data:text/javascript,${encodeURIComponent(`
-    export async function resolve(specifier, context, next) {
-      if (specifier === "@/i18n") {
-        return { url: "data:text/javascript,export const intlLocale = 'en-US';", shortCircuit: true };
-      }
-      return next(specifier, context);
-    }
-  `)}`,
-);
 const { formatBytes, formatDurationMs, formatShortDateTime, formatTokens } = await import("./format.ts");
 
 test("formatBytes picks the unit and keeps one decimal above bytes", () => {

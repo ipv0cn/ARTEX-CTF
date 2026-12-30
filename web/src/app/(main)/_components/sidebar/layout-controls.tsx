@@ -8,7 +8,6 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { focusSidebarTrigger } from "@/components/ui/sidebar";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { type FontKey, fontOptions } from "@/lib/fonts/registry";
 import type { ContentLayout, NavbarStyle, SidebarCollapsible, SidebarVariant } from "@/lib/preferences/layout";
@@ -157,20 +156,20 @@ export function LayoutControls({
         <div className="flex flex-col gap-5">
           <div className="space-y-1.5">
             <h4 id={`${id}-title`} className="font-medium text-sm leading-none">
-              {t("Preferences")}
+              {"Preferences"}
             </h4>
             <p id={`${id}-description`} className="text-muted-foreground text-xs">
-              {t("Customize your dashboard layout preferences.")}
+              {"Customize your dashboard layout preferences."}
             </p>
           </div>
           <div className="space-y-3 **:data-[slot=toggle-group]:w-full **:data-[slot=toggle-group-item]:flex-1 **:data-[slot=toggle-group-item]:text-xs **:data-[slot=toggle-group-item]:aria-checked:bg-popover-foreground **:data-[slot=toggle-group-item]:aria-checked:text-popover">
             <div className="space-y-1">
               <Label htmlFor={`${id}-preset`} className="font-medium text-xs">
-                {t("Theme Preset")}
+                {"Theme Preset"}
               </Label>
               <Select value={themePreset} onValueChange={onThemePresetChange}>
                 <SelectTrigger id={`${id}-preset`} size="sm" className="w-full text-xs">
-                  <SelectValue placeholder={t("Preset")} />
+                  <SelectValue placeholder={"Preset"} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
@@ -193,11 +192,11 @@ export function LayoutControls({
 
             <div className="space-y-1">
               <Label htmlFor={`${id}-font`} className="font-medium text-xs">
-                {t("Fonts")}
+                {"Fonts"}
               </Label>
               <Select value={font} onValueChange={onFontChange}>
                 <SelectTrigger id={`${id}-font`} size="sm" className="w-full text-xs">
-                  <SelectValue placeholder={t("Select font")} />
+                  <SelectValue placeholder={"Select font"} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
@@ -213,7 +212,7 @@ export function LayoutControls({
 
             <div className="space-y-1">
               <div id={`${id}-mode`} className="select-none font-medium text-xs leading-none">
-                {t("Theme Mode")}
+                {"Theme Mode"}
               </div>
               <ToggleGroup
                 aria-labelledby={`${id}-mode`}
@@ -224,21 +223,21 @@ export function LayoutControls({
                 value={themeMode}
                 onValueChange={onThemeModeChange}
               >
-                <ToggleGroupItem value="light" aria-label={t("Light")}>
-                  {t("Light")}
+                <ToggleGroupItem value="light" aria-label={"Light"}>
+                  {"Light"}
                 </ToggleGroupItem>
-                <ToggleGroupItem value="dark" aria-label={t("Dark")}>
-                  {t("Dark")}
+                <ToggleGroupItem value="dark" aria-label={"Dark"}>
+                  {"Dark"}
                 </ToggleGroupItem>
-                <ToggleGroupItem value="system" aria-label={t("System")}>
-                  {t("System")}
+                <ToggleGroupItem value="system" aria-label={"System"}>
+                  {"System"}
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>
 
             <div className="space-y-1">
               <div id={`${id}-layout`} className="select-none font-medium text-xs leading-none">
-                {t("Page Layout")}
+                {"Page Layout"}
               </div>
               <ToggleGroup
                 aria-labelledby={`${id}-layout`}
@@ -249,18 +248,18 @@ export function LayoutControls({
                 value={contentLayout}
                 onValueChange={onContentLayoutChange}
               >
-                <ToggleGroupItem value="centered" aria-label={t("Centered")}>
-                  {t("Centered")}
+                <ToggleGroupItem value="centered" aria-label={"Centered"}>
+                  {"Centered"}
                 </ToggleGroupItem>
-                <ToggleGroupItem value="full-width" aria-label={t("Full Width")}>
-                  {t("Full Width")}
+                <ToggleGroupItem value="full-width" aria-label={"Full Width"}>
+                  {"Full Width"}
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>
 
             <div className="space-y-1">
               <div id={`${id}-navbar`} className="select-none font-medium text-xs leading-none">
-                {t("Navbar Behavior")}
+                {"Navbar Behavior"}
               </div>
               <ToggleGroup
                 aria-labelledby={`${id}-navbar`}
@@ -271,18 +270,18 @@ export function LayoutControls({
                 value={navbarStyle}
                 onValueChange={onNavbarStyleChange}
               >
-                <ToggleGroupItem value="sticky" aria-label={t("Sticky")}>
-                  {t("Sticky")}
+                <ToggleGroupItem value="sticky" aria-label={"Sticky"}>
+                  {"Sticky"}
                 </ToggleGroupItem>
-                <ToggleGroupItem value="scroll" aria-label={t("Scroll")}>
-                  {t("Scroll")}
+                <ToggleGroupItem value="scroll" aria-label={"Scroll"}>
+                  {"Scroll"}
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>
 
             <div className="space-y-1">
               <div id={`${id}-sidebar`} className="select-none font-medium text-xs leading-none">
-                {t("Sidebar Style")}
+                {"Sidebar Style"}
               </div>
               <ToggleGroup
                 aria-labelledby={`${id}-sidebar`}
@@ -293,21 +292,21 @@ export function LayoutControls({
                 value={variant}
                 onValueChange={onSidebarStyleChange}
               >
-                <ToggleGroupItem value="inset" aria-label={t("Inset")}>
-                  {t("Inset")}
+                <ToggleGroupItem value="inset" aria-label={"Inset"}>
+                  {"Inset"}
                 </ToggleGroupItem>
-                <ToggleGroupItem value="sidebar" aria-label={t("Sidebar")}>
-                  {t("Sidebar")}
+                <ToggleGroupItem value="sidebar" aria-label={"Sidebar"}>
+                  {"Sidebar"}
                 </ToggleGroupItem>
-                <ToggleGroupItem value="floating" aria-label={t("Floating")}>
-                  {t("Floating")}
+                <ToggleGroupItem value="floating" aria-label={"Floating"}>
+                  {"Floating"}
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>
 
             <div className="space-y-1">
               <div id={`${id}-collapse`} className="select-none font-medium text-xs leading-none">
-                {t("Sidebar Collapse Mode")}
+                {"Sidebar Collapse Mode"}
               </div>
               <ToggleGroup
                 aria-labelledby={`${id}-collapse`}
@@ -318,22 +317,22 @@ export function LayoutControls({
                 value={collapsible}
                 onValueChange={onSidebarCollapseModeChange}
               >
-                <ToggleGroupItem value="icon" aria-label={t("Icon")}>
-                  {t("Icon")}
+                <ToggleGroupItem value="icon" aria-label={"Icon"}>
+                  {"Icon"}
                 </ToggleGroupItem>
-                <ToggleGroupItem value="offcanvas" aria-label={t("OffCanvas")}>
-                  {t("OffCanvas")}
+                <ToggleGroupItem value="offcanvas" aria-label={"OffCanvas"}>
+                  {"OffCanvas"}
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>
 
             <Button type="button" size="sm" variant="outline" className="w-full text-xs" onClick={handleRestore}>
-              {t("Restore Defaults")}
+              {"Restore Defaults"}
             </Button>
           </div>
           {version && (
             <p className="border-t pt-3 text-center font-medium text-muted-foreground text-xs tabular-nums">
-              {t("Version · {version}", { version })}
+              {`Version · ${String(version)}`}
             </p>
           )}
         </div>

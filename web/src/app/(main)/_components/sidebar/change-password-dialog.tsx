@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 
 export function ChangePasswordDialog({
@@ -42,35 +41,36 @@ export function ChangePasswordDialog({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!oldPassword || !newPassword) {
-      toast.error(t("Fill in the current password and the new password"));
+      toast.error("Fill in the current password and the new password");
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error(t("The two new passwords do not match"));
+      toast.error("The two new passwords do not match");
       return;
     }
     setSaving(true);
     api
       .changePassword(oldPassword, newPassword)
       .then(() => {
-        toast.success(t("Password changed"));
+        toast.success("Password changed");
         onOpenChange(false);
       })
-      .catch((err) => toast.error(t("Change failed: {error}", { error: (err as Error).message })))
+      .catch((err) => toast.error(`Change failed: ${String((err as Error).message)}`))
       .finally(() => setSaving(false));
   }
 
   // The username stays bold; it is placed through a placeholder so the sentence is translated whole.
-  const [descBefore, descAfter = ""] = t(
-    "The username is fixed as {username}. Enter the current password to verify; login tokens issued before the change stay valid until they expire.",
-  ).split("{username}");
+  const [descBefore, descAfter = ""] =
+    "The username is fixed as {username}. Enter the current password to verify; login tokens issued before the change stay valid until they expire.".split(
+      "{username}",
+    );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle>{t("Change password")}</DialogTitle>
+            <DialogTitle>{"Change password"}</DialogTitle>
             <DialogDescription>
               {descBefore}
               <b>ARTEX</b>
@@ -79,7 +79,7 @@ export function ChangePasswordDialog({
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="cp-old">{t("Current password")}</Label>
+              <Label htmlFor="cp-old">{"Current password"}</Label>
               <Input
                 id="cp-old"
                 type="password"
@@ -90,7 +90,7 @@ export function ChangePasswordDialog({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="cp-new">{t("New password")}</Label>
+              <Label htmlFor="cp-new">{"New password"}</Label>
               <Input
                 id="cp-new"
                 type="password"
@@ -101,7 +101,7 @@ export function ChangePasswordDialog({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="cp-confirm">{t("Confirm new password")}</Label>
+              <Label htmlFor="cp-confirm">{"Confirm new password"}</Label>
               <Input
                 id="cp-confirm"
                 type="password"
@@ -114,10 +114,10 @@ export function ChangePasswordDialog({
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-              {t("Cancel")}
+              {"Cancel"}
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? t("Changing…") : t("Confirm change")}
+              {saving ? "Changing…" : "Confirm change"}
             </Button>
           </DialogFooter>
         </form>

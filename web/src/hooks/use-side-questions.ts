@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { toast } from "sonner";
 
-import { t } from "@/i18n";
 import { openSSE } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
 import { isBtwCommand, type SideExchange, type SideHistory, sideAPI } from "@/lib/side-questions";
@@ -140,7 +139,7 @@ export function useSideQuestions(parent: string | null) {
         restoreFailedDraft([item]);
         if (item.status !== "running") stream.close();
       } catch {
-        setError(t("Failed to parse side-question data; please reopen the panel"));
+        setError("Failed to parse side-question data; please reopen the panel");
       }
     });
     stream.addEventListener("cleared", () => {

@@ -5,7 +5,6 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { intlLocale, t } from "@/i18n";
 import { http } from "@/lib/api";
 import { ApiError } from "@/lib/api-fetch";
 
@@ -62,12 +61,12 @@ export function DreamerSettings({ taskId }: { taskId: string }) {
         setStored(value);
         if (!change || conflict) setEnabled(value.enabled);
         if (conflict) {
-          setError(t("Dreamer settings changed elsewhere. Review the current setting before saving again."));
+          setError("Dreamer settings changed elsewhere. Review the current setting before saving again.");
         } else if (change && value.enabled !== change.enabled) {
-          setError(t("Could not save Dreamer settings. Your change is still here."));
+          setError("Could not save Dreamer settings. Your change is still here.");
         }
       } catch {
-        if (!signal.aborted) setError(t("Could not load Dreamer settings. Reload to retry."));
+        if (!signal.aborted) setError("Could not load Dreamer settings. Reload to retry.");
       } finally {
         if (!signal.aborted) setPending(null);
       }
@@ -87,19 +86,17 @@ export function DreamerSettings({ taskId }: { taskId: string }) {
         <CardTitle>Dreamer</CardTitle>
         <CardDescription id="dreamer-effects" className="space-y-1">
           <p>
-            {t(
-              "When you enable Dreamer and save, it reviews task records and adds unverified facts or open intents without further approval. For active tasks, these can affect what the task does next.",
-            )}
+            {
+              "When you enable Dreamer and save, it reviews task records and adds unverified facts or open intents without further approval. For active tasks, these can affect what the task does next."
+            }
           </p>
-          <p>
-            {t("Turning Dreamer off and saving stops new additions. Existing candidates, facts and intents remain.")}
-          </p>
+          <p>{"Turning Dreamer off and saving stops new additions. Existing candidates, facts and intents remain."}</p>
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex items-center justify-between gap-4">
           <label htmlFor="dreamer-enabled" className="font-medium text-sm">
-            {t("Enable Dreamer for this task")}
+            {"Enable Dreamer for this task"}
           </label>
           <Switch
             id="dreamer-enabled"
@@ -110,30 +107,25 @@ export function DreamerSettings({ taskId }: { taskId: string }) {
           />
         </div>
         <p className="text-sm text-muted-foreground">
-          {t(
-            "Off by default. Runs while the task is active and for completed tasks with unprocessed records, with at least five minutes between attempts and up to 48 attempts per day.",
-          )}
+          {
+            "Off by default. Runs while the task is active and for completed tasks with unprocessed records, with at least five minutes between attempts and up to 48 attempts per day."
+          }
         </p>
         {stored && (
           <div className="space-y-1 text-xs text-muted-foreground" data-testid="dreamer-saved-status">
-            <p>{stored.enabled ? t("Enabled") : t("Disabled")}</p>
-            <p>{t("Attempts today: {count}", { count: stored.passes_today ?? 0 })}</p>
+            <p>{stored.enabled ? "Enabled" : "Disabled"}</p>
+            <p>{`Attempts today: ${String(stored.passes_today ?? 0)}`}</p>
             <p>
-              {t("Dreamer tokens: {input} input / {output} output", {
-                input: (stored.input_tokens ?? 0).toLocaleString(intlLocale),
-                output: (stored.output_tokens ?? 0).toLocaleString(intlLocale),
-              })}
+              {`Dreamer tokens: ${String((stored.input_tokens ?? 0).toLocaleString("en-US"))} input / ${String((stored.output_tokens ?? 0).toLocaleString("en-US"))} output`}
             </p>
             {stored.last_run_at && (
-              <p>
-                {t("Last completed pass: {time}", { time: new Date(stored.last_run_at).toLocaleString(intlLocale) })}
-              </p>
+              <p>{`Last completed pass: ${String(new Date(stored.last_run_at).toLocaleString("en-US"))}`}</p>
             )}
             {stored.last_error && (
               <p>
                 {stored.last_error === "model_unavailable"
-                  ? t("Configure an available LLM profile to run Dreamer.")
-                  : t("The last attempt did not complete. It will retry within the normal limits.")}
+                  ? "Configure an available LLM profile to run Dreamer."
+                  : "The last attempt did not complete. It will retry within the normal limits."}
               </p>
             )}
           </div>
@@ -145,13 +137,13 @@ export function DreamerSettings({ taskId }: { taskId: string }) {
         )}
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={save} disabled={locked || enabled === stored.enabled}>
-            {pending === "save" ? t("Saving…") : t("Save")}
+            {pending === "save" ? "Saving…" : "Save"}
           </Button>
           <Button variant="outline" onClick={() => sync()} disabled={!!pending}>
-            {t("Reload")}
+            {"Reload"}
           </Button>
           <a className="text-sm underline" href={`/function/tasks/detail/?id=${id}&tab=broadcast`}>
-            {t("View Dreamer candidates")}
+            {"View Dreamer candidates"}
           </a>
         </div>
       </CardContent>

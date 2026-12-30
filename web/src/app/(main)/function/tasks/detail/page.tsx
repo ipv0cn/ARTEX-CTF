@@ -47,7 +47,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useQueryState } from "@/hooks/use-query-state";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
 import type { LLMProfile, Task } from "@/lib/types";
@@ -68,18 +67,18 @@ import { RetestsTab } from "./_tabs/retests-tab";
 import { SessionsTab } from "./_tabs/sessions-tab";
 
 const TABS = [
-  { value: "sessions", label: t("Sessions") },
-  { value: "overview", label: t("Overview") },
-  { value: "graph", label: t("Exploration graph") },
-  { value: "broadcast", label: t("Broadcast") },
+  { value: "sessions", label: "Sessions" },
+  { value: "overview", label: "Overview" },
+  { value: "graph", label: "Exploration graph" },
+  { value: "broadcast", label: "Broadcast" },
   { value: "dreamer", label: "Dreamer" },
-  { value: "findings", label: t("Findings") },
-  { value: "retests", label: t("Retests") },
-  { value: "assets", label: t("Test assets") },
-  { value: "credentials", label: t("Credentials") },
-  { value: "coverage", label: t("Asset coverage") },
-  { value: "intercept", label: t("Interception approval") },
-  { value: "report", label: t("Report") },
+  { value: "findings", label: "Findings" },
+  { value: "retests", label: "Retests" },
+  { value: "assets", label: "Test assets" },
+  { value: "credentials", label: "Credentials" },
+  { value: "coverage", label: "Asset coverage" },
+  { value: "intercept", label: "Interception approval" },
+  { value: "report", label: "Report" },
 ];
 
 function taskProfileIDs(task: Task): string[] {
@@ -120,26 +119,21 @@ function TaskLLMControl({ task, profiles, onUpdated }: { task: Task; profiles: L
   if (task.active_llm_profile_id) activeID = String(task.active_llm_profile_id);
   const activeProfile = profiles.find((profile) => profile.id === activeID);
   const currentLabel = exhausted
-    ? t("Configuration chain exhausted")
+    ? "Configuration chain exhausted"
     : task.llm_rotate
-      ? t("Worker rotation ({count})", { count: chain.length })
-      : (activeProfile?.name ?? (activeID ? t("Config #{id}", { id: activeID }) : t("Follow default config")));
+      ? `Worker rotation (${String(chain.length)})`
+      : (activeProfile?.name ?? (activeID ? `Config #${String(activeID)}` : "Follow default config"));
   const activeIndex = chain.indexOf(activeID);
   const backupCount = activeIndex >= 0 ? Math.max(0, chain.length - activeIndex - 1) : 0;
-  const currentTitle = [
-    currentLabel,
-    activeProfile?.model,
-    backupCount > 0 ? t("{count} backups", { count: backupCount }) : "",
-  ]
+  const currentTitle = [currentLabel, activeProfile?.model, backupCount > 0 ? `${String(backupCount)} backups` : ""]
     .filter(Boolean)
     .join(" · ");
-  let editorDescription = t(
-    "Rotation changes apply to new worker intents. Profile changes apply to subsequent LLM calls; in-flight calls keep their provider. Saving resets exhausted profiles.",
-  );
-  if (terminal) editorDescription = t("The task has ended; changes only affect subsequent main agent conversations.");
-  let saveLabel = t("Save");
-  if (exhausted) saveLabel = t("Save and reset");
-  if (saving) saveLabel = t("Saving");
+  let editorDescription =
+    "Rotation changes apply to new worker intents. Profile changes apply to subsequent LLM calls; in-flight calls keep their provider. Saving resets exhausted profiles.";
+  if (terminal) editorDescription = "The task has ended; changes only affect subsequent main agent conversations.";
+  let saveLabel = "Save";
+  if (exhausted) saveLabel = "Save and reset";
+  if (saving) saveLabel = "Saving";
 
   const syncDraft = React.useCallback(() => {
     dispatch({ type: "draftReset", draft: taskLLMDraft(task) });
@@ -164,14 +158,14 @@ function TaskLLMControl({ task, profiles, onUpdated }: { task: Task; profiles: L
       } else {
         toast.success(
           result.reopened_intents > 0
-            ? t("LLM configs updated and {count} quota-blocked intents reopened", { count: result.reopened_intents })
-            : t("LLM configs updated"),
+            ? `LLM configs updated and ${String(result.reopened_intents)} quota-blocked intents reopened`
+            : "LLM configs updated",
         );
       }
       dispatch({ type: "openChanged", open: false });
       onUpdated();
     } catch (error) {
-      toast.error(t("Update failed: {error}", { error: (error as Error).message }));
+      toast.error(`Update failed: ${String((error as Error).message)}`);
     } finally {
       dispatch({ type: "request/finished", key: "save" });
     }
@@ -183,7 +177,7 @@ function TaskLLMControl({ task, profiles, onUpdated }: { task: Task; profiles: L
         <Button
           size="sm"
           variant={exhausted ? "destructive" : "outline"}
-          aria-label={t("View or switch the task LLM config")}
+          aria-label={"View or switch the task LLM config"}
           title={currentTitle}
         >
           <BrainIcon data-icon="inline-start" />
@@ -196,7 +190,7 @@ function TaskLLMControl({ task, profiles, onUpdated }: { task: Task; profiles: L
       <PopoverContent ref={popoverContentRef} align="start" className="w-[min(28rem,calc(100vw-2rem))] gap-4 p-4">
         <PopoverHeader>
           <PopoverTitle>
-            {task.llm_rotate ? t("Task LLM config chain · Worker rotation on") : t("Task LLM config chain")}
+            {task.llm_rotate ? "Task LLM config chain · Worker rotation on" : "Task LLM config chain"}
           </PopoverTitle>
           <PopoverDescription>{editorDescription}</PopoverDescription>
         </PopoverHeader>
@@ -204,10 +198,10 @@ function TaskLLMControl({ task, profiles, onUpdated }: { task: Task; profiles: L
         {exhausted && (
           <Alert variant="destructive">
             <CircleAlertIcon />
-            <AlertTitle>{t("Configuration chain quota exhausted")}</AlertTitle>
+            <AlertTitle>{"Configuration chain quota exhausted"}</AlertTitle>
             <AlertDescription>
               {task.llm_failover_reason ??
-                t("All selected configs were judged to be out of quota. Saving the chain resets the failure state.")}
+                "All selected configs were judged to be out of quota. Saving the chain resets the failure state."}
             </AlertDescription>
           </Alert>
         )}
@@ -232,7 +226,7 @@ function TaskLLMControl({ task, profiles, onUpdated }: { task: Task; profiles: L
             size="sm"
             onClick={() => dispatch({ type: "openChanged", open: false })}
           >
-            {t("Close")}
+            {"Close"}
           </Button>
           <Button type="button" size="sm" onClick={save} disabled={saving}>
             {saving && <Spinner data-icon="inline-start" />}
@@ -334,9 +328,9 @@ function TaskDetailInner() {
     try {
       await api.controlTask(id, next ? "pause" : "resume");
       dispatch({ type: "detailChanged", patch: { paused: next } });
-      toast.success(next ? t("Exploration paused") : t("Exploration resumed"));
+      toast.success(next ? "Exploration paused" : "Exploration resumed");
     } catch (e) {
-      toast.error(t("Operation failed: {error}", { error: (e as Error).message }));
+      toast.error(`Operation failed: ${String((e as Error).message)}`);
     }
   }
 
@@ -347,10 +341,10 @@ function TaskDetailInner() {
     try {
       await api.controlTask(id, "resume_planning");
       dispatch({ type: "detailChanged", patch: { paused: false } });
-      toast.success(t("Exploration resumed"));
+      toast.success("Exploration resumed");
       load();
     } catch (e) {
-      toast.error(t("Operation failed: {error}", { error: (e as Error).message }));
+      toast.error(`Operation failed: ${String((e as Error).message)}`);
     } finally {
       dispatch({ type: "request/finished", key: "resumePlanning" });
     }
@@ -360,10 +354,10 @@ function TaskDetailInner() {
     if (!task || ["done", "failed", "timeout"].includes(task.status)) return;
     try {
       await api.extendTask(id, seconds);
-      toast.success(t("Task extended by +{minutes}m", { minutes: Math.round(seconds / 60) }));
+      toast.success(`Task extended by +${String(Math.round(seconds / 60))}m`);
       load();
     } catch (e) {
-      toast.error(t("Extend failed: {error}", { error: (e as Error).message }));
+      toast.error(`Extend failed: ${String((e as Error).message)}`);
     }
   }
 
@@ -372,10 +366,10 @@ function TaskDetailInner() {
     dispatch({ type: "request/started", key: "archive" });
     try {
       await api.archiveTask(task.id);
-      toast.success(t("Task queued for archiving"));
+      toast.success("Task queued for archiving");
       router.push("/function/tasks");
     } catch (error) {
-      toast.error(t("Archive failed: {error}", { error: (error as Error).message }));
+      toast.error(`Archive failed: ${String((error as Error).message)}`);
       dispatch({ type: "request/finished", key: "archive" });
     }
   }
@@ -384,12 +378,12 @@ function TaskDetailInner() {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-10 text-center">
         <p className="text-muted-foreground">
-          {loaded ? t("Task {id} was deleted, archived, or does not exist", { id }) : t("Loading…")}
+          {loaded ? `Task ${String(id)} was deleted, archived, or does not exist` : "Loading…"}
         </p>
         {loaded && (
           <Button asChild variant="outline">
             <Link href="/function/tasks">
-              <ArrowLeftIcon /> {t("Back to task list")}
+              <ArrowLeftIcon /> {"Back to task list"}
             </Link>
           </Button>
         )}
@@ -401,14 +395,9 @@ function TaskDetailInner() {
   const terminal = ["done", "failed", "timeout"].includes(task.status);
   const archiveLifecycleEligible = terminal || paused || task.status === "paused";
   const canArchive = archiveLifecycleEligible && !task.archive_blocked_by_task_id;
-  let archiveDisabledReason = task.queued
-    ? t("Queued tasks must be paused first")
-    : t("Running tasks must be paused first");
+  let archiveDisabledReason = task.queued ? "Queued tasks must be paused first" : "Running tasks must be paused first";
   if (archiveLifecycleEligible && task.archive_blocked_by_task_id) {
-    archiveDisabledReason = t(
-      "The task is directly inherited by unarchived task #{id}; archive the dependent task first",
-      { id: task.archive_blocked_by_task_id },
-    );
+    archiveDisabledReason = `The task is directly inherited by unarchived task #${String(task.archive_blocked_by_task_id)}; archive the dependent task first`;
   }
   // Planner recovery states worth an operator's eye; a terminal task no longer plans.
   const planning =
@@ -418,22 +407,22 @@ function TaskDetailInner() {
   const engineMode = paused ? "paused" : (task.engine_mode ?? "idle");
   let controlVariant: "default" | "secondary" | "outline" = "outline";
   let controlIcon = <PauseIcon data-icon="inline-start" />;
-  let controlLabel = t("Pause");
+  let controlLabel = "Pause";
   if (terminal) {
     controlVariant = "secondary";
     controlIcon = <CheckIcon data-icon="inline-start" />;
-    controlLabel = completed ? t("Completed") : t("Ended");
+    controlLabel = completed ? "Completed" : "Ended";
   } else if (paused) {
     controlVariant = "default";
     controlIcon = <PlayIcon data-icon="inline-start" />;
-    controlLabel = t("Resume");
+    controlLabel = "Resume";
   }
   const archiveTrigger = (
     <Button
       size="icon-sm"
       variant="ghost"
       disabled={!canArchive || archiving}
-      aria-label={canArchive ? t("Archive task") : archiveDisabledReason}
+      aria-label={canArchive ? "Archive task" : archiveDisabledReason}
     >
       {archiving ? <Spinner /> : <ArchiveIcon />}
     </Button>
@@ -476,7 +465,7 @@ function TaskDetailInner() {
               {!paused && (
                 <Button size="sm" variant="outline" onClick={() => void resumePlanning()} disabled={resumingPlanning}>
                   {resumingPlanning ? <Spinner data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
-                  {t("Resume planning")}
+                  {"Resume planning"}
                 </Button>
               )}
             </>
@@ -487,29 +476,29 @@ function TaskDetailInner() {
               <Button asChild size="icon-sm" variant="ghost">
                 <Link
                   href={`/function/workspace?path=${encodeURIComponent(`tasks/${task.id}`)}`}
-                  aria-label={t("Task files")}
+                  aria-label={"Task files"}
                 >
                   <FolderOpenIcon />
                 </Link>
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{t("Task files")}</TooltipContent>
+            <TooltipContent>{"Task files"}</TooltipContent>
           </Tooltip>
           {canArchive ? (
             <AlertDialog>
               <AlertDialogTrigger asChild>{archiveTrigger}</AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>{t("Archive task #{id}?", { id: task.id })}</AlertDialogTitle>
+                  <AlertDialogTitle>{`Archive task #${String(task.id)}?`}</AlertDialogTitle>
                   <AlertDialogDescription>
-                    {t(
-                      'The task graph, related records, exclusive assets and traffic, working files, and LLM history will be compressed into cold storage. Once archiving completes, restore it from the "Archived" tab of the task list.',
-                    )}
+                    {
+                      'The task graph, related records, exclusive assets and traffic, working files, and LLM history will be compressed into cold storage. Once archiving completes, restore it from the "Archived" tab of the task list.'
+                    }
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => void archiveTask()}>{t("Confirm archive")}</AlertDialogAction>
+                  <AlertDialogCancel>{"Cancel"}</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => void archiveTask()}>{"Confirm archive"}</AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
@@ -526,9 +515,9 @@ function TaskDetailInner() {
             variant="outline"
             onClick={() => void extendTaskTimeout(900)}
             disabled={terminal}
-            title={t("Extend task timeout by 15 minutes")}
+            title={"Extend task timeout by 15 minutes"}
           >
-            {t("+15m")}
+            {"+15m"}
           </Button>
           <Button size="sm" variant={controlVariant} onClick={togglePause} disabled={terminal}>
             {controlIcon}

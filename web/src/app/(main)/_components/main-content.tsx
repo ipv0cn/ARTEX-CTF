@@ -8,7 +8,6 @@ import { X } from "lucide-react";
 
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
 import { cn } from "@/lib/utils";
@@ -60,20 +59,20 @@ export function MainContent({ children }: { children: ReactNode }) {
         title={degraded}
         className="flex shrink-0 items-center justify-center gap-2 border-b border-destructive/40 bg-destructive/10 px-4 py-1 text-destructive text-xs"
       >
-        {t(
-          "Agent isolation is degraded: agent shells, tools and file tools run with the server's identity and may read its keys, config and database credentials.",
-        )}
+        {
+          "Agent isolation is degraded: agent shells, tools and file tools run with the server's identity and may read its keys, config and database credentials."
+        }
       </div>
     ) : null;
 
   const updateBanner = latest ? (
     <div className="flex shrink-0 items-center justify-center gap-2 border-b bg-muted/50 px-4 py-1 text-xs">
       <a href={RELEASES_URL} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
-        {t("ARTEX {version} is available. See the release notes.", { version: latest })}
+        {`ARTEX ${String(latest)} is available. See the release notes.`}
       </a>
       <button
         type="button"
-        aria-label={t("Dismiss update notice")}
+        aria-label={"Dismiss update notice"}
         className="text-muted-foreground hover:text-foreground"
         onClick={() => {
           setLocalStorageValue(UPDATE_DISMISSED_KEY, latest);

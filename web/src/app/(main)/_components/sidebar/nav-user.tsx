@@ -22,7 +22,6 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { t } from "@/i18n";
 import { signOut } from "@/lib/api-fetch";
 import { persistPreference } from "@/lib/preferences/preferences-storage";
 import type { ThemeMode } from "@/lib/preferences/theme";
@@ -32,9 +31,9 @@ import { ChangePasswordDialog } from "./change-password-dialog";
 import { LayoutControls } from "./layout-controls";
 
 const THEME_MODES = [
-  { value: "light", label: t("Light"), icon: Sun },
-  { value: "dark", label: t("Dark"), icon: Moon },
-  { value: "system", label: t("System"), icon: Monitor },
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: "System", icon: Monitor },
 ] as const;
 
 export function NavUser({
@@ -130,10 +129,10 @@ export function NavUser({
               }}
             >
               <Settings />
-              {t("Preferences")}
+              {"Preferences"}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-muted-foreground text-xs">{t("Theme Mode")}</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-muted-foreground text-xs">{"Theme Mode"}</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={themeMode} onValueChange={handleThemeMode}>
               {THEME_MODES.map(({ value, label, icon: Icon }) => (
                 <DropdownMenuRadioItem key={value} value={value}>
@@ -145,12 +144,12 @@ export function NavUser({
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => setPwOpen(true)}>
               <KeyRound />
-              {t("Change password")}
+              {"Change password"}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
               <LogOut />
-              {t("Sign out")}
+              {"Sign out"}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

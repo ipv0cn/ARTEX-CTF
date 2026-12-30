@@ -21,7 +21,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { t } from "@/i18n";
 import { api, openSSE } from "@/lib/api";
 import type { SharedBrowserAction, SharedBrowserInput, SharedBrowserStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -63,7 +62,7 @@ const BUTTONS: Record<number, "left" | "middle" | "right"> = { 0: "left", 1: "mi
 function tabLabel(tab: { title: string; url: string }): string {
   const title = tab.title.trim();
   if (title) return title.length > 60 ? `${title.slice(0, 60)}…` : title;
-  return tab.url || t("New tab");
+  return tab.url || "New tab";
 }
 
 export default function SharedBrowserPage() {
@@ -248,19 +247,19 @@ export default function SharedBrowserPage() {
   // What the view shows before the first frame arrives.
   let placeholder: React.ReactNode;
   if (status.running) {
-    placeholder = <span>{t("Waiting for the first frame…")}</span>;
+    placeholder = <span>{"Waiting for the first frame…"}</span>;
   } else {
     placeholder = (
       <>
         <span>
-          {t(
-            "The shared browser starts when an agent first uses a browser tool. Start it now to sign in to the target before a task runs.",
-          )}
+          {
+            "The shared browser starts when an agent first uses a browser tool. Start it now to sign in to the target before a task runs."
+          }
         </span>
         {status.error && <span className="text-red-600 dark:text-red-400">{status.error}</span>}
         <Button size="sm" disabled={busy} onClick={() => void run(() => api.browserStart())}>
           {busy ? <Loader2Icon className="size-3.5 animate-spin" /> : <PlayIcon className="size-3.5" />}
-          {t("Start browser")}
+          {"Start browser"}
         </Button>
       </>
     );
@@ -270,36 +269,36 @@ export default function SharedBrowserPage() {
     <div className="flex flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t("Shared browser")}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{"Shared browser"}</h1>
           <p className="text-muted-foreground text-sm">
-            {t(
-              "The browser your agents drive. Take over to solve a CAPTCHA, enter a code or sign in, then hand it back; the agent continues in the same tab.",
-            )}
+            {
+              "The browser your agents drive. Take over to solve a CAPTCHA, enter a code or sign in, then hand it back; the agent continues in the same tab."
+            }
           </p>
         </div>
         <div className="flex items-center gap-2">
           {holder === "operator" && (
             <Badge className="gap-1 bg-amber-500/15 text-amber-700 dark:text-amber-300">
               <HandIcon className="size-3" />
-              {t("You have control")}
+              {"You have control"}
             </Badge>
           )}
           {holder === "agent" && (
             <Badge variant="secondary" className="gap-1">
               <BotIcon className="size-3" />
-              {t("Agent driving: {agent}", { agent: status.agent })}
+              {`Agent driving: ${String(status.agent)}`}
             </Badge>
           )}
-          {holder === "idle" && status.running && <Badge variant="outline">{t("Idle")}</Badge>}
-          {status.running && !connected && <Badge variant="outline">{t("Reconnecting…")}</Badge>}
+          {holder === "idle" && status.running && <Badge variant="outline">{"Idle"}</Badge>}
+          {status.running && !connected && <Badge variant="outline">{"Reconnecting…"}</Badge>}
         </div>
       </div>
 
       {!status.enabled && (
         <div className="rounded-lg border p-4 text-sm text-muted-foreground">
-          {t(
-            "The shared browser is turned off on this server (-shared-browser=false). Each agent run uses a private headless browser instead.",
-          )}
+          {
+            "The shared browser is turned off on this server (-shared-browser=false). Each agent run uses a private headless browser instead."
+          }
         </div>
       )}
 
@@ -307,9 +306,9 @@ export default function SharedBrowserPage() {
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">
           <ShieldAlertIcon className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <span>
-            {t(
-              "This shared browser is running headless. Interactive logins that need a real browser (MFA, SSO, WebAuthn, anti-automation checks) may fail. Start ARTEX with -shared-browser-headed (env ARTEX_BROWSER_HEADED=true) and a DISPLAY/X server to use headed mode.",
-            )}
+            {
+              "This shared browser is running headless. Interactive logins that need a real browser (MFA, SSO, WebAuthn, anti-automation checks) may fail. Start ARTEX with -shared-browser-headed (env ARTEX_BROWSER_HEADED=true) and a DISPLAY/X server to use headed mode."
+            }
           </span>
         </div>
       )}
@@ -318,14 +317,12 @@ export default function SharedBrowserPage() {
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">
           <ShieldAlertIcon className="size-4 text-amber-600 dark:text-amber-400" />
           <span>
-            {t("Human check on this page: {kind}. The agent's page actions wait until you deal with it.", {
-              kind: status.captcha.kind,
-            })}
+            {`Human check on this page: ${String(status.captcha.kind)}. The agent's page actions wait until you deal with it.`}
           </span>
           {!status.operator && (
             <Button size="sm" className="ms-auto h-7" disabled={busy} onClick={() => void control("take")}>
               <HandIcon className="size-3.5" />
-              {t("Take over")}
+              {"Take over"}
             </Button>
           )}
         </div>
@@ -337,8 +334,8 @@ export default function SharedBrowserPage() {
             size="icon"
             variant="outline"
             className="size-8"
-            aria-label={t("Back")}
-            title={t("Back")}
+            aria-label={"Back"}
+            title={"Back"}
             disabled={!status.running || busy}
             onClick={() => void control("back")}
           >
@@ -348,8 +345,8 @@ export default function SharedBrowserPage() {
             size="icon"
             variant="outline"
             className="size-8"
-            aria-label={t("Forward")}
-            title={t("Forward")}
+            aria-label={"Forward"}
+            title={"Forward"}
             disabled={!status.running || busy}
             onClick={() => void control("forward")}
           >
@@ -359,8 +356,8 @@ export default function SharedBrowserPage() {
             size="icon"
             variant="outline"
             className="size-8"
-            aria-label={t("Reload")}
-            title={t("Reload")}
+            aria-label={"Reload"}
+            title={"Reload"}
             disabled={!status.running || busy}
             onClick={() => void control("reload")}
           >
@@ -370,8 +367,8 @@ export default function SharedBrowserPage() {
             <Input
               className="h-8 font-mono text-xs"
               value={address}
-              aria-label={t("Address")}
-              placeholder={t("Address")}
+              aria-label={"Address"}
+              placeholder={"Address"}
               disabled={!status.running}
               onFocus={() => dispatch({ type: "addressChanged", patch: { editing: true } })}
               onBlur={() => dispatch({ type: "addressChanged", patch: { editing: false } })}
@@ -380,8 +377,8 @@ export default function SharedBrowserPage() {
           </form>
           {status.tabs.length > 0 && (
             <Select value={status.viewed} onValueChange={(v) => v && void control("select_tab", v)}>
-              <SelectTrigger className="h-8 w-56 text-xs" aria-label={t("Tab")}>
-                <SelectValue placeholder={t("Tab")} />
+              <SelectTrigger className="h-8 w-56 text-xs" aria-label={"Tab"}>
+                <SelectValue placeholder={"Tab"} />
               </SelectTrigger>
               <SelectContent>
                 {status.tabs.map((tab) => (
@@ -396,8 +393,8 @@ export default function SharedBrowserPage() {
             size="icon"
             variant="outline"
             className="size-8"
-            aria-label={t("New tab")}
-            title={t("New tab")}
+            aria-label={"New tab"}
+            title={"New tab"}
             disabled={!status.running || busy}
             onClick={() => void control("new_tab", "")}
           >
@@ -407,8 +404,8 @@ export default function SharedBrowserPage() {
             size="icon"
             variant="outline"
             className="size-8"
-            aria-label={t("Close tab")}
-            title={t("Close tab")}
+            aria-label={"Close tab"}
+            title={"Close tab"}
             disabled={!status.running || busy || !status.viewed}
             onClick={() => void control("close_tab")}
           >
@@ -418,12 +415,12 @@ export default function SharedBrowserPage() {
             (status.operator ? (
               <Button size="sm" className="h-8" disabled={busy} onClick={() => void control("release")}>
                 <UndoIcon className="size-3.5" />
-                {t("Hand back")}
+                {"Hand back"}
               </Button>
             ) : (
               <Button size="sm" variant="outline" className="h-8" disabled={busy} onClick={() => void control("take")}>
                 <HandIcon className="size-3.5" />
-                {t("Take over")}
+                {"Take over"}
               </Button>
             ))}
         </div>
@@ -437,7 +434,7 @@ export default function SharedBrowserPage() {
           // biome-ignore lint/a11y/noNoninteractiveTabindex: the live view receives keyboard input for the remote page.
           tabIndex={0}
           role="application"
-          aria-label={t("Shared browser view")}
+          aria-label={"Shared browser view"}
           className={cn(
             "relative overflow-hidden rounded-lg border bg-muted/30 outline-none",
             status.operator ? "ring-2 ring-amber-500/70" : "focus:ring-2 focus:ring-ring",
@@ -451,7 +448,7 @@ export default function SharedBrowserPage() {
             // biome-ignore lint/performance/noImgElement: a live JPEG stream, not a static asset.
             <img
               ref={imgRef}
-              alt={t("Live view of the shared browser")}
+              alt={"Live view of the shared browser"}
               src={`data:image/jpeg;base64,${frame}`}
               draggable={false}
               className="block h-auto w-full select-none"
@@ -476,8 +473,8 @@ export default function SharedBrowserPage() {
       {status.enabled && status.running && (
         <p className="text-muted-foreground text-xs">
           {status.operator
-            ? t("Click and type in the view. Agent browser tools are paused until you press Hand back.")
-            : t("Clicking or typing in the view takes control from the agent.")}
+            ? "Click and type in the view. Agent browser tools are paused until you press Hand back."
+            : "Clicking or typing in the view takes control from the agent."}
         </p>
       )}
     </div>

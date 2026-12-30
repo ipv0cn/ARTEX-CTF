@@ -7,7 +7,6 @@ import { Loader2Icon, RefreshCwIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { createTrafficStreamPager, emptyTrafficStreamState } from "@/lib/traffic-stream";
@@ -17,8 +16,8 @@ import type { TrafficStreamDirection, TrafficStreamMessage } from "@/lib/types";
 const HEX_PREVIEW_BYTES = 64 * 1024;
 
 function fmtDirection(direction: string) {
-  if (direction === "c2s") return t("client -> server");
-  if (direction === "s2c") return t("server -> client");
+  if (direction === "c2s") return "client -> server";
+  if (direction === "s2c") return "server -> client";
   return direction;
 }
 
@@ -48,7 +47,7 @@ function StreamMessageRow({ message }: { message: TrafficStreamMessage }) {
       .trafficBlob(message.blob)
       .then((bytes) => {
         const text = binary
-          ? `${hexDump(bytes.subarray(0, HEX_PREVIEW_BYTES))}\n${t("({count} bytes total)", { count: bytes.length })}`
+          ? `${hexDump(bytes.subarray(0, HEX_PREVIEW_BYTES))}\n${`(${String(bytes.length)} bytes total)`}`
           : new TextDecoder().decode(bytes);
         setFull({ loading: false, text });
       })
@@ -59,7 +58,7 @@ function StreamMessageRow({ message }: { message: TrafficStreamMessage }) {
     return (
       <div className="mx-5 my-3 space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-3">
         <div className="font-medium text-amber-700 text-xs dark:text-amber-400">
-          {t("#{seq} Recording limit reached: later messages were not stored", { seq: message.seq })}
+          {`#${String(message.seq)} Recording limit reached: later messages were not stored`}
         </div>
         <pre className={payloadClass}>{message.payload}</pre>
       </div>
@@ -71,14 +70,14 @@ function StreamMessageRow({ message }: { message: TrafficStreamMessage }) {
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="font-mono text-muted-foreground tabular-nums">#{message.seq}</span>
         <Badge variant="outline">{fmtDirection(message.direction)}</Badge>
-        <Badge variant="secondary">{t(message.type)}</Badge>
+        <Badge variant="secondary">{message.type}</Badge>
         {binary && message.encoding === "base64" && <Badge variant="outline">base64</Badge>}
-        {message.truncated && <Badge variant="destructive">{t("truncated")}</Badge>}
+        {message.truncated && <Badge variant="destructive">{"truncated"}</Badge>}
         {message.event && <span className="font-mono">event: {message.event}</span>}
         {message.event_id && <span className="font-mono">id: {message.event_id}</span>}
         {message.retry ? <span className="font-mono">retry: {message.retry}</span> : null}
         <span className="ms-auto text-muted-foreground tabular-nums">
-          {formatBytes(message.size)} · {new Date(message.ts * 1000).toLocaleTimeString(intlLocale)}
+          {formatBytes(message.size)} · {new Date(message.ts * 1000).toLocaleTimeString("en-US")}
         </span>
       </div>
       <pre className={payloadClass}>{full?.text ?? message.payload}</pre>
@@ -88,7 +87,7 @@ function StreamMessageRow({ message }: { message: TrafficStreamMessage }) {
           {!full?.text && (
             <Button variant="outline" size="xs" disabled={full?.loading} onClick={loadFull}>
               {full?.loading && <Loader2Icon className="animate-spin" />}
-              {t("Load full payload")}
+              {"Load full payload"}
             </Button>
           )}
           {full?.error && <span className="text-destructive">{full.error}</span>}
@@ -123,11 +122,7 @@ function StreamMessages({ exchangeId, kind }: StreamMessagesProps) {
     <div className="flex flex-col">
       <div className="flex flex-wrap items-center gap-2 px-5 py-3 text-muted-foreground text-xs">
         <span>
-          {t("{kind} · {count} of {total} messages", {
-            kind: kind === "websocket" ? "WebSocket" : "Server-Sent Events",
-            count: messageCount,
-            total: messageTotal,
-          })}
+          {`${String(kind === "websocket" ? "WebSocket" : "Server-Sent Events")} · ${String(messageCount)} of ${String(messageTotal)} messages`}
         </span>
         <Select
           value={direction || "all"}
@@ -140,18 +135,18 @@ function StreamMessages({ exchangeId, kind }: StreamMessagesProps) {
             setDirection(next);
           }}
         >
-          <SelectTrigger size="sm" className="ms-auto" aria-label={t("Message direction")}>
+          <SelectTrigger size="sm" className="ms-auto" aria-label={"Message direction"}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">{t("All directions")}</SelectItem>
-            <SelectItem value="c2s">{t("client -> server")}</SelectItem>
-            <SelectItem value="s2c">{t("server -> client")}</SelectItem>
+            <SelectItem value="all">{"All directions"}</SelectItem>
+            <SelectItem value="c2s">{"client -> server"}</SelectItem>
+            <SelectItem value="s2c">{"server -> client"}</SelectItem>
           </SelectContent>
         </Select>
         <Button variant="outline" size="xs" disabled={loading} onClick={pager.refresh}>
           <RefreshCwIcon className={loading ? "animate-spin" : undefined} />
-          {t("Refresh")}
+          {"Refresh"}
         </Button>
       </div>
       {renderBody()}
@@ -163,18 +158,18 @@ function StreamMessages({ exchangeId, kind }: StreamMessagesProps) {
       return (
         <div className="flex items-center gap-2 p-5 text-muted-foreground text-xs">
           <Loader2Icon className="size-3.5 animate-spin" />
-          {t("Loading messages…")}
+          {"Loading messages…"}
         </div>
       );
     }
     if (error) {
-      return <div className="p-5 text-destructive text-xs">{t("Failed to load messages: {error}", { error })}</div>;
+      return <div className="p-5 text-destructive text-xs">{`Failed to load messages: ${String(error)}`}</div>;
     }
     return (
       <>
         {messageTotal === 0 && (
           <div className="p-5 text-muted-foreground text-xs">
-            {direction ? t("No messages recorded in this direction.") : t("No messages recorded for this stream.")}
+            {direction ? "No messages recorded in this direction." : "No messages recorded for this stream."}
           </div>
         )}
         {items.length > 0 && (
@@ -188,7 +183,7 @@ function StreamMessages({ exchangeId, kind }: StreamMessagesProps) {
           <div className="flex justify-center p-4">
             <Button variant="outline" size="sm" disabled={loadingMore} onClick={pager.loadMore}>
               {loadingMore && <Loader2Icon className="animate-spin" />}
-              {t("Load more")}
+              {"Load more"}
             </Button>
           </div>
         )}

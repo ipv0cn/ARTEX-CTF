@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 
 import Link from "next/link";
 
-import { t } from "@/i18n";
 import { api, TARGET_GATE_POSTURE_REFRESH_EVENT } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
 import { createPostureRefresher, readPostureCounts, type TargetGatePostureCounts } from "@/lib/target-gate-posture";
@@ -48,32 +47,23 @@ export function TargetGatePostureBanner() {
       className="flex shrink-0 flex-wrap items-center justify-center gap-x-2 border-amber-500/40 border-b bg-amber-500/10 px-4 py-1 text-amber-900 text-xs dark:text-amber-200"
     >
       {posture.kind === "unavailable" ? (
-        <span>{t("Target-gate status is unavailable. Check task settings before proceeding.")}</span>
+        <span>{"Target-gate status is unavailable. Check task settings before proceeding."}</span>
       ) : (
         <>
           {posture.ungated > 0 && (
             <span>
-              {t(
-                "Target approvals are off for {count} unfinished tasks ({optOut} explicit opt-outs). Other network controls apply separately.",
-                {
-                  count: posture.ungated,
-                  optOut: posture.optedOut,
-                },
-              )}
+              {`Target approvals are off for ${String(posture.ungated)} unfinished tasks (${String(posture.optedOut)} explicit opt-outs). Other network controls apply separately.`}
             </span>
           )}
           {posture.turbo > 0 && (
             <span>
-              {t(
-                "Turbo mode accepts approvals automatically for {count} unfinished tasks. Block rules and other network controls still apply.",
-                { count: posture.turbo },
-              )}
+              {`Turbo mode accepts approvals automatically for ${String(posture.turbo)} unfinished tasks. Block rules and other network controls still apply.`}
             </span>
           )}
         </>
       )}
       <Link prefetch={false} href="/function/tasks" className="font-medium underline underline-offset-2">
-        {t("View tasks")}
+        {"View tasks"}
       </Link>
     </div>
   );

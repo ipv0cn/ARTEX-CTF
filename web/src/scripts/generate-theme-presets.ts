@@ -63,9 +63,7 @@ const defaultPrimary = readThemeColors(globalContent);
 
 presets.unshift({ label: "Default", value: "default", primary: defaultPrimary });
 
-// The built-in preset is the only label shown in the UI language: emit it as t("Default")
-// so regenerating does not overwrite the translation call in theme.ts.
-const presetsSource = JSON.stringify(presets, null, 2).replace('"label": "Default"', '"label": t("Default")');
+const presetsSource = JSON.stringify(presets, null, 2);
 
 const generatedBlock = `// --- generated:themePresets:start ---
 
