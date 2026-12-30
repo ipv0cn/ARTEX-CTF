@@ -258,23 +258,6 @@ test("a saved timeout can differ from a tested draft when another editor updated
   assert.equal(profileTimeoutSaveStatus(0, 0, 90), "unconfirmed");
 });
 
-test("mock tests confirm the draft without overwriting the saved timeout", async () => {
-  const { mockHandle } = await import("@/lib/mock/handler");
-  const post = (path, body) => mockHandle("POST", path, JSON.stringify(body));
-  const saved = await post("/llm/profiles", { id: 1, request_timeout_seconds: 600 });
-  assert.equal(saved.active_profile_reload, "applied");
-  assert.equal((await post("/llm/profiles/reload", {})).active_profile_reload, "applied");
-  assert.equal(saved.request_timeout_seconds, 600);
-  const draft = await post("/llm/test", { profile_id: 1, request_timeout_seconds: -1 });
-  assert.equal(draft.request_timeout_seconds, -1);
-  const { profiles } = await mockHandle("GET", "/llm/profiles");
-  assert.equal(profiles.find((p) => p.id === "1").request_timeout_seconds, 600);
-  assert.equal((await post("/llm/profiles", { id: 1 })).request_timeout_seconds, 600);
-  assert.equal((await post("/llm/test", { profile_id: 1 })).request_timeout_seconds, 600);
-  assert.equal((await post("/llm/profiles", { id: 1, request_timeout_seconds: 0 })).request_timeout_seconds, 0);
-  assert.equal((await post("/llm/profiles", {})).request_timeout_seconds, 0);
-});
-
 test("affinity requires opt-in for new and legacy profiles and preserves explicit modes", () => {
   const off = { sessionHeaderMode: "off", sessionRecoveryMode: "off", promptCacheKeyMode: "off" };
   for (const profile of [undefined, null, {}, { session_header_key: " " }]) {

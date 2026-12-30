@@ -64,7 +64,7 @@ test("createNextConfig sets experimental.cpus only when NEXT_BUILD_CPUS is valid
   }
 });
 
-test("createNextConfig preserves NEXT_EXPORT, NEXT_PUBLIC_MOCK, and dev rewrite behavior", async () => {
+test("createNextConfig preserves NEXT_EXPORT and dev rewrite behavior", async () => {
   const exported = createNextConfig({
     NEXT_EXPORT: "1",
     NEXT_BUILD_CPUS: "1",
@@ -76,16 +76,6 @@ test("createNextConfig preserves NEXT_EXPORT, NEXT_PUBLIC_MOCK, and dev rewrite 
   assert.equal(exported.rewrites, undefined);
   assert.deepEqual(exported.experimental, { cpus: 1 });
   assert.equal(exported.compiler.removeConsole, true);
-
-  const mock = createNextConfig({ NEXT_PUBLIC_MOCK: "1" });
-  assert.equal(mock.output, undefined);
-  assert.deepEqual(mock.images, { unoptimized: true });
-  assert.equal(mock.rewrites, undefined);
-  assert.equal(Object.hasOwn(mock, "experimental"), false);
-
-  const exportWins = createNextConfig({ NEXT_EXPORT: "1", NEXT_PUBLIC_MOCK: "1" });
-  assert.equal(exportWins.output, "export");
-  assert.equal(exportWins.trailingSlash, true);
 
   const dev = createNextConfig({ AUTOPENTEST_API: "http://127.0.0.1:9999" });
   assert.equal(dev.output, undefined);
@@ -107,7 +97,6 @@ test("default export of next.config.mjs reflects process.env.NEXT_BUILD_CPUS at 
 
   const envWithout = { ...process.env };
   delete envWithout.NEXT_EXPORT;
-  delete envWithout.NEXT_PUBLIC_MOCK;
   delete envWithout.NEXT_BUILD_CPUS;
   const withoutCpus = spawnSync(process.execPath, ["--input-type=module", "-e", probe], {
     cwd: WEB_DIR,

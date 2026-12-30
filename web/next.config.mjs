@@ -32,8 +32,6 @@ export function createNextConfig(env = process.env) {
   // Static export: `NEXT_EXPORT=1 next build` produces a pure static directory at web/out,
   // ready to drop into an nginx web root. Dev (next dev) leaves the variable unset, keeping the /api reverse proxy and hot reload.
   const isExport = env.NEXT_EXPORT === "1";
-  // Vercel demo: the whole site runs on mock, no backend, no /api reverse proxy needed.
-  const isMock = env.NEXT_PUBLIC_MOCK === "1";
   // Constrained-RAM hosts can cap static generation workers via `NEXT_BUILD_CPUS=1`.
   const buildCpus = parseBuildCpus(env.NEXT_BUILD_CPUS);
 
@@ -45,11 +43,6 @@ export function createNextConfig(env = process.env) {
       output: "export",
       images: { unoptimized: true },
       trailingSlash: true,
-    };
-  } else if (isMock) {
-    modeConfig = {
-      // Vercel mock demo: no backend, no /api reverse proxy needed.
-      images: { unoptimized: true },
     };
   } else {
     modeConfig = {

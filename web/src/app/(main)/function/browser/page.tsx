@@ -23,7 +23,6 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { t } from "@/i18n";
 import { api, openSSE } from "@/lib/api";
-import { MOCK } from "@/lib/mock/enabled";
 import type { SharedBrowserAction, SharedBrowserInput, SharedBrowserStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -91,7 +90,6 @@ export default function SharedBrowserPage() {
 
   // Live view: status and frame events.
   React.useEffect(() => {
-    if (MOCK) return;
     let es: ReturnType<typeof openSSE> | null = null;
     let closed = false;
     const open = () => {
@@ -249,9 +247,7 @@ export default function SharedBrowserPage() {
 
   // What the view shows before the first frame arrives.
   let placeholder: React.ReactNode;
-  if (MOCK) {
-    placeholder = <span>{t("The live browser view needs the ARTEX backend.")}</span>;
-  } else if (status.running) {
+  if (status.running) {
     placeholder = <span>{t("Waiting for the first frame…")}</span>;
   } else {
     placeholder = (

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-process.env.NEXT_PUBLIC_MOCK = "0";
 const { api } = await import("@/lib/api");
 
 test("traffic list and HAR export preserve the same task filter alongside other filters", async (t) => {

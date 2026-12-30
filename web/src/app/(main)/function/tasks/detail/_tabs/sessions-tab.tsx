@@ -59,7 +59,6 @@ import { intlLocale, t } from "@/i18n";
 import { api, openSSE } from "@/lib/api";
 import { shouldSubmitOnKey, useChatSendMode } from "@/lib/chat-send-mode";
 import { formatBytes, formatDurationMs, formatTokens } from "@/lib/format";
-import { MOCK } from "@/lib/mock/enabled";
 import { updateQuery } from "@/lib/navigation";
 import { setVisibleInterval } from "@/lib/polling";
 import { isBtwCommand } from "@/lib/side-questions";
@@ -76,13 +75,7 @@ import type {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import {
-  emptyState,
-  initSessionsTabState,
-  mergeBySeq,
-  type SessionStore,
-  sessionsTabReducer,
-} from "../_state/sessions-tab.reducer";
+import { initSessionsTabState, mergeBySeq, sessionsTabReducer } from "../_state/sessions-tab.reducer";
 
 // resolutionLabel names the LLM a session runs on. The badge shows this alone and
 // keeps the model id in its tooltip. Env-backed configs can arrive without a name,
@@ -674,7 +667,6 @@ export function SessionsTab({
   // guarded so a switch away can't corrupt the view.
   const loadSession = React.useCallback(
     (key: string) => {
-      if (MOCK) return; // MOCK preloads everything up front
       if (loadingKeysRef.current.has(key)) return; // already in flight (e.g. main on mount)
       loadingKeysRef.current.add(key);
       const token = (reqTokenRef.current[key] ?? 0) + 1;
@@ -835,44 +827,6 @@ export function SessionsTab({
     // mount) won't double-load it and pre-empt the SSE opened here.
     loadingKeysRef.current = new Set([mainSessionKey(0)]);
     let alive = true;
-
-    // MOCK demo: no SSE backend — pull one activity snapshot and bucket by session.
-    if (MOCK) {
-      api
-        .activity(taskId)
-        .then((r) => {
-          if (!alive) return;
-          const buckets: SessionStore = {};
-          for (const a of r.items) {
-            const k = sessionKeyOf(a);
-            if (!buckets[k]) buckets[k] = emptyState();
-            buckets[k].items.push(a);
-          }
-          for (const k of Object.keys(buckets)) {
-            const st = buckets[k];
-            st.items.sort((p, q) => p.seq - q.seq);
-            st.loaded = true;
-            st.hasMore = false;
-            st.earliestSeq = st.items.length ? st.items[0].seq : 0;
-            st.lastTs = st.items.length ? st.items[st.items.length - 1].ts : "";
-          }
-          buckets[mainSessionKey(0)] ??= { ...emptyState(), loaded: true };
-          buckets.system ??= { ...emptyState(), loaded: true };
-          dispatch({ type: "storeReplaced", store: buckets });
-        })
-        .catch(() =>
-          dispatch({
-            type: "storeReplaced",
-            store: {
-              [mainSessionKey(0)]: { ...emptyState(), loaded: true },
-              system: { ...emptyState(), loaded: true },
-            },
-          }),
-        );
-      return () => {
-        alive = false;
-      };
-    }
 
     const token = (reqTokenRef.current.mainboot ?? 0) + 1;
     reqTokenRef.current.mainboot = token;
@@ -1561,7 +1515,7 @@ export function SessionsTab({
                   </>
                 )}
               </button>
-              {!MOCK && sseLive !== null && (
+              {sseLive !== null && (
                 <span
                   className={cn(
                     "inline-flex items-center gap-1 text-[10px]",

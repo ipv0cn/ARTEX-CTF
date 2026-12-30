@@ -21,8 +21,6 @@ import {
   type PoCDownloadFormat,
   pocDownloadFilename,
 } from "@/lib/finding-poc";
-import { MOCK } from "@/lib/mock/enabled";
-import { mockHandle } from "@/lib/mock/handler";
 import { SSEStream } from "@/lib/sse";
 import type {
   ActiveFindingRetest,
@@ -179,13 +177,6 @@ function changesTargetGatePosture(method: string | undefined, path: string): boo
 }
 
 export async function http<T>(path: string, init?: RequestInit): Promise<T> {
-  if (MOCK) {
-    const result = await mockHandle<T>(init?.method ?? "GET", path, init?.body ?? null);
-    if (typeof window !== "undefined" && changesTargetGatePosture(init?.method, path)) {
-      window.dispatchEvent(new Event(TARGET_GATE_POSTURE_REFRESH_EVENT));
-    }
-    return result;
-  }
   const r = await apiFetch(path, {
     ...init,
     headers: {
@@ -228,29 +219,6 @@ export async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // Override either default with NEXT_PUBLIC_SSE_BASE (set it to "" to force same-origin).
 // openSSE sends Authorization on both same-origin and direct development streams;
 // a reusable session token never becomes part of the URL.
-// mockReport returns a canned Markdown report for the demo.
-function mockReport(_task?: string): string {
-  return `# ARTEX Penetration Test Report — Acme Corp
-
-## Overview
-- Scope: acme.com (incl. www / admin / api / shop / vpn subdomains)
-- Confirmed findings: 6 (High 3 · Medium 3 · Low 2)
-- Engine mode: exploring
-
-## Key findings
-1. **[High] Default admin credentials** admin.acme.com admin/admin123 → full backend takeover.
-2. **[High] SQL injection** www.acme.com/search?q= → can read the acme_prod database.
-3. **[High] IDOR** api.acme.com/v1/orders?id= → can read other users' orders without authorization (incl. phone numbers/addresses).
-4. **[Medium] Reflected XSS**, **exposed .git source**, **login without rate limiting**.
-
-## Recommendations
-- Enforce admin password changes + enable MFA and ban default credentials.
-- Parameterize search endpoint queries and encode output.
-- Add object-level authorization checks to the API (IDOR) and rotate to a strong JWT secret.
-
-> (demo) This report is generated from mock data for UI demonstration only.`;
-}
-
 export function sseUrl(path: string): string {
   const base =
     process.env.NEXT_PUBLIC_SSE_BASE ??
@@ -748,7 +716,6 @@ export const api = {
     if (totalSize > MAX_CHAT_UPLOAD_BYTES) {
       throw new Error(t("Files exceed the 512 MiB upload limit (combined size)."));
     }
-    if (MOCK) return { uploaded: files.length };
     if (shouldUseChunkedUpload(files, options?.threshold)) {
       const results = await uploadFilesChunked<{ uploaded: number }>(
         { target: "workspace", path: dir },
@@ -767,14 +734,9 @@ export const api = {
     return r.json() as Promise<{ uploaded: number }>;
   },
   workspaceDownload: async (path: string) => {
-    let blob: Blob;
-    if (MOCK) {
-      blob = new Blob([`(demo) Sample download content of ${path}.`], { type: "text/plain" });
-    } else {
-      const r = await apiFetch(`/workspace/download?path=${encodeURIComponent(path)}`);
-      if (!r.ok) throw new Error(t("Download failed: {error}", { error: r.status }));
-      blob = await r.blob();
-    }
+    const r = await apiFetch(`/workspace/download?path=${encodeURIComponent(path)}`);
+    if (!r.ok) throw new Error(t("Download failed: {error}", { error: r.status }));
+    const blob = await r.blob();
     const objUrl = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = objUrl;
@@ -789,7 +751,6 @@ export const api = {
   // not the server's guess, so a file that really holds HTML never becomes a
   // same-origin page if its object URL is opened in a tab.
   workspaceImage: async (path: string, type: string, maxBytes: number, signal?: AbortSignal) => {
-    if (MOCK) throw new Error(t("Binary file; online preview/editing is not supported."));
     const r = await apiFetch(`/workspace/download?path=${encodeURIComponent(path)}`, { signal });
     if (!r.ok) throw new Error(await errorMessage(r, t("Download failed: {error}", { error: r.status })));
     if (Number(r.headers.get("Content-Length")) > maxBytes) {
@@ -803,7 +764,6 @@ export const api = {
   // request on the download route, or null when the server sent more than
   // that (it ignored the range).
   workspaceTail: async (path: string, maxBytes: number, signal?: AbortSignal) => {
-    if (MOCK) throw new Error(t("File too large for online preview/editing."));
     const r = await apiFetch(`/workspace/download?path=${encodeURIComponent(path)}`, {
       signal,
       headers: { Range: `bytes=-${maxBytes}` },
@@ -1022,7 +982,7 @@ export const api = {
   bulkDeleteFindings: (ids: string[]) =>
     post<{ deleted: number; missing: number; results: { id: number | string; found: boolean }[] }>(
       "/exploration/findings/bulk-delete",
-      { ids: MOCK ? ids : ids.map(Number) },
+      { ids: ids.map(Number) },
     ),
   setFindingSeverity: (id: string, severity: Severity) => patch<Finding>(`/exploration/findings/${id}`, { severity }),
   // Save a vulnerability's name/class/severity in one call (inline edit in the findings list); only present fields are sent.
@@ -1047,23 +1007,12 @@ export const api = {
     get<PoCBundleResponse>(findingPoCBundlePath(id, "json", contextTask)),
   downloadFindingPoC: async (id: string, format: PoCDownloadFormat, contextTask?: string) => {
     const path = findingPoCBundlePath(id, format, contextTask);
-    let blob: Blob;
-    let filename: string;
-    if (MOCK) {
-      const res = await mockHandle<{ content: string | Uint8Array<ArrayBuffer>; mime: string; filename: string }>(
-        "GET",
-        path,
-      );
-      blob = new Blob([res.content], { type: res.mime });
-      filename = res.filename || pocDownloadFilename(id, format);
-    } else {
-      const r = await apiFetch(path);
-      if (!r.ok) {
-        throw new ApiError(await errorMessage(r, t("Download failed: {error}", { error: r.status })), r.status);
-      }
-      blob = await r.blob();
-      filename = pocDownloadFilename(id, format, r.headers.get("Content-Disposition"));
+    const r = await apiFetch(path);
+    if (!r.ok) {
+      throw new ApiError(await errorMessage(r, t("Download failed: {error}", { error: r.status })), r.status);
     }
+    const blob = await r.blob();
+    const filename = pocDownloadFilename(id, format, r.headers.get("Content-Disposition"));
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -1226,7 +1175,6 @@ export const api = {
   // Raw bytes of one stored blob (a full message payload or an oversized body).
   // The JSON-only `get` cannot carry binary, hence the direct fetch.
   trafficBlob: async (hash: string) => {
-    if (MOCK) throw new Error(t("Blob download is not available in mock mode"));
     const r = await apiFetch(`/traffic/blob?hash=${encodeURIComponent(hash)}`);
     if (!r.ok) throw new Error(t("Blob download failed: {error}", { error: r.status }));
     return new Uint8Array(await r.arrayBuffer());
@@ -1235,7 +1183,6 @@ export const api = {
   // unless req.apply_rules is true). Errors carry the HTTP status (ApiError):
   // 413 body too large, 502 proxy/upstream, 503 capture off, 504 timeout.
   trafficReplay: async (req: TrafficReplayRequest) => {
-    if (MOCK) throw new Error(t("Replay is not available in mock mode"));
     return post<TrafficReplayResult>(`/traffic/replay`, {
       ...req,
       apply_rules: Boolean(req.apply_rules),
@@ -1246,7 +1193,6 @@ export const api = {
   trafficPrune: () => post<{ deleted: number }>(`/traffic/retention/run`, {}),
   // Imports a raw HAR 1.2 JSON document into the traffic store.
   trafficImportHAR: async (rawJSON: string): Promise<TrafficHARImportResult> => {
-    if (MOCK) throw new Error(t("HAR import is not available in mock mode"));
     return http<TrafficHARImportResult>(`/traffic/import/har`, {
       method: "POST",
       body: rawJSON,
@@ -1271,7 +1217,6 @@ export const api = {
       company?: number | null;
     } = {},
   ): Promise<TrafficHARExportMeta> => {
-    if (MOCK) throw new Error(t("HAR export is not available in mock mode"));
     const qs = new URLSearchParams();
     if (opts.host) qs.set("host", opts.host);
     if (opts.method && opts.method !== "all") qs.set("method", opts.method);
@@ -1433,7 +1378,6 @@ export const api = {
       `/chat-bridges/${encodeURIComponent(kind)}/test`,
     ),
   report: async (task?: string) => {
-    if (MOCK) return mockReport(task);
     const r = await apiFetch(`/report${tq(task)}`);
     if (!r.ok) throw new Error(t("Report failed: {error}", { error: r.status }));
     return r.text();
@@ -1452,15 +1396,6 @@ export const api = {
     if (totalSize > MAX_CHAT_UPLOAD_BYTES) {
       throw new Error(t("Files exceed the 512 MiB upload limit (combined size)."));
     }
-    if (MOCK)
-      return {
-        attachments: files.map((f) => ({
-          name: f.name,
-          path: `uploads/${f.name}`,
-          size: f.size,
-          abs: `/mock/${f.name}`,
-        })),
-      };
     if (shouldUseChunkedUpload(files, options?.threshold)) {
       const results = await uploadFilesChunked<{ attachment: ChatAttachment }>(
         { target: "chat", scope, id },
@@ -1768,7 +1703,6 @@ export const api = {
   // uploadSkill installs a skill from a .zip (multipart). Surfaces the backend
   // error text (e.g. already exists / missing SKILL.md) so the UI can show a precise message.
   uploadSkill: async (file: File, overwrite = false): Promise<{ name: string; files: number }> => {
-    if (MOCK) return { name: file.name.replace(/\.zip$/i, ""), files: 1 };
     const fd = new FormData();
     fd.append("file", file);
     const r = await apiFetch(`/skills/upload${overwrite ? "?overwrite=true" : ""}`, {
@@ -1862,12 +1796,10 @@ export const api = {
       total: r.total ?? r.items?.length ?? 0,
     })),
   interceptTaskPendingSummary: (taskId: string, signal?: AbortSignal) =>
-    MOCK
-      ? Promise.resolve<import("@/lib/types").InterceptPendingSummary>({ total: 0, agents: [] })
-      : http<import("@/lib/types").InterceptPendingSummary>(
-          `/intercept/task/${encodeURIComponent(taskId)}/pending-summary`,
-          { signal },
-        ),
+    http<import("@/lib/types").InterceptPendingSummary>(
+      `/intercept/task/${encodeURIComponent(taskId)}/pending-summary`,
+      { signal },
+    ),
   interceptTask: (taskId: string) =>
     get<{ items: InterceptApprovalRow[] }>(`/intercept/task/${taskId}`).then((r) => arr(r.items)),
   interceptTaskPage: (taskId: string, page = 1, size = 20, filter: InterceptApprovalFilter = {}) =>
@@ -1880,13 +1812,11 @@ export const api = {
 
   // ---- intercept tool-config (global tool interception scope) ----
   interceptGetToolConfig: async (): Promise<{ enabled_tools: string[] }> => {
-    if (MOCK) return { enabled_tools: ["bash"] };
     const r = await apiFetch("/intercept/tool-config");
     if (!r.ok) throw new Error(await r.text());
     return r.json();
   },
   interceptSetToolConfig: async (enabledTools: string[]): Promise<void> => {
-    if (MOCK) return;
     const r = await apiFetch("/intercept/tool-config", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },

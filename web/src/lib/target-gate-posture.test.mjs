@@ -76,7 +76,6 @@ test("a mutation queued behind a hung request gets a fresh read", async () => {
   refresher.dispose();
 });
 
-process.env.NEXT_PUBLIC_MOCK = "0";
 const events = [];
 let responseStatus = 200;
 globalThis.window = {

@@ -11,8 +11,71 @@ import vm from "node:vm";
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const modules = new Map();
 
+function message(seq, direction = "c2s") {
+  return { seq, direction, ts: seq, kind: 1, type: "text", size: 1, payload: String(seq) };
+}
+
+// Fixture streams served by the fetch stub below, mirroring /api/traffic/stream
+// paging: offsets count rows in the filtered result, and the meta warning row
+// is always kept so a filtered page does not silently drop the limit note.
+const streams = {
+  "x-ws": [
+    ...Array.from({ length: 120 }, (_, index) => message(index + 1, index % 2 === 0 ? "c2s" : "s2c")),
+    { seq: 121, direction: "meta", ts: 121, kind: 1, type: "meta", size: 1, payload: "" },
+  ],
+  "x-sse": [message(1, "s2c"), message(2, "s2c"), message(3, "s2c")],
+};
+const exchanges = {
+  "x-ws": { id: "x-ws", stream_kind: "websocket" },
+  "x-sse": { id: "x-sse", stream_kind: "sse" },
+  "x-9": { id: "x-9" },
+};
+
+function streamPage(id, offset, limit, direction) {
+  const all = streams[id] ?? [];
+  const rows = direction ? all.filter((row) => row.direction === direction || row.type === "meta") : all;
+  const messageTotal = direction
+    ? all.filter((row) => row.direction === direction).length
+    : all.filter((row) => row.type !== "meta").length;
+  return { items: rows.slice(offset, offset + limit), total: rows.length, message_total: messageTotal };
+}
+
+const requests = [];
+function fixtureFetch(url) {
+  const request = new URL(url, "https://fixture.invalid");
+  requests.push(request);
+  let body;
+  if (request.pathname === "/api/traffic/exchange") {
+    body = exchanges[request.searchParams.get("id")] ?? {};
+  } else if (request.pathname === "/api/traffic/stream") {
+    body = streamPage(
+      request.searchParams.get("exchange"),
+      Number(request.searchParams.get("offset")),
+      Number(request.searchParams.get("limit")),
+      request.searchParams.get("direction") ?? "",
+    );
+  } else {
+    throw new Error(`unexpected request: ${request.pathname}`);
+  }
+  return Promise.resolve({ ok: true, status: 200, json: async () => body });
+}
+
+const globals = {
+  Error,
+  URL,
+  URLSearchParams,
+  TextEncoder,
+  EventTarget,
+  Event,
+  MessageEvent,
+  AbortController,
+  structuredClone,
+  Headers,
+  fetch: fixtureFetch,
+  setTimeout: (callback) => callback(),
+};
+
 // Run the same TypeScript modules as the UI, without a browser or live server.
-// Only the locale, mock switch and artificial mock delay are replaced.
 function loadModule(file) {
   if (modules.has(file)) return modules.get(file);
   const exports = {};
@@ -22,19 +85,9 @@ function loadModule(file) {
   }).outputText;
   vm.runInNewContext(output, {
     exports,
-    Error,
-    URL,
-    URLSearchParams,
-    TextEncoder,
-    EventTarget,
-    Event,
-    MessageEvent,
-    AbortController,
-    structuredClone,
-    setTimeout: (callback) => callback(),
+    ...globals,
     require: (name) => {
       if (name === "@/i18n") return { t: (key) => key };
-      if (name === "@/lib/mock/enabled") return { MOCK: true };
       const base = name.startsWith("@/")
         ? path.join(web, "src", name.slice(2))
         : path.resolve(path.dirname(file), name);
@@ -46,14 +99,9 @@ function loadModule(file) {
 
 const { createTrafficStreamPager } = loadModule(path.join(web, "src/lib/traffic-stream.ts"));
 const { api } = loadModule(path.join(web, "src/lib/api.ts"));
-const { traffic: mockTraffic, trafficStreamMessages } = loadModule(path.join(web, "src/lib/mock/data.ts"));
 const plain = (value) => JSON.parse(JSON.stringify(value));
 // Await an event-loop turn so promises crossing the vm context also settle.
 const flush = () => setImmediate();
-
-function message(seq, direction = "c2s") {
-  return { seq, direction, ts: seq, kind: 1, type: "text", size: 1, payload: String(seq) };
-}
 
 function pendingPager() {
   const calls = [];
@@ -70,31 +118,18 @@ function pendingPager() {
   return { pager, calls, state: () => state };
 }
 
-test("traffic list applies the exact task ID before pagination and leaves global count intact", async () => {
-  const expected = mockTraffic.exchanges.filter((exchange) => exchange.task_id === "42");
-  assert.ok(expected.length > 2);
-  const first = await api.traffic(0, 2, "", "", "", { taskId: "42" });
-  const second = await api.traffic(1, 2, "", "", "", { taskId: "42" });
-  assert.equal(first.count, mockTraffic.count);
-  assert.equal(first.total, expected.length);
-  assert.equal(second.total, expected.length);
-  assert.deepEqual(plain(first.exchanges), plain(expected.slice(0, 2)));
-  assert.deepEqual(plain(second.exchanges), plain(expected.slice(2, 4)));
-
-  const unmatched = await api.traffic(0, 2, "", "", "", { taskId: "4" });
-  assert.equal(unmatched.total, 0);
-  assert.deepEqual(plain(unmatched.exchanges), []);
-  const cleared = await api.traffic(0, 100, "", "", "", { taskId: "" });
-  assert.equal(cleared.total, mockTraffic.total);
-  assert.deepEqual(plain(cleared.exchanges), plain(mockTraffic.exchanges));
-});
-
-test("API pages the selected direction and keeps original seqs and the limit warning", async () => {
+test("traffic API forwards exchange, offset, limit, and direction to the stream route", async () => {
+  requests.length = 0;
   const all = await api.trafficStream("x-ws");
   assert.equal(all.total, 121);
   assert.equal(all.message_total, 120);
   assert.equal(all.items.length, 50);
   assert.deepEqual(plain(all.items.slice(0, 2).map((item) => item.direction)), ["c2s", "s2c"]);
+  assert.equal(requests[0].pathname, "/api/traffic/stream");
+  assert.equal(requests[0].searchParams.get("exchange"), "x-ws");
+  assert.equal(requests[0].searchParams.get("offset"), "0");
+  assert.equal(requests[0].searchParams.get("limit"), "50");
+  assert.equal(requests[0].searchParams.get("direction"), null);
 
   for (const direction of ["c2s", "s2c"]) {
     const first = await api.trafficStream("x-ws", 0, 50, direction);
@@ -113,12 +148,17 @@ test("API pages the selected direction and keeps original seqs and the limit war
     assert.equal(last.items.at(-1).type, "meta");
     assert.equal(last.items.at(-1).seq, 121);
   }
+  const lastRequest = requests.at(-1);
+  assert.equal(lastRequest.searchParams.get("direction"), "s2c");
+  assert.equal(lastRequest.searchParams.get("offset"), "50");
 });
 
-test("mock stream details expose both protocols and an empty SSE client direction", async () => {
+test("traffic exchange lookup encodes the id and preserves the stream kind", async () => {
   assert.equal((await api.trafficExchange("x-ws")).stream_kind, "websocket");
   assert.equal((await api.trafficExchange("x-sse")).stream_kind, "sse");
   assert.equal((await api.trafficExchange("x-9")).stream_kind, undefined);
+  await api.trafficExchange("a/b c");
+  assert.equal(requests.at(-1).searchParams.get("id"), "a/b c");
   assert.deepEqual(plain(await api.trafficStream("x-sse", 0, 50, "c2s")), {
     items: [],
     total: 0,
@@ -131,19 +171,18 @@ test("mock stream details expose both protocols and an empty SSE client directio
 
 test("warning-only results keep the recording warning with a zero message total", async () => {
   const id = "test-sse-with-limit";
-  const warning = { ...message(4, "meta"), type: "meta" };
-  trafficStreamMessages[id] = [...trafficStreamMessages["x-sse"], warning];
+  streams[id] = [{ ...message(4, "meta"), type: "meta" }];
   try {
     const page = await api.trafficStream(id, 0, 50, "c2s");
     assert.equal(page.total, 1);
     assert.equal(page.message_total, 0);
-    assert.deepEqual(plain(page.items), [warning]);
+    assert.deepEqual(plain(page.items), [{ ...message(4, "meta"), type: "meta" }]);
     const beyond = await api.trafficStream(id, 1, 50, "c2s");
     assert.equal(beyond.total, 1);
     assert.equal(beyond.message_total, 0);
     assert.deepEqual(plain(beyond.items), []);
   } finally {
-    delete trafficStreamMessages[id];
+    delete streams[id];
   }
 });
 

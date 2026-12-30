@@ -2,7 +2,6 @@ import { createTaskSheetReducer, initialCreateTaskSheetState } from "./create-ta
 import assert from "node:assert/strict";
 import test from "node:test";
 
-process.env.NEXT_PUBLIC_MOCK = "0";
 const { api, UnconfirmedTaskCreationError } = await import("@/lib/api");
 const { loadWorkerMemoryProfiles } = await import("./worker-memory-profiles.ts");
 

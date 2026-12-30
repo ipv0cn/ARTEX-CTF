@@ -13,7 +13,6 @@ import {
   summarizePoCBundle,
   verifyVerdictVariant,
 } from "@/lib/finding-poc";
-import { mockHandle } from "@/lib/mock/handler";
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -177,77 +176,4 @@ test("completeness, verdict variants, and step target formatting", () => {
     }),
     "https://[2001:db8::1]:8443/admin",
   );
-});
-
-test("mock handler serves poc-bundle formats and validates verify-replay", async () => {
-  const jsonResp = await mockHandle("GET", "/exploration/findings/f-2/poc-bundle?format=json");
-  assert.equal(jsonResp.bundle.schema, "artex.poc_bundle.v1");
-  assert.equal(jsonResp.bundle.completeness, "executable");
-  assert.ok(jsonResp.bundle.steps.length >= 2);
-  assert.ok(jsonResp.repro_py.includes("urllib.request"));
-  assert.ok(jsonResp.repro_py.includes('os.environ.get("ARTEX_POC_AUTH_HEADER"'));
-  assert.ok(jsonResp.repro_py.includes('"Authorization"'));
-  assert.ok(jsonResp.repro_sh.includes("curl"));
-  assert.ok(jsonResp.repro_sh.includes(`-H "Authorization: Bearer \${ARTEX_POC_AUTH_HEADER}"`));
-
-  // Mutating POST finding f-12 includes request headers and body in generated demo scripts.
-  const postResp = await mockHandle("GET", "/exploration/findings/f-12/poc-bundle?format=json");
-  assert.ok(postResp.repro_py.includes("JdbcRowSetImpl"));
-  assert.ok(postResp.repro_py.includes("data="));
-  assert.ok(postResp.repro_py.includes('"Content-Type"'));
-  assert.ok(postResp.repro_sh.includes("-d "));
-  assert.ok(postResp.repro_sh.includes("JdbcRowSetImpl"));
-  assert.ok(postResp.repro_sh.includes('-H "Content-Type:'));
-
-  const pyDownload = await mockHandle("GET", "/exploration/findings/f-2/poc-bundle?format=python");
-  assert.equal(pyDownload.filename, "finding-f-2-repro.py");
-  assert.equal(pyDownload.mime, "text/x-python");
-
-  const shDownload = await mockHandle("GET", "/exploration/findings/f-2/poc-bundle?format=shell");
-  assert.equal(shDownload.filename, "finding-f-2-repro.sh");
-  assert.equal(shDownload.mime, "text/x-shellscript");
-
-  const zipDownload = await mockHandle("GET", "/exploration/findings/f-2/poc-bundle?format=zip");
-  assert.equal(zipDownload.filename, "finding-f-2-poc.zip");
-  assert.equal(zipDownload.mime, "application/zip");
-  assert.ok(zipDownload.content instanceof Uint8Array);
-  // Local file header starts with PK\x03\x04 and EOCD starts with PK\x05\x06.
-  assert.deepEqual([...zipDownload.content.slice(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
-  assert.deepEqual([...zipDownload.content.slice(-22, -18)], [0x50, 0x4b, 0x05, 0x06]);
-  const zipText = new TextDecoder().decode(zipDownload.content);
-  assert.ok(zipText.includes("poc.json"));
-  assert.ok(zipText.includes("repro.py"));
-  assert.ok(zipText.includes("repro.sh"));
-  assert.ok(zipText.includes("artex.poc_bundle.v1"));
-
-  // Missing required auth parameter on IDOR finding f-2 fails cleanly.
-  await assert.rejects(
-    () => mockHandle("POST", "/exploration/findings/f-2/verify-replay", JSON.stringify({ allow_mutating: false })),
-    /missing required parameter: ARTEX_POC_AUTH_HEADER/,
-  );
-
-  // Supplying the required parameter succeeds and returns per-step results.
-  const verifyResp = await mockHandle(
-    "POST",
-    "/exploration/findings/f-2/verify-replay",
-    JSON.stringify({
-      allow_mutating: false,
-      timeout_seconds: 15,
-      params: { ARTEX_POC_AUTH_HEADER: "demo-token" },
-    }),
-  );
-  assert.equal(verifyResp.verdict, "inconclusive");
-  assert.equal(verifyResp.steps.length, jsonResp.bundle.steps.length);
-
-  // Mutating finding f-12 requires allow_mutating: true.
-  await assert.rejects(
-    () => mockHandle("POST", "/exploration/findings/f-12/verify-replay", JSON.stringify({ allow_mutating: false })),
-    /mutating/,
-  );
-  const mutatingOk = await mockHandle(
-    "POST",
-    "/exploration/findings/f-12/verify-replay",
-    JSON.stringify({ allow_mutating: true }),
-  );
-  assert.equal(mutatingOk.verdict, "inconclusive");
 });

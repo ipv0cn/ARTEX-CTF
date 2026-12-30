@@ -22,7 +22,7 @@ const helpers = {
 };
 const MiB = 1024 * 1024;
 
-function setup(mock = false, respond = () => ({ ok: true, json: async () => ({ attachments: [] }) })) {
+function setup(respond = () => ({ ok: true, json: async () => ({ attachments: [] }) })) {
   const requests = [];
   const forms = [];
   const exports = {};
@@ -30,8 +30,6 @@ function setup(mock = false, respond = () => ({ ok: true, json: async () => ({ a
   const sandbox = (moduleExports) => ({
     exports: moduleExports,
     require(name) {
-      if (name === "@/lib/mock/enabled") return { MOCK: mock };
-      if (name === "@/lib/mock/handler") return { mockHandle: () => assert.fail("unexpected mock request") };
       if (name === "@/lib/sse") return { SSEStream: class {} };
       // English passthrough: assertions below match the source (English) messages.
       if (name === "@/i18n")
@@ -97,14 +95,6 @@ for (const scope of ["task", "session", "staging"]) {
   });
 }
 
-test("mock uploads enforce the same combined limit", async () => {
-  const s = setup(true);
-  await assert.rejects(s.api.chatUpload("staging", "42", [{ name: "app.apk", size: 512 * MiB + 1 }]), /512 MiB/);
-  const result = await s.api.chatUpload("staging", "42", [{ name: "app.apk", size: 512 * MiB }]);
-  assert.equal(result.attachments[0].size, 512 * MiB);
-  assert.equal(s.requests.length, 0);
-});
-
 // A download response whose body is served chunk by chunk and records how much was read.
 function download(chunks, headers = {}) {
   const body = { pulled: 0, cancelled: false };
@@ -139,7 +129,7 @@ test("workspace list and file reads forward cancellation and preserve encoded pa
 
 test("workspaceImage loads the file through the download route and types the Blob itself", async () => {
   const { response } = download([2, 1], { "Content-Length": "3", "Content-Type": "text/html" });
-  const s = setup(false, () => response);
+  const s = setup(() => response);
   const blob = await s.api.workspaceImage("tasks/3/shot.png", "image/png", 3);
   assert.equal(s.requests[0].url, "/api/workspace/download?path=tasks%2F3%2Fshot.png");
   assert.equal(blob.type, "image/png");
@@ -148,7 +138,7 @@ test("workspaceImage loads the file through the download route and types the Blo
 
 test("workspaceImage refuses a declared length over the limit without reading the body", async () => {
   const { body, response } = download([4], { "Content-Length": String(11 * MiB) });
-  const s = setup(false, () => response);
+  const s = setup(() => response);
   assert.equal(await s.api.workspaceImage("big.png", "image/png", 10 * MiB), null);
   assert.equal(body.pulled, 0);
   assert.equal(body.cancelled, true);
@@ -156,20 +146,20 @@ test("workspaceImage refuses a declared length over the limit without reading th
 
 test("workspaceImage stops reading a body without a length once it passes the limit", async () => {
   const { body, response } = download([2, 2, 2, 2]);
-  const s = setup(false, () => response);
+  const s = setup(() => response);
   assert.equal(await s.api.workspaceImage("grown.png", "image/png", 3), null);
   assert.equal(body.cancelled, true);
   assert.equal(body.pulled, 4);
 });
 
 test("workspaceImage passes on the server's error", async () => {
-  const s = setup(false, () => ({ ok: false, status: 400, json: async () => ({ error: "invalid path" }) }));
+  const s = setup(() => ({ ok: false, status: 400, json: async () => ({ error: "invalid path" }) }));
   await assert.rejects(s.api.workspaceImage("../x.png", "image/png", 10 * MiB), /invalid path/);
 });
 
 test("workspaceTail asks for the last bytes with a suffix range", async () => {
   const { response } = download([2, 2], { "Content-Length": "4", "Content-Range": "bytes 96-99/100" });
-  const s = setup(false, () => ({ ...response, status: 206 }));
+  const s = setup(() => ({ ...response, status: 206 }));
   const bytes = await s.api.workspaceTail("tasks/3/big.log", 4);
   assert.equal(s.requests[0].url, "/api/workspace/download?path=tasks%2F3%2Fbig.log");
   assert.equal(new Headers(s.requests[0].init.headers).get("Range"), "bytes=-4");
@@ -178,7 +168,7 @@ test("workspaceTail asks for the last bytes with a suffix range", async () => {
 
 test("workspaceTail gives up when the server ignores the range and sends the whole file", async () => {
   const { body, response } = download([4, 4, 4], { "Content-Length": "12" });
-  const s = setup(false, () => response);
+  const s = setup(() => response);
   assert.equal(await s.api.workspaceTail("tasks/3/big.log", 4), null);
   assert.equal(body.cancelled, true);
 });
@@ -197,7 +187,7 @@ function makeMockFile(name, bytes) {
 
 for (const status of [401, 403]) {
   test(`chunked upload: HTTP ${status} stops retries and cleans up the session`, async () => {
-    const s = setup(false, (url, init) => {
+    const s = setup((url, init) => {
       if (url === "/api/uploads/init") {
         return { ok: true, json: async () => ({ uploadId: "u1", chunkSize: 4, totalChunks: 1 }) };
       }
@@ -227,7 +217,7 @@ test("chunked upload: bounded concurrency across multiple files, out-of-order/re
   let failedOnce = false;
   const progressEvents = [];
 
-  const s = setup(false, async (url, init) => {
+  const s = setup(async (url, init) => {
     if (url === "/api/uploads/init") {
       const body = JSON.parse(init.body);
       const uploadId = `u${nextId++}`;
@@ -301,7 +291,7 @@ test("chunked upload: bounded concurrency across multiple files, out-of-order/re
 
 test("chunked upload: cancel cleans up active session and pause/resume gates chunks", async () => {
   const deleted = [];
-  const s = setup(false, async (url, init) => {
+  const s = setup(async (url, init) => {
     if (url === "/api/uploads/init") {
       return {
         ok: true,
@@ -348,7 +338,7 @@ test("chunked upload: finalize and abort respect bounded concurrency and progres
   let peakDelete = 0;
   let peakActiveReported = 0;
 
-  const s = setup(false, async (url, init) => {
+  const s = setup(async (url, init) => {
     activeAll++;
     try {
       if (url === "/api/uploads/init") {
