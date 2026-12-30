@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/notify"
 )
 
 // Task credential HTTP handlers (#3). The agent-side write path is the
@@ -18,7 +17,7 @@ import (
 func taskCredentialDTO(c db.TaskCredential) map[string]any {
 	pass := c.Password
 	if pass != "" {
-		pass = notify.MaskedPrefix
+		pass = maskedPrefix
 	}
 	return map[string]any{
 		"id": c.ID, "task_id": c.TaskID, "domain": c.Domain, "username": c.Username,
@@ -68,7 +67,7 @@ func (s *Server) addTaskCredential(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad json: "+err.Error())
 		return
 	}
-	if notify.IsMasked(req.Password) {
+	if isMaskedValue(req.Password) {
 		writeErr(w, 400, "password is a masked placeholder; enter the real password")
 		return
 	}

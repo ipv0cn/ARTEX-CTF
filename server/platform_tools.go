@@ -132,12 +132,12 @@ func (s *Server) toolSetFindingStatus() actool.CoreTool {
 			callerTasks := findingCallerTaskIDs(ctx)
 			var results []db.FindingStatusBatchResult
 			if len(callerTasks) > 0 {
-				results, err = s.m.pg.SetFindingStatusesWithNotifyForTasks(ctx, ids, status, callerTasks)
+				results, err = s.m.pg.UpdateFindingStatusesForTasks(ctx, ids, status, callerTasks)
 			} else {
 				// Auto's platform-management run has no task binding and may triage
 				// across the global finding list. Any task-bound agent is constrained
 				// by the server-owned RunInfo / source-task context above.
-				results, err = s.m.pg.SetFindingStatusesWithNotify(ctx, ids, status)
+				results, err = s.m.pg.UpdateFindingStatuses(ctx, ids, status)
 			}
 			if err != nil {
 				return actool.Errorf(err.Error()), nil

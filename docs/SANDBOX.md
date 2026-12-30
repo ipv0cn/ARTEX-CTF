@@ -439,9 +439,6 @@ and at most 32768 MiB, for example `6144` for 6 GiB. An invalid heavy limit
 prevents runner startup. Authenticated `GET /v1/health` reports the configured
 limits for new workers in `worker_memory_profiles`.
 
-On Kubernetes, configure the [worker limit and scheduling request](../deploy/helm/artex/README.md#optional-heavy-workers)
-in Helm so the runner and admission policy agree.
-
 Standard commands keep using `POST /v1/tasks/{id}/exec` without a profile.
 Clients requesting a heavy worker must send `"worker_memory_profile":"heavy"`
 to `POST /v1/tasks/{id}/exec-heavy`. Older runners lack this route, so they
@@ -567,11 +564,9 @@ goes through its own [upstream proxy](#upstream-proxy-for-task-egress)). Exchang
 like every other capture.
 
 On the Kubernetes backend, the same capture chain runs when `ARTEX_CAPTURE_UPSTREAM` and
-`ARTEX_KUBE_CAPTURE_LABELS` (the panel pod labels) are set on the runner. The Helm chart wires both
-when `panel.recordingProxy.enabled=true` (`<release>-panel:8788`), opens the panel and per-task
-proxy NetworkPolicies only for TCP `8788` (proxy to panel) and TCP `3129` (panel to proxy direct
-leg), and mounts the task's capture CA directory (`egress-audit/_capture-ca/<id>`) read-only at
-`/etc/artex-capture` in worker pods. Without `ARTEX_CAPTURE_UPSTREAM`, the Kubernetes backend keeps
+`ARTEX_KUBE_CAPTURE_LABELS` (the panel pod labels) are set on the runner; the task's capture CA
+directory (`egress-audit/_capture-ca/<id>`) is mounted read-only at `/etc/artex-capture` in worker
+pods. Without `ARTEX_CAPTURE_UPSTREAM`, the Kubernetes backend keeps
 proxies unchained and adds no capture NetworkPolicy rules or CA mount.
 
 ### Panel-executed target tools (panel-dial channel)
@@ -608,8 +603,7 @@ from the panel network namespace:
      proxy's `ARTEX_NEVER_CIDRS`.
    - **Kubernetes**: the per-task proxy pod and Service expose TCP `3130`, and the per-task proxy
      NetworkPolicy allows ingress on TCP `3130` strictly from pods matching
-     `ARTEX_KUBE_CAPTURE_LABELS` (the panel pods). The Helm chart sets `ARTEX_KUBE_CAPTURE_LABELS`
-     unconditionally and opens panel egress to `artex.component=egress-proxy` on TCP `3130`.
+     `ARTEX_KUBE_CAPTURE_LABELS` (the panel pods).
 6. **Fail-closed & local audit**: in `ARTEX_SANDBOX=required`, if `POST /v1/tasks/{id}/egress-dial`
    fails or the panel-dial tunnel cannot be established, panel target tools fail closed and never
    fall back to direct panel dials. Outside sandbox mode (or on pre-dial refusals), panel
@@ -810,7 +804,7 @@ This behavior is surfaced explicitly rather than failing silently:
 - Approving a pending target-gate request via `POST /api/intercept/pending/{id}/decide` or `POST /api/intercept/pending/batch-decide` includes `sandbox_egress_note` in the JSON response when `ARTEX_SANDBOX=required`.
 - Every sandbox egress denial from the per-task proxy (`HTTP 403`), `WebFetch`, and the shared browser states verbatim that target-gate approval only clears the tool gate and directs the operator to approve the target in Task Scope.
 - A task in Turbo mode changes none of this: Turbo accepts the target-gate request automatically, which clears the tool-call gate exactly as a click does, and worker egress still needs the operator-approved Task Scope entry or task allow rule. Turbo records a Task Scope entry as approved only when it already falls inside the scope the operator approved (a subdomain of an approved domain, an address or range inside an approved range, a company the operator granted); an entry outside it stays pending for the operator.
-- `POST /api/intercept/pending/{id}/decide` and `POST /api/intercept/pending/batch-decide` accept `allow_egress: true` on an allow. The server then writes an operator-approved task scope row for the host that approval pinned, and for each address pinned with it, using the same writer as `POST /api/tasks/{id}/scope`. The host is taken from the stored request. Those scope rows commit in the same transaction as the approval, before its status leaves pending, so a worker polling the row cannot pass the gate first. An address is written only when the request already displayed it. A name resolved after the click, or an address carried forward from an older pin, stays on the pin and is not written as task scope. Retargeting removes an exact-host row for the old host together with its suffix rows, and closes a pending target approval for that host so a later allow cannot write the retired host's egress back. An address row is left in place, because it may have been approved on its own. A conversation-only target has no task to attach scope to, so the same flag leaves that approval in place and writes nothing. A hostname is that host, and the egress policy matches that name only: a parent, a sibling, or a name under it stays denied. The name itself stays allowed, so a later dial of that name can use an address that was not on the pin. The grant is not limited to the pin's port. A suffix the operator already approved is unchanged, and a suffix value that starts with "=" is dropped rather than read as an exact host. The Helm admission allowlist accepts the leading "=" the runner puts on an exact host. The optional egress-guard overlay only has suffix lines, so an exact host is skipped there instead of being exported as a suffix. The pin and this scope row have separate lifetimes: revoking the pin makes the gate ask again for a hostname. An address scope row still covers that address at the gate until the row is withdrawn on its own. The flag defaults to false, a denial ignores it, and a request that is not a target approval writes nothing. The next scope read includes the new row the same way any other operator scope row is included.
+- `POST /api/intercept/pending/{id}/decide` and `POST /api/intercept/pending/batch-decide` accept `allow_egress: true` on an allow. The server then writes an operator-approved task scope row for the host that approval pinned, and for each address pinned with it, using the same writer as `POST /api/tasks/{id}/scope`. The host is taken from the stored request. Those scope rows commit in the same transaction as the approval, before its status leaves pending, so a worker polling the row cannot pass the gate first. An address is written only when the request already displayed it. A name resolved after the click, or an address carried forward from an older pin, stays on the pin and is not written as task scope. Retargeting removes an exact-host row for the old host together with its suffix rows, and closes a pending target approval for that host so a later allow cannot write the retired host's egress back. An address row is left in place, because it may have been approved on its own. A conversation-only target has no task to attach scope to, so the same flag leaves that approval in place and writes nothing. A hostname is that host, and the egress policy matches that name only: a parent, a sibling, or a name under it stays denied. The name itself stays allowed, so a later dial of that name can use an address that was not on the pin. The grant is not limited to the pin's port. A suffix the operator already approved is unchanged, and a suffix value that starts with "=" is dropped rather than read as an exact host. The optional egress-guard overlay only has suffix lines, so an exact host is skipped there instead of being exported as a suffix. The pin and this scope row have separate lifetimes: revoking the pin makes the gate ask again for a hostname. An address scope row still covers that address at the gate until the row is withdrawn on its own. The flag defaults to false, a denial ignores it, and a request that is not a target approval writes nothing. The next scope read includes the new row the same way any other operator scope row is included.
 
 ### Reading the Enforced Egress View
 

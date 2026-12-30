@@ -36,7 +36,7 @@ justify it, and every autonomous action passes through scope rules, approval gat
   write-back form a closed loop that keeps advancing until the goal is proven.
 - **Two graphs, one audit trail.** The shared asset graph says *what exists*; the per-task
   exploration graph says *what was tried, what it produced, and why*. Anchors link the two.
-- **Findings with evidence.** A recording MITM proxy and a browser extension capture real traffic;
+- **Findings with evidence.** A recording MITM proxy captures real traffic;
   findings, evidence quotes and retests are tied to the exact request/response.
 - **Autonomy with brakes.** Human-in-the-loop approvals, argv-prefix rules, scope/deny gates,
   token and turn budgets, a target noise governor, and prompt-injection framing on tool output.
@@ -240,24 +240,6 @@ worker remains confined to the intent it claimed.
   request/response evidence can be bound to a finding. In sandbox mode a worker's proxied HTTP(S)
   traffic is recorded too: the task's egress proxy checks each request against the task scope, then
   hands it to the recording proxy ([docs/SANDBOX.md](docs/SANDBOX.md#traffic-capture-of-worker-commands)).
-- **Browser extension** (`extension/`) for authenticated targets: log in once (captcha, email OTP,
-  2FA included), capture the session, and the requests/responses land in the same traffic store.
-
-  <details>
-  <summary>Using the traffic capture extension</summary>
-
-  - Load the unpacked extension from `extension/` (Chrome/Edge: Developer Mode → Load unpacked);
-  - In the popup, set your ARTEX URL and token, then press **Start capture** on the tab you are
-    browsing;
-  - Use the site normally; text requests/responses are batched to `POST /api/traffic/ingest`
-    (authenticated) on the configured ARTEX server. Binary bodies (images, fonts) are skipped,
-    bodies are truncated at 256 KiB, batches are capped at 50 entries;
-  - Captured requests may contain session data. Capture only the intended tab and press **Stop**
-    when done, even if Traffic capture is turned off in System settings;
-  - For simultaneous two-account testing (Normal + Incognito live browser sessions with `AuthMatrix`),
-    see [docs/browser-sessions.md](docs/browser-sessions.md).
-
-  </details>
 - **Opt-in shared browser with live view and take-over** (Function → Browser): disabled by default
   (each agent run launches its own private headless browser). Opt in with `-shared-browser` or
   `ARTEX_SHARED_BROWSER=true` to view the browser live and intervene on CAPTCHAs, email/SMS codes, 2FA,

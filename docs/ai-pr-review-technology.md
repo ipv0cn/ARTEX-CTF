@@ -331,7 +331,6 @@ Do not claim full-program reachability when the call graph is partial. Record `u
 | `server/finding_workflow.go` | Tool wiring for agent-driven finding updates |
 | `llmpool`, `agent/provider.go` | Model selection, retries, quota, token accounting |
 | `traffic/`, `intercept/` | Dynamic verification evidence and HTTP replay |
-| `notify/` | Slack/email alerts for new gated findings |
 | `guard/` | Tool approval and execution boundary |
 | `web/` | New Code Review pages and PR detail views |
 
@@ -379,7 +378,6 @@ Target URLs + auth instructions, browser verification, dynamic verdict/evidence,
 | Triage state machine | Reuse `findings` status vocabulary or `cr_findings` with the same states |
 | Remediation | `codereview/fix.go`; branch/PR creation; run tests in sandbox |
 | Retest | Reuse `finding_retests` pattern; add `verified_fixed`/`not_fixed` |
-| Slack notifications | Reuse `notify` |
 
 ## 9. Open questions
 

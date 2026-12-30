@@ -151,7 +151,7 @@ including #764, before merge; branch test results do not certify a future rebase
   rotation and crashes can lose records. Detected gaps and collection state are
   visible; normal task networking does not stop merely because audit persistence
   is unavailable. Startup readiness checks do not turn this into strict durable
-  auditing. Runner-imported observations preserve producer time; HAR/extension
+  auditing. Runner-imported observations preserve producer time; HAR/external
   reports currently use ingestion time and are labeled external reports.
 
 ### TLS compatibility and deployment

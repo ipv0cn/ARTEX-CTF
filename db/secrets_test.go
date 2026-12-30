@@ -59,9 +59,9 @@ func TestSecretBoxCrypto(t *testing.T) {
 	}
 }
 
-type secretRows struct{ llm, mcp, cred, ch, task int64 }
+type secretRows struct{ llm, mcp, cred, task int64 }
 
-var plainSecrets = []string{"sk-plain-llm", "mcp-plain-tok", "plain-pass", "hook-plain-secret", "llmproxy-plain-pass",
+var plainSecrets = []string{"sk-plain-llm", "mcp-plain-tok", "plain-pass", "llmproxy-plain-pass",
 	"dnslog-plain", "brave-plain", "tavily-plain", "keenable-plain", "wsproxy-plain-pass", "gproxy-plain-pass", "echo-plain-token"}
 
 // secretSettingValues are the secret settings written by the fixture, one per
@@ -93,10 +93,9 @@ func secretFixture(t *testing.T, d *DB, legacy bool) (r secretRows) {
 		_ = d.DeleteTask(r.task)
 		d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, r.llm)
 		d.Exec(`DELETE FROM mcp_servers WHERE id=$1`, r.mcp)
-		d.Exec(`DELETE FROM notification_channels WHERE id=$1`, r.ch)
 		d.Exec(deleteSecretSettings)
 	})
-	env, cfg := `{"Authorization":"mcp-plain-tok"}`, `{"url":"https://h.example","headers":{"X":"hook-plain-secret"}}`
+	env := `{"Authorization":"mcp-plain-tok"}`
 	if legacy {
 		ins := func(id *int64, q string, args ...any) {
 			if err := d.QueryRow(q, args...).Scan(id); err != nil {
@@ -111,7 +110,6 @@ func secretFixture(t *testing.T, d *DB, legacy bool) (r secretRows) {
 		}
 		ins(&r.mcp, `INSERT INTO mcp_servers(name,transport,env) VALUES ('t-sec','http',$1) RETURNING id`, env)
 		ins(&r.cred, `INSERT INTO task_credentials(task_id,domain,username,password) VALUES ($1,'x.example','u','plain-pass') RETURNING id`, r.task)
-		ins(&r.ch, `INSERT INTO notification_channels(name,kind,config) VALUES ('t-sec','webhook',$1) RETURNING id`, cfg)
 		return r
 	}
 	r.llm, err = d.SaveProfile(&LLMProfile{Name: "t-sec", Format: "openai", Model: "m", APIKey: "sk-plain-llm", Proxy: llmProxyPlain})
@@ -128,9 +126,6 @@ func secretFixture(t *testing.T, d *DB, legacy bool) (r secretRows) {
 		c, err = d.UpsertTaskCredential(r.task, TaskCredentialInput{Domain: "x.example", Username: "u", Password: "plain-pass"})
 		r.cred = c.ID
 	}
-	if err == nil {
-		r.ch, err = d.SaveNotificationChannel(context.Background(), &NotificationChannel{Name: "t-sec", Kind: "webhook", Config: json.RawMessage(cfg)})
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,17 +135,17 @@ func secretFixture(t *testing.T, d *DB, legacy bool) (r secretRows) {
 // rawSecrets reads the secret columns and settings as stored in PostgreSQL.
 func rawSecrets(t *testing.T, d *DB, r secretRows) string {
 	t.Helper()
-	var a, b, c, e, px string
+	var a, b, c, px string
 	if err := d.QueryRow(`SELECT (SELECT api_key FROM llm_profiles WHERE id=$1), (SELECT env::text FROM mcp_servers WHERE id=$2),
-(SELECT password FROM task_credentials WHERE id=$3), (SELECT config::text FROM notification_channels WHERE id=$4),
+(SELECT password FROM task_credentials WHERE id=$3),
 (SELECT proxy FROM llm_profiles WHERE id=$1)`,
-		r.llm, r.mcp, r.cred, r.ch).Scan(&a, &b, &c, &e, &px); err != nil {
+		r.llm, r.mcp, r.cred).Scan(&a, &b, &c, &px); err != nil {
 		t.Fatal(err)
 	}
-	if !isEncrypted(a) || !isSealed(colMCPEnv, b) || !isEncrypted(c) || !isSealed(colNotifConfig, e) || !isEncrypted(px) {
+	if !isEncrypted(a) || !isSealed(colMCPEnv, b) || !isEncrypted(c) || !isEncrypted(px) {
 		t.Fatal("a stored secret is not encrypted")
 	}
-	vals := []string{a, b, c, e, px}
+	vals := []string{a, b, c, px}
 	for _, k := range secretSettingKeys {
 		var v string
 		if err := d.QueryRow(`SELECT value FROM settings WHERE key=$1`, k).Scan(&v); err != nil || !isEncrypted(v) {
@@ -195,9 +190,6 @@ func assertPlainReads(t *testing.T, d *DB, r secretRows) {
 	}
 	if creds, err := d.TaskCredentials(r.task); err == nil && len(creds) == 1 {
 		got += creds[0].Password
-	}
-	if ch, err := d.NotificationChannelByID(context.Background(), r.ch); err == nil {
-		got += string(ch.Config)
 	}
 	for _, p := range plainSecrets {
 		if !strings.Contains(got, p) {

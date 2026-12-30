@@ -366,8 +366,8 @@ func TestSandboxScopeDriftBlockedAcrossProxyWebFetchAndBrowser(t *testing.T) {
 	}
 
 	// The inheritance requires ALL of the company's scope rows to be approved:
-	// one agent-written row (add_company_scope, ScopeSentry sync) keeps the
-	// whole company coverage-only, so the agent can never self-widen a spawn
+	// one agent-written row (add_company_scope) keeps the whole company
+	// coverage-only, so the agent can never self-widen a spawn
 	// grant by appending one row to an operator company.
 	halfDom := "half-co-" + suffix + ".test"
 	halfID, _, _, _, _, err := pg.Companies().CreateCompanyWithScope("HalfApprovedCo-"+suffix, "",

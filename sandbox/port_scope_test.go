@@ -13,9 +13,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
-	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -511,7 +509,7 @@ func TestPanelDialProxyPortEnforcement(t *testing.T) {
 	}
 }
 
-func TestPortScopeFingerprintAndKubePrefixesAndHelmCEL(t *testing.T) {
+func TestPortScopeFingerprintAndKubePrefixes(t *testing.T) {
 	t.Parallel()
 
 	// 1. Changing scope port changes scopeFingerprint so artex-egress-<id> reconciles.
@@ -532,31 +530,5 @@ func TestPortScopeFingerprintAndKubePrefixesAndHelmCEL(t *testing.T) {
 	pfxs := scopePrefixes([]string{"10.0.0.2/32:19321", "10.0.0.2/32:19322", "[2001:db8::1]/128:8443", "10.0.0.0/24:8080"})
 	if len(pfxs) != 3 {
 		t.Fatalf("scopePrefixes = %v, want 3 deduplicated prefixes", pfxs)
-	}
-
-	// 3. Verify Helm admission CEL regexes accept port-scoped domain and CIDR wire spellings.
-	admissionPath := filepath.Join("..", "deploy", "helm", "artex", "templates", "admission.yaml")
-	raw, err := os.ReadFile(admissionPath)
-	if err != nil {
-		t.Fatalf("read admission.yaml: %v", err)
-	}
-	text := string(raw)
-	domRE := regexp.MustCompile(`^[\p{L}\p{N}_.*,=:-]*$`)
-	cidrRE := regexp.MustCompile(`^[0-9a-f.:/,\[\]]*$`)
-	if !strings.Contains(text, `r'^[\\p{L}\\p{N}_.*,=:-]*$'`) {
-		t.Fatalf("admission.yaml missing port-aware ARTEX_SCOPE_DOMAINS CEL pattern")
-	}
-	if !strings.Contains(text, `r'^[0-9a-f.:/,\\[\\]]*$'`) {
-		t.Fatalf("admission.yaml missing port-aware ARTEX_SCOPE_CIDRS CEL pattern")
-	}
-	for _, sample := range []string{"example.com:8443,=api.example.com:8443,*.sub.example.org:9443", "bücher.example:8443"} {
-		if !domRE.MatchString(sample) {
-			t.Errorf("Helm domain CEL regex rejected valid sample %q", sample)
-		}
-	}
-	for _, sample := range []string{"10.0.0.2/32:19321,[2001:db8::1]/128:8443,10.0.0.0/24:8080"} {
-		if !cidrRE.MatchString(sample) {
-			t.Errorf("Helm CIDR CEL regex rejected valid sample %q", sample)
-		}
 	}
 }

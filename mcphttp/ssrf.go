@@ -15,8 +15,8 @@ import (
 
 // Remote MCP endpoints are configured by the operator, and persistence tools
 // that change them need operator approval. This guard is not a privilege
-// boundary: it is the same defence-in-depth default that notify/ uses for
-// webhook delivery, so a configured URL cannot silently reach loopback,
+// boundary: it is the same defence-in-depth default used for webhook
+// delivery, so a configured URL cannot silently reach loopback,
 // link-local or the cloud metadata endpoint. A local MCP server is a legitimate
 // setup, hence the explicit opt-out rather than a hardcoded allowance. The
 // opt-out covers loopback only: metadata and link-local addresses stay refused.
@@ -27,7 +27,7 @@ func allowLocalTargets() bool {
 	return v == "1" || strings.EqualFold(v, "true")
 }
 
-// isBlockedDialIP mirrors notify's isBlockedDialIP. RFC1918 ranges are
+// isBlockedDialIP mirrors the dial guard used for outbound webhook delivery. RFC1918 ranges are
 // intentionally allowed: LAN MCP servers are a normal deployment, while
 // loopback, link-local (including 169.254.169.254), unspecified and multicast
 // are the sensitive addresses the default should refuse.
@@ -37,10 +37,9 @@ func allowLocalTargets() bool {
 // endpoint (fd00:ec2::23) and the GCP metadata server (fd20:ce::254).
 //
 // The task proxy's never-list (sandbox/never.go) refuses the same IPv4 set and
-// the AWS IMDS and GCP endpoints; the ECS endpoint is on the Helm chart's
-// admission list. The two must not drift: a guard that misses one address lets a
-// configured MCP endpoint reach metadata the egress policy already refuses, and
-// both IPv6 endpoints beyond IMDS were missing here.
+// the AWS IMDS and GCP endpoints. The two must not drift: a guard that misses
+// one address lets a configured MCP endpoint reach metadata the egress policy
+// already refuses, and both IPv6 endpoints beyond IMDS were missing here.
 var (
 	metadataIPs = []net.IP{
 		net.IPv4(100, 100, 100, 200),

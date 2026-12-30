@@ -315,20 +315,15 @@ func (d *DB) FinishFindingRetest(id int64, status, reason string) error {
 		}
 	}
 	if finalStatus == "completed" && verdict == "fixed" {
-		// Go through the notifying version, sharing the same semantics as a
-		// manual status change on the details page.
-		//
-		// This used to be a bare UPDATE: when a retest verdict was "Fixed" the
-		// status did change, but channels configured with on_status_change never
-		// got a push — the status changed silently in the UI and operators only
-		// found out by opening the platform. The status update and the push
-		// event must be persisted together; SetFindingStatusTx internally
-		// handles details like "do not register when the status is unchanged".
+		// Go through the shared status path, same semantics as a manual status
+		// change on the details page: the node mirror, goal reopening and the
+		// "no side effects when the status did not change" rule all live in
+		// setFindingStatusTx; a bare UPDATE used to skip them.
 		// context.Background() is used: this whole function is the old ctx-free
 		// style (d.Begin()/tx.QueryRow/tx.Exec) with no cancellation signal to
 		// pass; bolting on a ctx parameter would drag in server-side call sites
 		// and several tests, beyond the scope of this change.
-		if _, _, _, _, err := setFindingStatusTx(context.Background(), tx, findingID, FindingFixed, d.decoyTrafficChecker()); err != nil {
+		if _, _, _, err := setFindingStatusTx(context.Background(), tx, findingID, FindingFixed, d.decoyTrafficChecker()); err != nil {
 			return err
 		}
 	}

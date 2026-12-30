@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/notify"
 )
 
 // A blank api_key on a profile save keeps the stored key. For every format,
@@ -80,7 +79,7 @@ func TestProfileRouteChangeNeedsKeyForEveryFormat(t *testing.T) {
 			}
 			unchanged("proxy removal")
 			// The list returns the proxy masked; echoing the mask is the same route.
-			if code := post(oldBase, notify.MaskedPrefix+"0131", ""); code != http.StatusOK {
+			if code := post(oldBase, maskedPrefix+"0131", ""); code != http.StatusOK {
 				t.Fatalf("same route with the masked proxy: HTTP %d, want 200", code)
 			}
 			unchanged("same route")

@@ -34,7 +34,6 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/notify"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/skill"
 	"gopkg.in/yaml.v3"
@@ -1075,11 +1074,11 @@ func maskedSecret(v string) string {
 	if v == "" {
 		return ""
 	}
-	return notify.MaskedPrefix
+	return maskedPrefix
 }
 
 // isMaskedSecret reports a placeholder sent back on write: keep the stored value.
-func isMaskedSecret(v string) bool { return notify.IsMasked(strings.TrimSpace(v)) }
+func isMaskedSecret(v string) bool { return isMaskedValue(strings.TrimSpace(v)) }
 
 // keepIfMasked turns a placeholder in an optional field into nil (keep).
 func keepIfMasked(v *string) *string {
@@ -1090,7 +1089,7 @@ func keepIfMasked(v *string) *string {
 }
 
 // maskMCPEnv replaces every non-empty env value (API keys, auth headers) with
-// notify.MaskedPrefix so the API never returns it in clear.
+// maskedPrefix so the API never returns it in clear.
 func maskMCPEnv(raw json.RawMessage) json.RawMessage {
 	var env map[string]any
 	if json.Unmarshal(raw, &env) != nil || env == nil {
@@ -1098,7 +1097,7 @@ func maskMCPEnv(raw json.RawMessage) json.RawMessage {
 	}
 	for k, v := range env {
 		if v != "" {
-			env[k] = notify.MaskedPrefix
+			env[k] = maskedPrefix
 		}
 	}
 	out, _ := json.Marshal(env)
@@ -1107,7 +1106,7 @@ func maskMCPEnv(raw json.RawMessage) json.RawMessage {
 
 // unmaskMCPEnv puts the stored value back for every env key sent as the mask,
 // so a client echoing the list response never overwrites the stored secret.
-// As in notify.PrepareConfigUpdate, a stored secret is only kept for the
+// As in the removed notification module's config-update rule, a stored secret is only kept for the
 // destination it was configured for: when transport, command, args or url
 // change, every env value must be re-entered (or cleared) explicitly.
 func unmaskMCPEnv(pg *db.DB, m *db.MCPServer) error {
@@ -1129,7 +1128,7 @@ func unmaskMCPEnv(pg *db.DB, m *db.MCPServer) error {
 	moved := stored != nil && (stored.Transport != m.Transport || stored.Command != m.Command ||
 		stored.URL != m.URL || canonicalMCPArgs(stored.Args) != canonicalMCPArgs(m.Args))
 	for k, v := range env {
-		if s, ok := v.(string); ok && notify.IsMasked(s) {
+		if s, ok := v.(string); ok && isMaskedValue(s) {
 			old, ok := storedEnv[k]
 			if !ok {
 				return fmt.Errorf("env %q: masked value but nothing stored to keep", k)

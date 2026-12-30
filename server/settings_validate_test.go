@@ -149,7 +149,6 @@ func TestPutSettingsRejectsUnstorableText(t *testing.T) {
 		{"global proxy", "global_proxy", `http://proxy.example:8080\u0000`},
 		{"proxy check URL", "proxy_check_url", `https://echo.example/\u0000`},
 		{"python interpreter", "python_interpreter", `/usr/bin/python3\u0000`},
-		{"notify base URL", "notify_public_base_url", `https://artex.example/\u0000`},
 		{"noise profile name", "noise_profile", `quiet\u0000`},
 		{"masked key", "brave_search_api_key", `__masked__\u0000`},
 		{"invalid UTF-8", "python_interpreter", "/usr/bin/python3\xff"},
@@ -186,13 +185,13 @@ func TestPutSettingsStoreFailureChangesNothing(t *testing.T) {
 		"constraints_inject_worker":false,"triage_min_confidence":0.9,"triage_profile_id":0,"noa_compaction":true,
 		"workers":8,"task_concurrency_enabled":true,"task_concurrency_limit":2,"python_interpreter":"/opt/python3",
 		"llm_record":true,"llm_pool_enabled":true,"llm_pool_bind_fallback":true,"agent_traffic_binding":false,
-		"traffic_capture":true,"web_search_enabled":true,"web_search_backend":"tavily","notify_enabled":false}`
+		"traffic_capture":true,"web_search_enabled":true,"web_search_backend":"tavily"}`
 
 	for _, key := range []string{
 		settingTrafficRetentionDays, settingNoiseProfile, settingConstraintsInjectPlanner, settingConstraintsInjectWorker,
 		settingTriageMinConfidence, settingTriageProfile, settingNoaCompaction, settingWorkers, settingConcurrencyLimit,
 		settingConcurrencyOn, settingPythonInterp, settingLLMRecord, settingLLMPoolOn, settingLLMPoolBindFallback,
-		settingAgentTrafficBinding, settingTrafficCapture, settingWebSearchOn, settingWebSearchBackend, settingNotifyEnabled,
+		settingAgentTrafficBinding, settingTrafficCapture, settingWebSearchOn, settingWebSearchBackend,
 	} {
 		t.Run(key, func(t *testing.T) {
 			egress.SetProfile(off)

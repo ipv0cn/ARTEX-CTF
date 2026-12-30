@@ -23,8 +23,8 @@ type ScopeEgress struct {
 // right now: its operator-approved company_scope domain and IP/CIDR rules. The
 // sandbox proxy reads task_scope_egress, so inventory written after this point
 // cannot widen an approved task. Assets and agent-written company_scope rows
-// (add_company_scope, ScopeSentry sync) are never copied: a worker controls
-// both, and the next operator approval would otherwise promote them.
+// (add_company_scope) are never copied: a worker controls both, and the next
+// operator approval would otherwise promote them.
 const snapshotCompanyEgressSQL = `
 INSERT INTO task_scope_egress(task_id, kind, value, company_id)
 SELECT $1, e.kind, e.value, e.company_id

@@ -29,7 +29,6 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/archivestore"
-	"github.com/Autumn-27/artex/cvss"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/egress"
 	"github.com/Autumn-27/artex/intercept"
@@ -73,8 +72,6 @@ type Server struct {
 	isolation     IsolationStatus
 	sandboxMode   string
 	sandboxClient SandboxClient // result of the startup isolation self-test (isolation.go); zero when not run
-
-	chatBridges *chatBridgeRunner // inbound chat bridges (issue #5); nil without PostgreSQL
 
 	// browser is the shared Chromium the operator can watch and take over
 	// (sharedbrowser.go); nil when turned off (-shared-browser=false).
@@ -429,18 +426,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		go s.runTrafficRetention(s.ctx)
 		s.seedPythonInterpreter()     // custom script tool: detect the python interpreter at boot and store it (only when empty)
 		go newScheduler(s).Run(s.ctx) // P3 trigger scheduling (scheduled/finding/goal events), custom agents only
-		// Vulnerability IM push delivery engine. Sits beside the Scheduler but independent: push latency demands (3s)
-		// differ from the triggers' business cadence, and neither's failures drag the other down — a stuck push must not affect agent triggers.
-		go newNotifier(s).Run(s.ctx)
-		// Inbound chat bridges: an operator drives ARTEX from a chat app. Off until a bridge is enabled,
-		// and only allowlisted chats are served; long polling only, so no inbound port is opened.
-		s.chatBridges = newChatBridgeRunner(m.pg)
-		s.chatBridges.handlers = s.chatBridgeHandlers
-		go s.chatBridges.Run(s.ctx)
-		if m.interceptor != nil {
-			go s.runChatBridgeApprovals(s.ctx) // approval requests pushed with Allow/Block buttons
-		}
-		logSink.SetDB(ctx, m.pg) // restore last 100 log rows and enable async persistence
+		logSink.SetDB(ctx, m.pg)      // restore last 100 log rows and enable async persistence
 	}
 	// precedence: persisted DB config > env.
 	if cfg, ok := s.loadLLMConfig(); ok {
@@ -1474,20 +1460,6 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/settings", perm.Authenticated, s.getSettings)
 	s.handle(mux, "PUT /api/settings", perm.Authenticated, s.putSettings)
 	s.handle(mux, "GET /api/settings/noise", perm.Authenticated, s.noiseStatus) // current noise profile + per-host counters (no reset)
-	// Vulnerability IM push. Channels are "multi-instance + per-instance filter rules" resources, so they get their own group of
-	// REST endpoints instead of being stuffed into the flat /api/settings key-value store.
-	s.handle(mux, "GET /api/notify/meta", perm.Authenticated, s.notifyMeta)
-	s.handle(mux, "GET /api/notify/channels", perm.Authenticated, s.notifyListChannels)
-	s.handle(mux, "POST /api/notify/channels", perm.Authenticated, s.notifyCreateChannel)
-	s.handle(mux, "PATCH /api/notify/channels/{id}", perm.Authenticated, s.notifyUpdateChannel)
-	s.handle(mux, "DELETE /api/notify/channels/{id}", perm.Authenticated, s.notifyDeleteChannel)
-	s.handle(mux, "POST /api/notify/channels/{id}/test", perm.Authenticated, s.notifyTestChannel)
-	s.handle(mux, "GET /api/notify/deliveries", perm.Authenticated, s.notifyListDeliveries)
-	s.handle(mux, "POST /api/notify/deliveries/{id}/retry", perm.Authenticated, s.notifyRetryDelivery)
-	// Inbound chat bridges, one per transport kind (telegram).
-	s.handle(mux, "GET /api/chat-bridges", perm.Authenticated, s.chatBridgeList)
-	s.handle(mux, "PUT /api/chat-bridges/{kind}", perm.Authenticated, s.chatBridgeSave)
-	s.handle(mux, "POST /api/chat-bridges/{kind}/test", perm.Authenticated, s.chatBridgeTest)
 	s.handle(mux, "POST /api/settings/web-search/test", perm.Authenticated, s.testWebSearch)
 	s.handle(mux, "POST /api/settings/global-proxy/test", perm.Authenticated, s.testGlobalProxy)
 	s.handle(mux, "GET /api/report", perm.Authenticated, s.getReport)
@@ -1557,12 +1529,6 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "DELETE /api/mcp/{id}", perm.Authenticated, s.pgDeleteMCP)
 	s.handle(mux, "GET /api/mcp/{id}/tools", perm.Authenticated, s.pgMCPTools)
 	s.handle(mux, "POST /api/mcp/{id}/refresh", perm.Authenticated, s.pgRefreshMCP)
-	// asset sync — ScopeSentry data source
-	s.handle(mux, "GET /api/sync/scopesentry/status", perm.Authenticated, s.syncSSStatus)
-	s.handle(mux, "POST /api/sync/scopesentry/datasource", perm.Authenticated, s.syncSSDatasource)
-	s.handle(mux, "GET /api/sync/scopesentry/projects", perm.Authenticated, s.syncSSProjects)
-	s.handle(mux, "GET /api/sync/scopesentry/tasks", perm.Authenticated, s.syncSSTasks)
-	s.handle(mux, "POST /api/sync/scopesentry/sync", perm.Authenticated, s.syncSSRun)
 	// Skill CRUD (filesystem)
 	s.handle(mux, "GET /api/skills", perm.Authenticated, s.fsListSkills)
 	s.handle(mux, "POST /api/skills", perm.Authenticated, s.fsCreateSkill)
@@ -3779,7 +3745,7 @@ func (s *Server) findingLineage(w http.ResponseWriter, r *http.Request) {
 }
 
 // patchFinding partially updates a finding: any subset of
-// {status, severity, name, vulnclass, report_state, cvss_vector}.
+// {status, severity, name, vulnclass, report_state}.
 // The id is the standalone findings-table id (DTO finding_id). Severity edits are
 // mirrored onto the originating exploration node so the per-task view stays in
 // sync. Returns the updated finding DTO.
@@ -3790,34 +3756,19 @@ func (s *Server) patchFinding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Status      *string         `json:"status"`
-		ReportState *string         `json:"report_state"`
-		Severity    *string         `json:"severity"`
-		Name        *string         `json:"name"`
-		VulnClass   *string         `json:"vulnclass"`
-		CVSSVector  *string         `json:"cvss_vector"` // "" clears the vector
-		CVSSScore   json.RawMessage `json:"cvss_score"`
-		CVSSRating  json.RawMessage `json:"cvss_rating"`
+		Status      *string `json:"status"`
+		ReportState *string `json:"report_state"`
+		Severity    *string `json:"severity"`
+		Name        *string `json:"name"`
+		VulnClass   *string `json:"vulnclass"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, 400, "bad json: "+err.Error())
 		return
 	}
-	if len(body.CVSSScore) > 0 || len(body.CVSSRating) > 0 {
-		writeErr(w, 400, "cvss_score and cvss_rating are computed from cvss_vector and cannot be set")
+	if body.Status == nil && body.ReportState == nil && body.Severity == nil && body.Name == nil && body.VulnClass == nil {
+		writeErr(w, 400, "nothing to update: provide status/severity/name/vulnclass/report_state")
 		return
-	}
-	if body.Status == nil && body.ReportState == nil && body.Severity == nil && body.Name == nil && body.VulnClass == nil && body.CVSSVector == nil {
-		writeErr(w, 400, "nothing to update: provide status/severity/name/vulnclass/report_state/cvss_vector")
-		return
-	}
-	if body.CVSSVector != nil && strings.TrimSpace(*body.CVSSVector) != "" {
-		canonical, err := cvss.Canonical(*body.CVSSVector)
-		if err != nil {
-			writeErr(w, 400, "bad cvss_vector: "+err.Error())
-			return
-		}
-		body.CVSSVector = &canonical
 	}
 	if body.Status != nil && !db.ValidFindingStatus(*body.Status) {
 		writeErr(w, 400, "bad status: "+*body.Status)
@@ -3845,15 +3796,14 @@ func (s *Server) patchFinding(w http.ResponseWriter, r *http.Request) {
 		}
 		*f.val = strings.TrimSpace(*f.val)
 	}
-	// Every field, the node mirror and the "status-change push event" land in one transaction, so an error leaves
-	// nothing half-applied. Event-registration failure does not affect the update, so it is only logged.
-	from, found, notified, err := s.m.pg.PatchFinding(r.Context(), id, db.FindingPatch{
+	// Every field, the node mirror and the status side effects land in one transaction, so an error leaves
+	// nothing half-applied.
+	from, found, err := s.m.pg.PatchFinding(r.Context(), id, db.FindingPatch{
 		Status:      body.Status,
 		ReportState: body.ReportState,
 		Severity:    body.Severity,
 		Name:        body.Name,
 		VulnClass:   body.VulnClass,
-		CVSSVector:  body.CVSSVector,
 	})
 	if err != nil {
 		if errors.Is(err, db.ErrTaskArchiveState) {
@@ -3866,9 +3816,6 @@ func (s *Server) patchFinding(w http.ResponseWriter, r *http.Request) {
 	if !found {
 		writeErr(w, 404, "finding not found")
 		return
-	}
-	if body.Status != nil && !notified && from != *body.Status {
-		log.Printf("[notify] status-change event not registered finding=%d %s→%s (status was updated)", id, from, *body.Status)
 	}
 	f, err := s.m.pg.GetFinding(id)
 	if err != nil {
@@ -3909,7 +3856,7 @@ func (s *Server) bulkPatchFindingStatus(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, 400, "no finding ids")
 		return
 	}
-	results, err := s.m.pg.SetFindingStatusesWithNotify(r.Context(), ids, body.Status)
+	results, err := s.m.pg.UpdateFindingStatuses(r.Context(), ids, body.Status)
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -5237,7 +5184,6 @@ func (s *Server) settingsPayloadContext(ctx context.Context) map[string]any {
 	if concLimit == 0 {
 		concLimit = defaultConcurrencyLimit // when off, still echo a sane default to the UI
 	}
-	limits := notifyLimits(s.m.pg)
 	var egressUpstreamProxyConfigured *bool
 	if s.sandboxMode == sandbox.ModeRequired && s.sandboxClient != nil {
 		hctx, cancel := context.WithTimeout(ctx, settingsSandboxHealthTimeout)
@@ -5283,37 +5229,9 @@ func (s *Server) settingsPayloadContext(ctx context.Context) map[string]any {
 		// Experimental: noa model-driven context compaction (default off). When on, noa takes over context
 		// compaction for the platform's four agent kinds, replacing built-in compaction; read once per run, applies to runs started afterwards.
 		"noa_compaction": s.m.NoaCompactionEnabled(),
-		// Vulnerability IM push global settings. Channels are standalone resources managed via /api/notify/*;
-		// only the three items that "apply to all channels" live here.
-		"notify_enabled":             s.m.pg.GetBool(settingNotifyEnabled, true),
-		"notify_public_base_url":     notifyPublicBaseURL(s.m.pg),
-		"notify_digest_interval_min": notifyDigestIntervalMin(s.m.pg),
-		// Render limits of IM messages; 0 = no truncation.
-		"notify_summary_max_runes": limits.SummaryRunes,
-		"notify_assets_max_shown":  limits.AssetsShown,
 		// Effective target noise profile (off by default): the stored setting, else ARTEX_NOISE_PROFILE.
 		"noise_profile": egress.CurrentProfile().Name,
 	}
-}
-
-// notifyPublicBaseURL reads the external address used in push backlinks.
-func notifyPublicBaseURL(pg *db.DB) string {
-	v, _, _ := pg.GetSetting(settingNotifyPublicBaseURL)
-	return v
-}
-
-// notifyDigestIntervalMin reads the digest interval (minutes), falling back to the default when invalid or unset.
-// Echo the default instead of an empty string so the UI can fill the effective value into the input.
-func notifyDigestIntervalMin(pg *db.DB) int {
-	v, ok, _ := pg.GetSetting(settingNotifyDigestMinutes)
-	if !ok {
-		return notifyDefaultDigestMinutes
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(v))
-	if err != nil || n <= 0 {
-		return notifyDefaultDigestMinutes
-	}
-	return n
 }
 
 // pgDetectPython re-runs interpreter detection, stores + returns it.
@@ -5373,7 +5291,6 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		TriageMinConfidence *float64 `json:"triage_min_confidence"`
 		// Experimental: noa context compaction switch (default off); read per run, applies to runs started afterwards, no agent rebuild needed.
 		NoaCompaction *bool `json:"noa_compaction"`
-		notifySettingsPatch
 		// Target noise profile: off|quiet|balanced|aggressive; null = unchanged. Applies to the next request, no agent rebuild.
 		NoiseProfile *string `json:"noise_profile"`
 	}
@@ -5404,7 +5321,6 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		{"global_proxy", req.GlobalProxy},
 		{"proxy_check_url", req.ProxyCheckURL},
 		{"python_interpreter", req.PythonInterp},
-		{"notify_public_base_url", req.PublicBaseURL},
 		{"noise_profile", req.NoiseProfile},
 	} {
 		if f.value != nil && strings.ContainsRune(*f.value, 0) {
@@ -5426,11 +5342,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 			proxyCheckURL = u.String()
 		}
 	}
-	values, err := req.notifySettingsPatch.values()
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
+	var values map[string]string
 	// Validated before any other field is written, so a bad value changes nothing.
 	var noise egress.Profile
 	if req.NoiseProfile != nil {

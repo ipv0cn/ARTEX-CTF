@@ -23,9 +23,9 @@ const (
 	maxIngestBodySize = 256 << 10 // 256 KiB per body
 )
 
-// ingestTraffic accepts exchanges captured outside the MITM proxy (currently
-// the browser extension) into the global traffic store, so operator-driven
-// authenticated browsing becomes evidence the same way proxy traffic is.
+// ingestTraffic accepts exchanges captured outside the MITM proxy (the external
+// ingest endpoint) into the global traffic store, so externally captured
+// traffic becomes evidence the same way proxy traffic is.
 func (s *Server) ingestTraffic(w http.ResponseWriter, r *http.Request) {
 	tr := s.m.Traffic()
 	if tr == nil {

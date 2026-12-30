@@ -116,10 +116,8 @@ Repeat the prebuild and validity check before restarting.
 | `egress` | Noise governor | Per-host token bucket, jitter, concurrency caps, 429/503 backoff; default profile is strict passthrough |
 | `llmpool` / `llmrec` | Provider pool / recorder | Rotation, health, usage + raw wire capture |
 | `mcphttp` | MCP client | HTTP/SSE transport for configured MCP servers |
-| `notify` | Outbound notifications | Email, webhook, Telegram, Slack, Microsoft Teams, Feishu, DingTalk, WeCom with masking and SSRF guards |
 | `report` | Deliverables | Markdown, CSV and JSON rendering of findings |
 | `sidequestion` | Operator Q&A | Asks a human mid-run and suspends intent until answered |
-| `chatbridge` | Inbound chat operations | Telegram long-poll commands and remote approval buttons (one-time nonces) |
 | `archivestore` | S3-compatible cold archive client | Optional backend for task archives; the default `local` archive path does not call it |
 | `cvss` | CVSS v3.1 scoring | Base vector parsing and scoring used by findings/reporting |
 | `telemetry` | Tracing | Opt-in OTLP/HTTP trace export (`OTEL_*`, off by default) |

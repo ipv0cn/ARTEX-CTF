@@ -261,7 +261,7 @@ func TestDecoyGoalRevalidationAndExplicitProofSelection(t *testing.T) {
 		})
 		t.Cleanup(func() { d.SetDecoyTrafficChecker(nil) })
 
-		if _, found, _, err := d.SetFindingStatusWithNotify(ctx, fidClean, FindingFalsePositive); err != nil || !found {
+		if _, found, err := d.UpdateFindingStatus(ctx, fidClean, FindingFalsePositive); err != nil || !found {
 			t.Fatalf("invalidate clean finding: found=%v err=%v", found, err)
 		}
 		assertGoal(t, fx, "open")

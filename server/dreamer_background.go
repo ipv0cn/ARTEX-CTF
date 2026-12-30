@@ -19,8 +19,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/chatbridge"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/internal/textsafe"
 	"github.com/Autumn-27/artex/llmpolicy"
 	"github.com/Autumn-27/norma/llm"
 )
@@ -189,7 +189,7 @@ func dreamerMaskSecrets(text string, secrets []string, truncated bool) string {
 	for i, sp := range spans {
 		if i == 0 || sp[0] >= end {
 			out.WriteString(norm[end:sp[0]])
-			out.WriteString(chatbridge.Redacted)
+			out.WriteString(textsafe.Redacted)
 		}
 		end = max(end, sp[1])
 	}
@@ -204,7 +204,7 @@ func dreamerMaskSecrets(text string, secrets []string, truncated bool) string {
 func dreamerProjectActivityText(detail string, secrets []string) string {
 	truncated := utf8.RuneCountInString(detail) > dreamerReadRunes
 	text := dreamerMaskSecrets(detail, secrets, truncated)
-	text = agent.NeutraliseDataMarker(chatbridge.SafeText(text, secrets, 0))
+	text = agent.NeutraliseDataMarker(textsafe.SafeText(text, secrets, 0))
 	if truncated {
 		// The read can end inside a secret not in task_credentials (e.g. a
 		// pattern-matched token). Drop the final cleaned line or tail.
@@ -674,7 +674,7 @@ func (s *Server) dreamerSnapshot(ctx context.Context, t *Task) (agent.DreamerSna
 	// a secret, and one before the neutralising could grow beyond the limits.
 	clean := func(text string) string {
 		text = dreamerMaskSecrets(text, secrets, false)
-		return agent.NeutraliseDataMarker(chatbridge.SafeText(text, secrets, 0))
+		return agent.NeutraliseDataMarker(textsafe.SafeText(text, secrets, 0))
 	}
 	appendSource := func(source agent.DreamerSource, window int) bool {
 		if source.Text == "" || source.Origin == "dreamer" {

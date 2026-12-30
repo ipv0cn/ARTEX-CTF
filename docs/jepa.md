@@ -29,7 +29,7 @@ This is an optional service, and it is off by default. Without it ARTEX runs exa
 
 An invalid value is a startup error.
 
-**Start with `shadow` and `ARTEX_JEPA_RECORD=true`.** This is the recommended first mode: the panel records the archive a model is trained on, compares every prediction with what happened, and nothing acts on the result. The Helm chart keeps recording by default when the sidecar is enabled; with Compose, set `ARTEX_JEPA_RECORD=true` explicitly because the overlay now defaults recording to `false`. Switch to `active` only once a model is trained and the calibration of a few tasks reads well (see [Status](#status)).
+**Start with `shadow` and `ARTEX_JEPA_RECORD=true`.** This is the recommended first mode: the panel records the archive a model is trained on, compares every prediction with what happened, and nothing acts on the result. The Compose overlay defaults recording to `false`, so set `ARTEX_JEPA_RECORD=true` explicitly. Switch to `active` only once a model is trained and the calibration of a few tasks reads well (see [Status](#status)).
 
 `active` changes nothing while the model is untrained. As long as the service answers "untrained" (no checkpoint, or one it could not load), the panel raises no hint and holds no call, in `active` exactly as in `shadow`: it only counts the exchanges it saw.
 
@@ -161,30 +161,6 @@ Take the SHA-256 from where the checkpoint is published, not from the same downl
 
 The command says what it did on one line and never prints the URL.
 
-## Kubernetes (Helm)
-
-Set `jepa.enabled: true`. The chart then needs:
-
-- `ARTEX_JEPA_TOKEN` in the Secret named by `existingSecret` (at least 16 characters, without `$(` or `${`). The chart never takes the token as a value.
-- `images.jepa`: releases publish the image as `ghcr.io/baarai/artex-jepa`, starting with the first release that has the sidecar, and `images.tag` applies to it. For an older tag, or your own build of `docker/Dockerfile.jepa`, set its repository with a tag or digest.
-- `persistence.jepa`: the checkpoint claim (`existingClaim`, or `size` and `storageClass` for a new one, 1Gi by default), mounted read-only at `/data/jepa`.
-
-The chart adds a Deployment and a ClusterIP Service `<release>-jepa` on port 8790, scheduled on the panel's node, running as uid 10002 with a read-only root filesystem and every capability dropped. The panel gets `ARTEX_JEPA_MODE` (`jepa.mode`, `shadow` by default, or `active`), `ARTEX_JEPA_URL`, `ARTEX_JEPA_TOKEN` and `ARTEX_JEPA_RECORD` (`jepa.record`, `true` by default). `ARTEX_JEPA_TIMEOUT` and the two thresholds can be set in `panel.env`; the schema refuses there the names the chart sets. With `networkPolicy.enabled` (the default) a NetworkPolicy lets only the panel pods reach the sidecar on 8790 and gives it no egress, and the panel's egress rules gain exactly that one destination. With `networkPolicy.enabled: false` the sidecar, like the panel and the database, is not network-restricted.
-
-**Published weights.** Set both `jepa.weights.url` and `jepa.weights.sha256` (both empty by default; the chart refuses one without the other, and any URL that is not `https://`). The chart then adds:
-
-- a one-off Job, `<release>-jepa-fetch-<digest>`, that runs the same command as `jepa-fetch` above, as uid 10002, on the panel's node, with the checkpoint claim mounted read-write. Its name carries a digest of its pod: other weights, or another image, make a new Job on the next `helm upgrade`.
-- with `networkPolicy.enabled`, a NetworkPolicy for the pods of that Job only: nothing in, and out only cluster DNS and TCP 443 on public addresses. Its address blocks are stricter than the panel's, which leave the private ranges outside the cluster open. Besides the metadata endpoints and the cluster and API server addresses, they except every range a task's egress proxy is kept away from: the private, shared, loopback, link-local, multicast and reserved IPv4 ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16` among them) and `sandbox.proxyDeniedCIDRs`, the NAT64 form of each, and in IPv6 the loopback, link-local and unique local addresses (`fc00::/7`) and the whole local-use NAT64 prefix (`64:ff9b:1::/48`). A checkpoint served from a private address is therefore out of reach of the Job, and so is an IPv4-only host on a cluster whose NAT64 uses the local-use prefix: copy the file onto the claim yourself. A URL on another port is not reachable.
-- an init container on the sidecar that waits for the checkpoint file, so that the service starts with the weights loaded. It downloads nothing.
-
-The download is not an init container of the sidecar on purpose: a NetworkPolicy applies to a whole pod, so that would have opened the internet to the scoring service as well. The sidecar's own policy is the same with or without weights: only the panel in, nothing out.
-
-The pod of the Job has one container and ends with the command. It runs on the panel's node, like the sidecar, so a ReadWriteOnce checkpoint claim serves both: the two pods mount it together on that node, and the Job does not have to release it first. A `ReadWriteOncePod` claim given as `persistence.jepa.existingClaim` does not fit `jepa.weights`, since the two pods cannot hold it at once.
-
-While the Job has not installed the file, the sidecar pod stays in `Init` and the panel treats it as down, which never blocks a task. `helm install --wait` waits for the download too. If the Job fails (`kubectl logs job/<name>` gives the reason on one line), correct the values, or empty them to start untrained. A checkpoint that is already on the claim is kept, so setting `jepa.weights` on a release that has a trained model changes nothing. The URL shows in the Job: do not use a signed or secret URL.
-
-The chart does not run the trainer. Run it as a one-off pod on the panel's node, with no network, that mounts the panel's data claim read-only with `subPath: jepa` and the checkpoint claim read-write, and runs as uid 0 and gid 10002 with every capability dropped (the archive belongs to root), ending with `chmod 0640` on the checkpoint as the Compose job does. Then restart the sidecar (`kubectl rollout restart deploy/<release>-jepa`).
-
 ## Status
 
 Two read-only endpoints, both needing an authenticated session:
@@ -207,4 +183,4 @@ The counters and the calibration are gathered in memory and added to their table
 
 ## Turning it off
 
-Set `ARTEX_JEPA_MODE=off` (or leave it unset) and the panel never calls the service; `ARTEX_JEPA_RECORD=false` (the default) stops the archive. To remove the sidecar, run the base compose file without `docker-compose.jepa.yml` (`docker compose up -d --remove-orphans` also removes the `jepa` container), or set `jepa.enabled: false` in Helm. The `jepa-model` volume, the checkpoint claim (kept on uninstall) and `./data/jepa` stay until you delete them.
+Set `ARTEX_JEPA_MODE=off` (or leave it unset) and the panel never calls the service; `ARTEX_JEPA_RECORD=false` (the default) stops the archive. To remove the sidecar, run the base compose file without `docker-compose.jepa.yml` (`docker compose up -d --remove-orphans` also removes the `jepa` container). The `jepa-model` volume and `./data/jepa` stay until you delete them.

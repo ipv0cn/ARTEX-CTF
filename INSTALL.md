@@ -125,10 +125,6 @@ not the console afterwards.
   [Compose stack from the prebuilt image](README.md#compose-stack-from-the-prebuilt-image).
 - One-click script: `./install.sh` writes `.env`, builds the images and starts the stack (option
   **1) all-Docker**). The script's local build branch is best effort only.
-- Kubernetes: the Helm chart in [`deploy/helm/artex`](deploy/helm/artex/README.md) runs the panel,
-  PostgreSQL and the sandbox runner with its Kubernetes backend: each task runs in its own pods, and
-  no container runtime socket is mounted. It needs Kubernetes 1.31 or later, a CNI that enforces
-  NetworkPolicy and images of 0.7.2 or later.
 - Prebuilt binaries, release archives and building the binary from source still live in the
   repository but are **not supported**: see
   [Other installation paths (unsupported)](README.md#other-installation-paths-unsupported) if you

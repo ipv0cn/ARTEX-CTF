@@ -20,9 +20,8 @@ func TestMgmtAPI(t *testing.T) {
 	if m.pg == nil {
 		db.SkipNoPG(t)
 	}
-	// New starts the notifier and task-archive workers on context.Background();
-	// closing the pool stops them from claiming later tests' digest batches
-	// and archive jobs.
+	// New starts the task-archive workers on context.Background();
+	// closing the pool stops them from claiming later tests' archive jobs.
 	defer m.Close()
 	td := t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())

@@ -181,8 +181,8 @@ func TestSetFindingStatusMirrorsNodePayload(t *testing.T) {
 		t.Fatalf("payload status=%v payload=%s", p["status"], payload)
 	}
 
-	if _, found, _, err := d.SetFindingStatusWithNotify(context.Background(), fid, FindingConfirmed); err != nil || !found {
-		t.Fatalf("SetFindingStatusWithNotify: found=%v err=%v", found, err)
+	if _, found, err := d.UpdateFindingStatus(context.Background(), fid, FindingConfirmed); err != nil || !found {
+		t.Fatalf("UpdateFindingStatus: found=%v err=%v", found, err)
 	}
 	if err := d.QueryRow(`SELECT payload FROM exploration_nodes WHERE id=$1`, nodeID).Scan(&payload); err != nil {
 		t.Fatal(err)
@@ -222,7 +222,6 @@ func TestFindingReportState(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = d.Exec(`DELETE FROM notification_events WHERE finding_id IN ($1,$2)`, fid, second)
 		_, _ = d.DeleteFinding(fid)
 		_, _ = d.DeleteFinding(second)
 	})

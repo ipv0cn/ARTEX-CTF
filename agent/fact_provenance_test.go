@@ -302,7 +302,7 @@ func TestProveGoalAllowsRiskAcceptedFinding(t *testing.T) {
 	goal := addGuardNode(t, s, db.KindGoal, map[string]any{"text": "prove auth bypass"}, "open")
 	rec := seedProvenFinding(t, d, task, "ex-risk-1", "https://risk.example.test/admin",
 		[]int64{seedFindingAsset(t, d, task, "https://risk.example.test/admin")})
-	if _, _, _, err := d.SetFindingStatusWithNotify(context.Background(), rec.FindingID, db.FindingRiskAccepted); err != nil {
+	if _, _, err := d.UpdateFindingStatus(context.Background(), rec.FindingID, db.FindingRiskAccepted); err != nil {
 		t.Fatal(err)
 	}
 	tsx := NewToolSet(s, "planner")

@@ -29,7 +29,7 @@ The worker integration and health report share three prerequisites.
 After #1396, these changes can land in either order.
 
 - [#1394](https://github.com/BaaRai/ARTEX/pull/1394) covers runner configuration,
-  Docker and Kubernetes, diagnostics, Helm and Compose.
+  Docker and Kubernetes, diagnostics and Compose.
 - [#1398](https://github.com/BaaRai/ARTEX/pull/1398) adds this guide and reports
   the configured mode, runner ABI and base permissions in [runner health](#runner-health).
 
@@ -165,8 +165,8 @@ the runner likewise says nothing conclusive about a remote worker. If the
 report can show the runner ABI and base paths with an empty mode. Setting
 the variable alone does not enable confinement on either backend.
 
-`ARTEX_LANDLOCK` on `artex-runner` (forwarded from `.env` by the compose files,
-and the `sandbox.landlock` value in the Helm chart) selects one of three modes:
+`ARTEX_LANDLOCK` on `artex-runner` (forwarded from `.env` by the compose files)
+selects one of three modes:
 
 | Mode | On a kernel or runtime that can enforce | On one that cannot |
 |---|---|---|
@@ -347,10 +347,6 @@ processes and interactive tmux sessions were started under the old policy.
    Compose changes into your local copy so the runner receives `ARTEX_LANDLOCK`
    from `.env`.
    Pulling new images alone leaves the old Compose settings in place.
-   On Kubernetes, upgrade the Helm release in the same
-   step: the chart's admission policy allows the worker's `artex.landlock`
-   annotation, and a new runner against the previous chart would have its worker
-   pods rejected by the API server.
 2. Existing workers are replaced automatically at their task's next command: a
    worker created before the mode was recorded (or by another mode) is not
    reusable, and `/workspace` survives the replacement. A task's interactive

@@ -572,9 +572,9 @@ func KubeConfigFromEnv() (KubeConfig, error) {
 	return cfg, nil
 }
 
-// kubeSELinuxLevelRE matches the MCS levels the chart admits
-// (sandbox.selinuxLevel in deploy/helm/artex): s0 and two categories in
-// c0..c1023, without leading zeros, so equal strings are equal categories.
+// kubeSELinuxLevelRE matches the MCS levels the Kubernetes backend admits:
+// s0 and two categories in c0..c1023, without leading zeros, so equal strings
+// are equal categories.
 var kubeSELinuxLevelRE = regexp.MustCompile(`^s0:(c(?:[0-9]|[1-9][0-9]{1,2}|10[01][0-9]|102[0-3])),(c(?:[0-9]|[1-9][0-9]{1,2}|10[01][0-9]|102[0-3]))$`)
 
 func sha256Hex(s string) string {
@@ -824,7 +824,7 @@ func (b *KubernetesBackend) prepareDirs(taskID string) {
 	for _, dir := range []string{filepath.Join(b.cfg.WorkspaceRoot, taskID), filepath.Join(b.cfg.AuditRoot, taskID)} {
 		if err := os.MkdirAll(dir, 0o775); err != nil {
 			if os.IsPermission(err) {
-				log.Printf("[runner] mkdir %s: %v (SELinux enforcing on the node? set sandbox.selinuxLevel in the Helm chart)", dir, err)
+				log.Printf("[runner] mkdir %s: %v (SELinux enforcing on the node? check ARTEX_KUBE_SELINUX_LEVEL)", dir, err)
 			} else {
 				log.Printf("[runner] mkdir %s: %v", dir, err)
 			}
@@ -1110,7 +1110,7 @@ func proxyPorts() []any {
 // before any pod, removes them only once the pods are gone (Delete,
 // cleanupTask), re-applies them for adopted tasks, and waitNetworkReady proves
 // the worker's egress deny is in effect before the first command runs. A
-// namespace default-deny (the Helm chart ships one) is extra defence in depth.
+// namespace default-deny is extra defence in depth.
 //
 // workerPolicyObj lets the task's worker reach only its own proxy.
 func (b *KubernetesBackend) workerPolicyObj(name string, kt *kubeTask) map[string]any {

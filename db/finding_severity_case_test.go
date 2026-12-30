@@ -4,17 +4,18 @@ import (
 	"context"
 	"fmt"
 	"testing"
-
-	"github.com/Autumn-27/artex/notify"
 )
 
 // A model can write the severity of report_finding as "High" or " critical ".
 // The finding must be stored with the canonical lowercase level, or the
-// severity counters and every min_severity notification channel skip it.
+// severity counters and severity filters silently skip it.
 func TestRecordFindingStoresCanonicalSeverity(t *testing.T) {
-	d := notifyTestDB(t)
+	d, err := Open(testDSN(t))
+	if err != nil {
+		SkipPGUnavailable(t, err)
+	}
+	t.Cleanup(func() { d.Close() })
 	ctx := context.Background()
-	ch := newTestChannel(t, d, notify.KindDingTalk, NotifyModeRealtime, `{"min_severity":"high"}`)
 
 	tk, err := d.CreateTask("severity case test", "goal", nil, 0, 0)
 	if err != nil {
@@ -28,10 +29,7 @@ func TestRecordFindingStoresCanonicalSeverity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		_, _ = d.Exec(`DELETE FROM notification_events WHERE finding_id=$1`, f.FindingID)
-		_, _ = d.DeleteFinding(f.FindingID)
-	})
+	t.Cleanup(func() { _ = d.DeleteFinding(f.FindingID) })
 
 	var severity string
 	if err := d.QueryRow(`SELECT severity FROM findings WHERE id=$1`, f.FindingID).Scan(&severity); err != nil {
@@ -39,17 +37,6 @@ func TestRecordFindingStoresCanonicalSeverity(t *testing.T) {
 	}
 	if severity != SeverityHigh {
 		t.Fatalf("stored severity = %q, want %q", severity, SeverityHigh)
-	}
-	if _, _, err := d.FanOutPendingEvents(ctx, 1000); err != nil {
-		t.Fatal(err)
-	}
-	var deliveries int
-	if err := d.QueryRow(`SELECT count(*) FROM notification_deliveries dl JOIN notification_events ev ON ev.id=dl.event_id
-WHERE dl.channel_id=$1 AND ev.finding_id=$2`, ch.ID, f.FindingID).Scan(&deliveries); err != nil {
-		t.Fatal(err)
-	}
-	if deliveries != 1 {
-		t.Fatalf("a high finding must reach the min_severity=high channel, got %d deliveries", deliveries)
 	}
 
 	moderate, err := d.Exploration(tk.ExplorationID).RecordFinding(ctx, RecordFindingInput{
@@ -59,10 +46,7 @@ WHERE dl.channel_id=$1 AND ev.finding_id=$2`, ch.ID, f.FindingID).Scan(&deliveri
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		_, _ = d.Exec(`DELETE FROM notification_events WHERE finding_id=$1`, moderate.FindingID)
-		_, _ = d.DeleteFinding(moderate.FindingID)
-	})
+	t.Cleanup(func() { _ = d.DeleteFinding(moderate.FindingID) })
 	var moderateSeverity string
 	if err := d.QueryRow(`SELECT severity FROM findings WHERE id=$1`, moderate.FindingID).Scan(&moderateSeverity); err != nil {
 		t.Fatal(err)

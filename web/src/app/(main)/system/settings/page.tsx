@@ -420,7 +420,7 @@ export default function SystemSettingsPage() {
               }
               <br />
               {rich(
-                "On by default. Turning this off stops agent and proxy recording. The agent does <b>not</b> receive proxy configuration or traffic tools, and the prompt contains <b>no</b> proxy-related content. Agents are rebuilt immediately after switching. If you started a capture in the browser extension, press Stop in the extension as well.",
+                "On by default. Turning this off stops agent and proxy recording. The agent does <b>not</b> receive proxy configuration or traffic tools, and the prompt contains <b>no</b> proxy-related content. Agents are rebuilt immediately after switching.",
               )}
             </CardDescription>
           </CardHeader>

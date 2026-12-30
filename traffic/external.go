@@ -13,10 +13,9 @@ import (
 )
 
 // ExternalExchange is one captured request/response pair handed in from
-// outside the MITM proxy (currently the browser-extension ingest endpoint).
-// Header maps are lowercased-name oriented on the extension side but any
-// casing is accepted; bodies are raw text (binary capture is skipped by the
-// extension, not handled here).
+// outside the MITM proxy (the external ingest endpoint).
+// Header maps are commonly lowercased by callers but any casing is accepted;
+// bodies are raw text (binary capture is not handled here).
 type ExternalExchange struct {
 	Method          string            `json:"method"`
 	URL             string            `json:"url"`
@@ -168,7 +167,7 @@ func toHeaderMap(flat map[string]string) map[string][]string {
 }
 
 func externalContentType(headers map[string]string) string {
-	// Prefer the extension's exact lowercase convention, preserving main's
+	// Prefer the exact lowercase convention, preserving main's
 	// behavior when duplicate spellings exist. Otherwise use the first
 	// case-insensitive match in sorted key order for deterministic conflicts.
 	if value, ok := headers["content-type"]; ok {

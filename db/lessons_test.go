@@ -952,7 +952,7 @@ func TestDispositionChangeExtractsLessons(t *testing.T) {
 	pos := findLessonByAction(t, d, task.ID, "positive", "Confirmed", label)
 	t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM rsi_lessons WHERE id=$1`, pos.ID) })
 
-	if _, _, _, err := d.SetFindingStatusWithNotify(context.Background(), fid, FindingFalsePositive); err != nil {
+	if _, _, err := d.UpdateFindingStatus(context.Background(), fid, FindingFalsePositive); err != nil {
 		t.Fatal(err)
 	}
 	status, support := lessonStatusSupport(t, d, pos.ID)
@@ -1486,11 +1486,22 @@ func lessonStatusSupport(t *testing.T, d *DB, lessonID int64) (status string, su
 	return status, support
 }
 
+// lessonTestDB opens the shared test database for the lessons tests.
+func lessonTestDB(t *testing.T) *DB {
+	t.Helper()
+	d, err := Open(testDSN(t))
+	if err != nil {
+		SkipPGUnavailable(t, err)
+	}
+	t.Cleanup(func() { d.Close() })
+	return d
+}
+
 // Re-confirming a previously withdrawn finding must NOT clear withdrawn_at on
 // the old evidence row: the withdrawal row stays for history and re-confirmation
 // inserts a new live row (#269).
 func TestReconfirmingFindingPreservesWithdrawalHistory(t *testing.T) {
-	d := notifyTestDB(t)
+	d := lessonTestDB(t)
 	ctx := context.Background()
 
 	task, err := d.CreateTaskWithOptions("withdraw-history", "test withdrawal history", TaskCreateOptions{})
@@ -1517,7 +1528,7 @@ func TestReconfirmingFindingPreservesWithdrawalHistory(t *testing.T) {
 	})
 
 	// 1. Confirm -> positive lesson created with 1 live evidence row.
-	if _, _, _, err := d.SetFindingStatusWithNotify(ctx, fid, FindingConfirmed); err != nil {
+	if _, _, err := d.UpdateFindingStatus(ctx, fid, FindingConfirmed); err != nil {
 		t.Fatal(err)
 	}
 	var lessonID, firstRowID int64
@@ -1529,7 +1540,7 @@ func TestReconfirmingFindingPreservesWithdrawalHistory(t *testing.T) {
 	}
 
 	// 2. Flip to false_positive -> firstRowID gets withdrawn_at set.
-	if _, _, _, err := d.SetFindingStatusWithNotify(ctx, fid, FindingFalsePositive); err != nil {
+	if _, _, err := d.UpdateFindingStatus(ctx, fid, FindingFalsePositive); err != nil {
 		t.Fatal(err)
 	}
 	var withdrawnAt1 sql.NullTime
@@ -1541,7 +1552,7 @@ func TestReconfirmingFindingPreservesWithdrawalHistory(t *testing.T) {
 	}
 
 	// 3. Re-confirm -> old withdrawal row stays untouched, new live row is inserted.
-	if _, _, _, err := d.SetFindingStatusWithNotify(ctx, fid, FindingConfirmed); err != nil {
+	if _, _, err := d.UpdateFindingStatus(ctx, fid, FindingConfirmed); err != nil {
 		t.Fatal(err)
 	}
 	var withdrawnAt2 sql.NullTime
@@ -1585,7 +1596,7 @@ func TestReconfirmingFindingPreservesWithdrawalHistory(t *testing.T) {
 // rolls back atomically so the DB never ends up with a flipped finding status
 // and a stale selectable lesson.
 func TestLessonExtractionFailureRollsBackStatusAndRetest(t *testing.T) {
-	d := notifyTestDB(t)
+	d := lessonTestDB(t)
 	ctx := context.Background()
 
 	task, err := d.CreateTaskWithOptions("lesson-tx-rollback", "test lesson extraction tx rollback", TaskCreateOptions{})
@@ -1612,7 +1623,7 @@ func TestLessonExtractionFailureRollsBackStatusAndRetest(t *testing.T) {
 	})
 
 	// Seed a confirmed finding and its positive lesson.
-	if _, _, _, err := d.SetFindingStatusWithNotify(ctx, fid, FindingConfirmed); err != nil {
+	if _, _, err := d.UpdateFindingStatus(ctx, fid, FindingConfirmed); err != nil {
 		t.Fatal(err)
 	}
 	var posLessonID int64
@@ -1629,7 +1640,7 @@ func TestLessonExtractionFailureRollsBackStatusAndRetest(t *testing.T) {
 
 	// 1. Single status path: failure during lesson extraction rolls back status.
 	lessonSyncTxTestHook = func(ctx context.Context, tx *sql.Tx, taskID int64) error { return injected }
-	if _, _, _, err := d.SetFindingStatusWithNotify(ctx, fid, FindingFalsePositive); !errors.Is(err, injected) {
+	if _, _, err := d.UpdateFindingStatus(ctx, fid, FindingFalsePositive); !errors.Is(err, injected) {
 		t.Fatalf("single status err=%v, want %v", err, injected)
 	}
 	f, err := d.GetFinding(fid)
@@ -1644,7 +1655,7 @@ func TestLessonExtractionFailureRollsBackStatusAndRetest(t *testing.T) {
 	}
 
 	// 2. Bulk status path: failure during lesson extraction rolls back status.
-	if _, err := d.SetFindingStatusesWithNotify(ctx, []int64{fid}, FindingFalsePositive); !errors.Is(err, injected) {
+	if _, err := d.UpdateFindingStatuses(ctx, []int64{fid}, FindingFalsePositive); !errors.Is(err, injected) {
 		t.Fatalf("bulk status err=%v, want %v", err, injected)
 	}
 	f, err = d.GetFinding(fid)
@@ -1691,7 +1702,7 @@ func TestLessonExtractionFailureRollsBackStatusAndRetest(t *testing.T) {
 
 	// 4. Once extraction succeeds, the status flip and lesson retirement commit together.
 	lessonSyncTxTestHook = nil
-	if _, _, _, err := d.SetFindingStatusWithNotify(ctx, fid, FindingFalsePositive); err != nil {
+	if _, _, err := d.UpdateFindingStatus(ctx, fid, FindingFalsePositive); err != nil {
 		t.Fatal(err)
 	}
 	f, err = d.GetFinding(fid)

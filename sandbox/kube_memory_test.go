@@ -137,7 +137,7 @@ func TestKubeWorkerMemoryMismatchBeforeCapture(t *testing.T) {
 	f.mu.Unlock()
 	req := execReq("true")
 	ca, _ := testCert(t, true)
-	req.Capture = &ExecCapture{CACertPEM: ca, Token: "chart-token-1"}
+	req.Capture = &ExecCapture{CACertPEM: ca, Token: "capture-token-1"}
 	if _, err := b.Exec(t.Context(), "task", req); !errors.Is(err, ErrBadRequest) {
 		t.Fatalf("unknown profile: %v", err)
 	}

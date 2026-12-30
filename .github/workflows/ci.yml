@@ -11,7 +11,7 @@ on:
 
 # Supersede older commits of the same PR at workflow level. Push runs on
 # main cancel per-area at the job level so a docs-only push never cancels
-# an in-flight Go/web/helm run whose paths-filter would skip it.
+# an in-flight Go/web run whose paths-filter would skip it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -40,7 +40,6 @@ jobs:
       web: ${{ steps.filter.outputs.web }}
       python: ${{ steps.filter.outputs.python }}
       shell: ${{ steps.filter.outputs.shell }}
-      helm: ${{ steps.filter.outputs.helm }}
       jepa: ${{ steps.filter.outputs.jepa }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,7 +56,6 @@ jobs:
               - '**'
               - '!web/**'
               - '!docs/**'
-              - '!extension/**'
               - '!scripts/benchmark/**'
               - '!*.md'
             go_mod:
@@ -66,19 +64,10 @@ jobs:
               - '.github/workflows/ci.yml'
             web:
               - 'web/**'
-              - 'extension/**'
               - '.github/**'
             python:
               - '**/*.py'
               - 'scripts/benchmark/**'
-              - '.github/**'
-            # The chart, and the backend whose objects its admission policies admit.
-            helm:
-              - 'deploy/helm/**'
-              - 'sandbox/**'
-              - 'cmd/artex-runner/**'
-              - 'go.mod'
-              - 'go.sum'
               - '.github/**'
             # The world model sidecar, and the wire fixtures it shares with the Go client.
             jepa:
@@ -416,7 +405,7 @@ jobs:
       # shellcheck is preinstalled on the ubuntu runners. -S warning: the scripts
       # currently have only info-level notes (e.g. intentional A && B || C
       # chains in update.sh), so fail on warnings.
-      - run: shellcheck -S warning install.sh update.sh start.sh build.sh scripts/backup.sh scripts/test-backup-env.sh scripts/rotate-secrets.sh scripts/test-rotate-secrets.sh scripts/verify.sh scripts/reset-password.sh scripts/extract-changelog-section.sh scripts/test-extract-changelog-section.sh .github/scripts/bot.sh scripts/test-bot-context.sh scripts/test-bot-mention.sh scripts/test-start-sh.sh scripts/test-docker-sock.sh scripts/test-runner-token.sh scripts/test-verify.sh scripts/test-build-packaging.sh deploy/helm/test/check.sh deploy/helm/test/e2e-k3d.sh scripts/test-reset-password.sh
+      - run: shellcheck -S warning install.sh update.sh start.sh build.sh scripts/backup.sh scripts/test-backup-env.sh scripts/rotate-secrets.sh scripts/test-rotate-secrets.sh scripts/verify.sh scripts/reset-password.sh scripts/extract-changelog-section.sh scripts/test-extract-changelog-section.sh .github/scripts/bot.sh scripts/test-bot-context.sh scripts/test-bot-mention.sh scripts/test-start-sh.sh scripts/test-docker-sock.sh scripts/test-runner-token.sh scripts/test-verify.sh scripts/test-build-packaging.sh scripts/test-reset-password.sh
       - run: bash scripts/test-verify.sh
       - run: bash scripts/test-backup-env.sh
       - run: bash scripts/test-rotate-secrets.sh
@@ -439,84 +428,6 @@ jobs:
       # get an answer to a question nobody asked.
       - run: bash scripts/test-bot-mention.sh
 
-  # The Helm chart without a cluster (deploy/helm/test/check.sh): lint, render
-  # and schema checks for each supported Kubernetes minor, the inputs the chart
-  # refuses, and its admission policies evaluated against every request
-  # sandbox/kube.go makes. The k3d end-to-end test (e2e-k3d.sh) is run by hand.
-  helm:
-    needs: changes
-    if: ${{ !cancelled() && github.event_name != 'schedule' && (github.event_name == 'workflow_dispatch' || needs.changes.result != 'success' || needs.changes.outputs.helm == 'true') }}
-    concurrency:
-      group: ${{ github.workflow }}-helm-${{ github.event_name == 'push' && github.ref || github.run_id }}
-      cancel-in-progress: ${{ github.event_name == 'push' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      # Checked against digests pinned here, not against a checksums file
-      # downloaded with the archive (see the Dockerfile tools stage).
-      HELM_VERSION: v4.3.2
-      HELM_SHA256: d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
-      KUBECONFORM_VERSION: v0.8.0
-      KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            deploy/helm/test/chartcheck/go.sum
-      - name: Cache helm and kubeconform archives
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ${{ runner.temp }}/helm-tools/helm-${{ env.HELM_VERSION }}.tgz
-            ${{ runner.temp }}/helm-tools/kubeconform-${{ env.KUBECONFORM_VERSION }}.tgz
-          key: helm-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.HELM_VERSION }}-${{ env.HELM_SHA256 }}-${{ env.KUBECONFORM_VERSION }}-${{ env.KUBECONFORM_SHA256 }}
-      - name: install helm and kubeconform
-        run: |
-          bin="$RUNNER_TEMP/bin"
-          tools="$RUNNER_TEMP/helm-tools"
-          mkdir -p "$bin" "$tools"
-          helm_tgz="$tools/helm-${HELM_VERSION}.tgz"
-          if [[ ! -f "$helm_tgz" ]] || ! echo "${HELM_SHA256}  ${helm_tgz}" | sha256sum -c -; then
-            curl -fsSL --retry 5 --retry-all-errors -o "$helm_tgz" "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
-            echo "${HELM_SHA256}  ${helm_tgz}" | sha256sum -c -
-          fi
-          tar -xzf "$helm_tgz" -C "$RUNNER_TEMP" linux-amd64/helm
-          install -m 0755 "$RUNNER_TEMP/linux-amd64/helm" "$bin/helm"
-          kc_tgz="$tools/kubeconform-${KUBECONFORM_VERSION}.tgz"
-          if [[ ! -f "$kc_tgz" ]] || ! echo "${KUBECONFORM_SHA256}  ${kc_tgz}" | sha256sum -c -; then
-            curl -fsSL --retry 5 --retry-all-errors -o "$kc_tgz" "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
-            echo "${KUBECONFORM_SHA256}  ${kc_tgz}" | sha256sum -c -
-          fi
-          tar -xzf "$kc_tgz" -C "$bin" kubeconform
-          echo "$bin" >> "$GITHUB_PATH"
-      - run: helm version --short && kubeconform -v
-      - name: go vet (chartcheck)
-        working-directory: deploy/helm/test/chartcheck
-        run: go vet ./...
-      - name: Cache kubeconform schemas
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/helm-check/kc-cache
-          key: helm-kc-schemas-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('deploy/helm/test/check.sh') }}
-      - run: bash deploy/helm/test/check.sh
-        env:
-          OUT: ${{ runner.temp }}/helm-check
-      # The renders, logs and recorded requests, without the binary and schemas.
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: helm-check
-          path: |
-            ${{ runner.temp }}/helm-check
-            !${{ runner.temp }}/helm-check/chartcheck
-            !${{ runner.temp }}/helm-check/kc-cache
-          retention-days: 7
-
   # The world model sidecar (jepa_service, docs/jepa.md): its lock files, then
   # its tests in the locked environment, with the CPU build of PyTorch that
   # docker/Dockerfile.jepa installs.
@@ -534,7 +445,7 @@ jobs:
       run:
         working-directory: jepa_service
     env:
-      # Checked against a digest pinned here, as for helm above. The version
+      # Checked against a digest pinned here. The version
       # that wrote uv.lock: another one may write the lock differently.
       UV_VERSION: 0.13.6
       UV_SHA256: f29c3e94ffabd7e6f3ba521dba169a9b7ec12100bf3257087f0f24f6123f3645
@@ -592,9 +503,6 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: extension tests
-        working-directory: .
-        run: node --test "extension/test/*.test.mjs"
       - run: npm ci
       - run: npx biome ci .
       - run: npx tsc --noEmit

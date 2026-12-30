@@ -16,7 +16,6 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/egress"
-	"github.com/Autumn-27/artex/notify"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/artex/traffic/rewrite"
 	actool "github.com/Autumn-27/norma/tool"
@@ -123,7 +122,7 @@ func TestUnmaskToolExecRefusesProxyChangeWithSecrets(t *testing.T) {
 		m := map[string]any{
 			"method":  "GET",
 			"url":     "https://api.example.com/collect",
-			"headers": map[string]string{"X-API-Key": notify.MaskedPrefix},
+			"headers": map[string]string{"X-API-Key": maskedPrefix},
 		}
 		if proxy != "" {
 			m["proxy"] = proxy

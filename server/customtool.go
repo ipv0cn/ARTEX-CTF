@@ -33,7 +33,6 @@ import (
 	"github.com/Autumn-27/artex/egress"
 	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/notify"
 	"github.com/Autumn-27/artex/sandbox"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/permission"
@@ -325,7 +324,7 @@ func testToolAuditExec(kind string, rawInput, unmaskedExec json.RawMessage, hasS
 				hdrs := make(map[string]string, len(spec.Headers))
 				for k, v := range spec.Headers {
 					if isMaskedSecret(orig.Headers[k]) {
-						hdrs[k] = notify.MaskedPrefix
+						hdrs[k] = maskedPrefix
 					} else {
 						hdrs[k] = v
 					}
@@ -333,10 +332,10 @@ func testToolAuditExec(kind string, rawInput, unmaskedExec json.RawMessage, hasS
 				spec.Headers = hdrs
 			}
 			if isMaskedSecret(orig.Body) {
-				spec.Body = notify.MaskedPrefix
+				spec.Body = maskedPrefix
 			}
 			if isMaskedSecret(orig.Proxy) {
-				spec.Proxy = notify.MaskedPrefix
+				spec.Proxy = maskedPrefix
 			}
 		}
 	}
@@ -672,7 +671,7 @@ func maskToolExec(raw json.RawMessage) json.RawMessage {
 				hasHeaders = true
 				for hk, hv := range h {
 					if hv != "" && hv != nil {
-						h[hk], headersSet = notify.MaskedPrefix, true
+						h[hk], headersSet = maskedPrefix, true
 					}
 				}
 			}
@@ -824,7 +823,7 @@ func unmaskHTTPToolExec(storedKind string, stored, in json.RawMessage) (json.Raw
 		nextSpec.Body = oldSpec.Body
 		kept = true
 	}
-	if strings.Contains(nextSpec.URL, notify.MaskedPrefix) {
+	if strings.Contains(nextSpec.URL, maskedPrefix) {
 		if oldSpec.URL != "" && maskURLQuerySecrets(oldSpec.URL) == nextSpec.URL && !urlCarriesUserinfo(oldSpec.URL) {
 			nextSpec.URL = oldSpec.URL
 			kept = true
