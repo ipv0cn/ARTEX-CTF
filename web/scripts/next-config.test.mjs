@@ -114,14 +114,14 @@ test("splitChainedCommands and tokenizeCommand handle quoted globs, parentheses,
   ]);
   assert.deepEqual(
     tokenizeCommand(
-      'node --import ./scripts/register-alias.mjs --test "src/app/(main)/system/notify/_components/*.test.mjs" src/lib/utils.test.mjs',
+      'node --import ./scripts/register-alias.mjs --test "src/app/(main)/function/tasks/_components/*.test.mjs" src/lib/utils.test.mjs',
     ),
     [
       "node",
       "--import",
       "./scripts/register-alias.mjs",
       "--test",
-      "src/app/(main)/system/notify/_components/*.test.mjs",
+      "src/app/(main)/function/tasks/_components/*.test.mjs",
       "src/lib/utils.test.mjs",
     ],
   );
@@ -281,7 +281,7 @@ test("parseTestScripts routes unsupported shell syntax intact to extraCommands",
   );
 
   for (const supported of [
-    'node --test "src/app/(main)/system/notify/_components/*.test.mjs"',
+    'node --test "src/app/(main)/function/tasks/_components/*.test.mjs"',
     'node scripts/check.mjs && node --test "a && b.test.mjs"',
     'node --test "a | b.test.mjs"',
     "node --test 'a > b; $(c) `d`.test.mjs'",

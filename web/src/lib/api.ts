@@ -35,8 +35,6 @@ import type {
   BatchCategoryItem,
   BatchControlItem,
   ChatAttachment,
-  ChatBridge,
-  ChatBridgeIdentity,
   CommandRecord,
   Company,
   CompanyScopeMutation,
@@ -87,10 +85,6 @@ import type {
   MCPTool,
   MissingSkill,
   ModelTokenStat,
-  NotificationChannel,
-  NotificationDelivery,
-  NotificationFilter,
-  NotificationMeta,
   PoCBundleResponse,
   PromptVar,
   PromptVersion,
@@ -103,8 +97,6 @@ import type {
   SharedBrowserStatus,
   SkillCall,
   SkillItem,
-  SSProject,
-  SSTask,
   Stats,
   TamperDryRunRequest,
   TamperDryRunResult,
@@ -1315,67 +1307,6 @@ export const api = {
   // Checks the stored entry (never an address from the request) and stores the result on it.
   proxyPoolCheck: (id: number) => post<ProxyPoolEntry>(`/proxy-pool/${id}/check`),
 
-  // ---- Vulnerability IM push ----
-  // Channels are multi-instance resources (several bots of the same kind, each with its own
-  // filter rules), so they form their own group instead of the flat settings key/value store.
-  notifyMeta: () => get<NotificationMeta>(`/notify/meta`),
-  notifyChannels: () => get<{ channels: NotificationChannel[] }>(`/notify/channels`).then((r) => arr(r.channels)),
-  notifyCreateChannel: (payload: {
-    name: string;
-    kind: string;
-    enabled?: boolean;
-    mode?: string;
-    config: Record<string, unknown>;
-    filter?: NotificationFilter;
-    rate_per_min?: number;
-  }) => post<{ id: number }>(`/notify/channels`, payload),
-  // PATCH semantics: submit only the fields to change. Passing a masked config value back as-is means "keep the current value".
-  notifyUpdateChannel: (
-    id: number,
-    payload: {
-      name?: string;
-      kind?: string;
-      enabled?: boolean;
-      mode?: string;
-      config?: Record<string, unknown>;
-      filter?: NotificationFilter;
-      rate_per_min?: number;
-    },
-  ) => patch<{ id: number }>(`/notify/channels/${id}`, payload),
-  notifyDeleteChannel: (id: number) => del<{ ok: boolean }>(`/notify/channels/${id}`),
-  // Send a test message synchronously; on failure the backend returns the channel's raw error for configuration troubleshooting.
-  notifyTestChannel: (id: number) => post<{ ok: boolean; latency_ms: number }>(`/notify/channels/${id}/test`),
-  notifyDeliveries: (q: { channelId?: number; state?: string; page?: number; pageSize?: number } = {}) => {
-    const p = new URLSearchParams();
-    if (q.channelId) p.set("channel_id", String(q.channelId));
-    if (q.state) p.set("state", q.state);
-    p.set("page", String(q.page ?? 1));
-    p.set("page_size", String(q.pageSize ?? 50));
-    return get<{ deliveries: NotificationDelivery[]; total: number; page: number; page_size: number }>(
-      `/notify/deliveries?${p.toString()}`,
-    ).then((r) => ({ ...r, deliveries: arr(r.deliveries) }));
-  },
-  notifyRetryDelivery: (id: number) => post<{ ok: boolean }>(`/notify/deliveries/${id}/retry`),
-
-  // ---- Inbound chat bridge ----
-  // One bridge per chat app kind. PUT semantics: omitted fields keep their stored value, and a masked
-  // config value sent back as-is keeps the stored secret.
-  chatBridges: () => get<ChatBridge[]>(`/chat-bridges`).then(arr),
-  chatBridgeSave: (
-    kind: string,
-    payload: {
-      enabled?: boolean;
-      config?: Record<string, unknown>;
-      allowed_chats?: string[];
-      allowed_users?: string[];
-      share_text?: boolean;
-    },
-  ) => put<ChatBridge>(`/chat-bridges/${encodeURIComponent(kind)}`, payload),
-  // Asks the chat app which bot the stored token belongs to; sends no message.
-  chatBridgeTest: (kind: string) =>
-    post<{ ok: boolean; bot: ChatBridgeIdentity; latency_ms: number }>(
-      `/chat-bridges/${encodeURIComponent(kind)}/test`,
-    ),
   report: async (task?: string) => {
     const r = await apiFetch(`/report${tq(task)}`);
     if (!r.ok) throw new Error(`Report failed: ${String(r.status)}`);
@@ -1659,35 +1590,6 @@ export const api = {
   deleteMcpServer: (id: number) => del<{ deleted: number }>(`/mcp/${id}`),
   mcpTools: (id: number) => get<{ tools: MCPTool[] }>(`/mcp/${id}/tools`).then((r) => arr(r.tools)),
   refreshMcpServer: (id: number) => post<{ tools: MCPTool[] }>(`/mcp/${id}/refresh`, {}).then((r) => arr(r.tools)),
-
-  // ---- asset sync (ScopeSentry data source) ----
-  ssStatus: () =>
-    get<{ exists: boolean; configured: boolean; enabled: boolean; reachable: boolean; url?: string; tools: string[] }>(
-      "/sync/scopesentry/status",
-    ),
-  ssDatasource: (body: { url?: string; api_key?: string }) =>
-    post<{ id: number; enabled: boolean }>("/sync/scopesentry/datasource", body),
-  ssProjects: (page = 1, size = 50, search = "") =>
-    get<{ projects: SSProject[]; tag: Record<string, number> }>(
-      `/sync/scopesentry/projects?page=${page}&size=${size}${search ? `&search=${encodeURIComponent(search)}` : ""}`,
-    ).then((r) => ({ projects: arr(r.projects), tag: r.tag ?? {} })),
-  ssTasks: (page = 1, size = 50, search = "") =>
-    get<{ tasks: SSTask[] }>(
-      `/sync/scopesentry/tasks?page=${page}&size=${size}${search ? `&search=${encodeURIComponent(search)}` : ""}`,
-    ).then((r) => arr(r.tasks)),
-  ssSync: (body: {
-    dimension: "project" | "task";
-    targets: string[];
-    asset_types: string[];
-    create_company?: boolean;
-    page_size?: number;
-  }) =>
-    post<{
-      synced: Record<string, number>;
-      companies: string[] | null;
-      warnings: string[] | null;
-      errors: string[] | null;
-    }>("/sync/scopesentry/sync", body),
 
   // ---- skills (file system) ----
   skills: () => get<{ skills: SkillItem[] }>("/skills").then((r) => arr(r.skills)),

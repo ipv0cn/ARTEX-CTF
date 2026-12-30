@@ -99,16 +99,6 @@ const node: Record<string, StatusMeta> = {
   tombstoned: { label: "Tombstoned", tone: "neutral" },
 };
 
-// Notification delivery states. sending uses blue rather than amber: it is not "a problem"
-// but "claimed and sending now", which must stay distinguishable from pending's waiting.
-const delivery: Record<string, StatusMeta> = {
-  pending: { label: "Pending", tone: "amber" },
-  sending: { label: "Sending", tone: "blue" },
-  sent: { label: "Sent", tone: "green" },
-  failed: { label: "Failed", tone: "red" },
-  skipped: { label: "Skipped", tone: "neutral" },
-};
-
 // Planner recovery states shown on the task detail page (planner_progress).
 const planning: Record<string, StatusMeta> = {
   stalled: { label: "Planning stalled", tone: "amber" },
@@ -125,7 +115,6 @@ const maps = {
   goal,
   audit,
   node,
-  delivery,
   planning,
 } as const;
 

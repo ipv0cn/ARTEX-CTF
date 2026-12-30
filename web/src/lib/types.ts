@@ -1158,13 +1158,6 @@ export interface Settings {
   // platform's four agent kinds (planner/worker/main agent/chat) have context compression
   // taken over by noa, replacing built-in compaction; read once per run, applying to runs started afterwards.
   noa_compaction?: boolean;
-  // ---- Vulnerability IM push (channels are a standalone resource, see /api/notify/*; only three global settings live here) ----
-  notify_enabled?: boolean; // master push switch, on by default; one-click kill switch for maintenance windows
-  notify_public_base_url?: string; // external base URL for vulnerability detail links; empty = messages carry no link
-  notify_digest_interval_min?: number; // digest mode period (minutes), default 30
-  // Render limits of IM messages; 0 = no truncation. The backend answers 400 outside the bounds.
-  notify_summary_max_runes?: number; // summary characters per finding, 0-4000, default 120
-  notify_assets_max_shown?: number; // asset names listed per finding, 0-50, default 3
   // Target noise profile; the stored setting wins over ARTEX_NOISE_PROFILE. Applies to the next request.
   noise_profile?: NoiseProfileName;
   // Read only: the proxy pool entry the global proxy was activated from ({id, label}, never its address);
@@ -1232,79 +1225,6 @@ export interface NoiseStatus {
     inflight: number;
     duplicates_avoided: number;
   }[];
-}
-
-// ---- Vulnerability IM push ----
-
-// NotificationFilter is a channel's filter conditions; all fields are optional, absent means no filtering.
-// The backend validates none of them: a malformed config counts as "matched" (better to over-push than to miss).
-export interface NotificationFilter {
-  min_severity?: string; // "" | low | medium | high | critical
-  task_ids?: number[]; // empty = no limit; non-empty requires overlap with the vulnerability's task
-  asset_ids?: number[]; // empty = no limit; non-empty requires overlap with the vulnerability's anchored assets
-  vulnclass_include?: string[]; // empty = accept all; non-empty requires the vulnerability type to match any keyword (case-insensitive substring)
-  vulnclass_exclude?: string[]; // matching any keyword excludes (exclusion wins over inclusion)
-  on_status_change?: boolean; // whether to also receive vulnerability status change events
-}
-
-// NotificationChannel is one channel instance. config fields vary by kind, and
-// credential fields are replaced on read with mask values starting with "__masked__" — passing them back as-is means "do not change".
-export interface NotificationChannel {
-  id: number;
-  name: string;
-  kind: string;
-  enabled: boolean;
-  mode: "realtime" | "digest";
-  config: Record<string, unknown>;
-  filter: NotificationFilter;
-  rate_per_min: number;
-  created_at: string;
-  updated_at: string;
-  // secret_keys come from the backend per channel kind; the frontend renders password fields
-  // and "leave empty to keep" hints from them, hardcoding no channel knowledge.
-  secret_keys: string[];
-}
-
-// NotificationKind is the channel kind metadata returned by /api/notify/meta.
-export interface NotificationKind {
-  kind: string;
-  default_rate_per_min: number;
-  secret_keys: string[];
-}
-
-export interface NotificationMeta {
-  kinds: NotificationKind[];
-  enabled: boolean;
-  public_base_url: string;
-  digest_interval_min: string;
-  defaults: { digest_interval_min: number };
-  stats: {
-    channels: number;
-    channels_on: number;
-    pending: number;
-    failed: number;
-    sent_today: number;
-    backlog_age_ms: number;
-  };
-}
-
-// NotificationDelivery is one delivery record, for delivery history and retrying failures.
-export interface NotificationDelivery {
-  id: number;
-  finding_id: string;
-  event_kind: string; // finding_created | finding_status_changed
-  channel_id: number;
-  channel_name: string;
-  channel_kind: string;
-  state: "pending" | "sending" | "sent" | "failed" | "skipped";
-  attempts: number;
-  last_error: string;
-  batch_id?: number;
-  created_at: string;
-  sent_at?: string;
-  next_attempt_at: string;
-  title: string;
-  severity: string;
 }
 
 // ---- LLM config ----
@@ -1722,24 +1642,6 @@ export interface InterceptApprovalRow extends InterceptPending {
   conv_title: string; // "" if no linked conversation
   conv_agent_key: string; // "" if no linked conversation
   rule_name: string; // "" if rule was deleted
-}
-
-// ── Asset sync (ScopeSentry data source) ──────────────────────────────────────────────
-export interface SSProject {
-  id: string; // MongoDB ObjectID — used as filter.project
-  name: string;
-  logo?: string;
-  AssetCount?: number;
-  tag?: string;
-}
-
-export interface SSTask {
-  id: string;
-  name: string; // used as filter.task
-  status?: number;
-  progress?: number;
-  creatTime?: string;
-  endTime?: string;
 }
 
 // ConvTokenSummary — one conversation's token total (+ profile/date) for merging
@@ -2172,37 +2074,6 @@ export interface TamperTraceLine {
 export interface TamperDryRunResult extends TamperDryRunIO {
   changed: boolean;
   lines: TamperTraceLine[] | null;
-}
-
-// ---- Inbound chat bridge (drive ARTEX from a chat app) ----
-export interface ChatBridgeIdentity {
-  id: string;
-  username: string;
-  name: string;
-}
-
-export interface ChatBridgeStatus {
-  // off: disabled or not configured; connecting: checking the token; online: polling; error: see last_error.
-  state: "off" | "connecting" | "online" | "error";
-  bot?: ChatBridgeIdentity;
-  last_error?: string;
-  last_error_at?: string;
-  last_poll_at?: string;
-  last_update_at?: string;
-}
-
-export interface ChatBridge {
-  kind: string;
-  configured: boolean;
-  enabled: boolean;
-  // Masked: credential fields come back as "__masked__…"; sending them back unchanged keeps the stored value.
-  config: Record<string, unknown>;
-  allowed_chats: string[];
-  allowed_users: string[];
-  share_text: boolean;
-  secret_keys: string[];
-  status: ChatBridgeStatus;
-  updated_at?: string;
 }
 
 // ---- shared browser (Function → Browser; server/sharedbrowser.go) ----
