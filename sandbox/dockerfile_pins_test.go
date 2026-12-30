@@ -572,9 +572,7 @@ func TestReleaseWorkflowVerifiesEnvExampleImagePins(t *testing.T) {
 	}
 	for i, line := range strings.Split(envText, "\n") {
 		trimmed := strings.TrimSpace(line)
-		// The jepa sidecar floats to the panel's tag by design; only the four
-		// core stack images must be pinned, so skip it here.
-		if !strings.Contains(trimmed, "ghcr.io/baarai/artex") || strings.Contains(trimmed, "artex-jepa") {
+		if !strings.Contains(trimmed, "ghcr.io/baarai/artex") {
 			continue
 		}
 		if strings.Contains(trimmed, ":latest") {

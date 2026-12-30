@@ -1,4 +1,9 @@
-package jepa
+// Package httpfingerprint reads the structure of an HTTP response: the key
+// paths and value types of a JSON document, the tag paths and masked words of
+// an HTML page, the masked words of a text body, and the header names. It
+// holds no value of the response, so answers that differ only by a nonce, a
+// CSRF token, a timestamp or a string the request sent read as the same Shape.
+package httpfingerprint
 
 import (
 	"bytes"

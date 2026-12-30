@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/jepa"
+	"github.com/Autumn-27/artex/internal/httpfingerprint"
 	"golang.org/x/net/html"
 	"golang.org/x/net/publicsuffix"
 )
@@ -291,7 +291,7 @@ func (a *CausalAnalyzer) Observe(o Observed) {
 	if o.RespHeader != nil {
 		mime = o.RespHeader.Get("Content-Type")
 	}
-	sh := jepa.ShapeOf(o.Status, mime, causalJepaHeaders(o.RespHeader), o.RespBody, nil)
+	sh := httpfingerprint.ShapeOf(o.Status, mime, causalFingerprintHeaders(o.RespHeader), o.RespBody, nil)
 	displayTemplate := sanitizeSignalTemplate(template)
 
 	topo := precomputeCausalTopology(o, host, sh)
@@ -366,7 +366,7 @@ func causalFormatChangedFields(fields []string) string {
 	return fmt.Sprintf("%s(+%d)", first, len(fields)-1)
 }
 
-func (a *CausalAnalyzer) observeDirtyStateLocked(task *causalTaskState, o Observed, host, scopeKey, method, template, mime string, sh jepa.Shape, sessionHash string, dirty bool, curBody []byte, resourceHash string, now time.Time, seq uint64) {
+func (a *CausalAnalyzer) observeDirtyStateLocked(task *causalTaskState, o Observed, host, scopeKey, method, template, mime string, sh httpfingerprint.Shape, sessionHash string, dirty bool, curBody []byte, resourceHash string, now time.Time, seq uint64) {
 	if sessionHash == "" || scopeKey == "" {
 		return
 	}
@@ -461,7 +461,7 @@ func (a *CausalAnalyzer) setDirtyHostLocked(sess *causalSessionState, host strin
 	sess.dirty[host] = mut
 }
 
-func causalReadChanged(prev *causalReadFingerprint, o Observed, mime string, sh jepa.Shape, curBody []byte) (bool, []string) {
+func causalReadChanged(prev *causalReadFingerprint, o Observed, mime string, sh httpfingerprint.Shape, curBody []byte) (bool, []string) {
 	if prev == nil {
 		return false, nil
 	}
@@ -729,7 +729,7 @@ func causalSessionHash(h http.Header) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-func causalJepaHeaders(h http.Header) []jepa.Header {
+func causalFingerprintHeaders(h http.Header) []httpfingerprint.Header {
 	if len(h) == 0 {
 		return nil
 	}
@@ -738,10 +738,10 @@ func causalJepaHeaders(h http.Header) []jepa.Header {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	var out []jepa.Header
+	var out []httpfingerprint.Header
 	for _, k := range keys {
 		for _, v := range h[k] {
-			out = append(out, jepa.Header{Name: k, Value: v})
+			out = append(out, httpfingerprint.Header{Name: k, Value: v})
 		}
 	}
 	return out
@@ -1412,7 +1412,7 @@ func sameCausalAssetAuthority(candidate, asset string) bool {
 	return cp == "" || cp == ap
 }
 
-func precomputeCausalTopology(o Observed, host string, sh jepa.Shape) causalPrecomputedTopology {
+func precomputeCausalTopology(o Observed, host string, sh httpfingerprint.Shape) causalPrecomputedTopology {
 	asset := host
 	if asset == "" {
 		asset = canonicalCausalHost("", o.ReqHost)

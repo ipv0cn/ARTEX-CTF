@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/jepa"
+	"github.com/Autumn-27/artex/internal/httpfingerprint"
 )
 
 // RaceBucket groups race responses by (status, skeleton, header_fp,
@@ -96,11 +96,11 @@ func wireResponseShape(r RawHTTPResult) (skeleton, headerFP string, cookieNames 
 			break
 		}
 	}
-	headers := make([]jepa.Header, 0, len(r.Headers))
+	headers := make([]httpfingerprint.Header, 0, len(r.Headers))
 	for _, h := range r.Headers {
-		headers = append(headers, jepa.Header{Name: h.Name, Value: h.Value})
+		headers = append(headers, httpfingerprint.Header{Name: h.Name, Value: h.Value})
 	}
-	sh := jepa.ShapeOf(r.StatusCode, mime, headers, wireBodyForShape(r), nil)
+	sh := httpfingerprint.ShapeOf(r.StatusCode, mime, headers, wireBodyForShape(r), nil)
 	return sh.Skeleton, sh.HeaderFP, setCookieNames(r.Headers)
 }
 

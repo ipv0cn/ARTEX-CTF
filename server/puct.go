@@ -11,7 +11,6 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/jepa"
 )
 
 // The claim of the intent that promises most (db.PuctOrder), in place of the plain order
@@ -165,47 +164,10 @@ func (s *Server) notePuctSignals(signals func(int64) []agent.PassiveSignalSummar
 		passive := signals(taskID)
 		if db.PuctSchedulerEnabled() {
 			s.engine.puctSignals.Store(strconv.FormatInt(taskID, 10),
-				slices.Concat(agent.PuctSignalsOf(passive), agent.SourceLeadSignals(s.m.assets, taskID), s.m.jepaPuctSignals(taskID)))
+				slices.Concat(agent.PuctSignalsOf(passive), agent.SourceLeadSignals(s.m.assets, taskID)))
 		}
 		return passive
 	}
-}
-
-// jepaPuctSignals returns a sign for each host the world model was surprised by. Nothing
-// is read unless its mode is active: in shadow mode nothing may act on its results.
-func (m *Manager) jepaPuctSignals(taskID int64) []db.PuctSignal {
-	if m.jepa == nil || m.jepa.mode != jepa.ModeActive {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), puctQueryTime)
-	defer cancel()
-	surprises, err := m.pg.JepaSurprises(ctx, taskID, db.MaxJepaSurprises)
-	if err != nil {
-		log.Printf("[jepa] task %d: surprises are not ranked by: %v", taskID, err)
-		return nil
-	}
-	worth := map[int64]float64{}
-	var ids []int64
-	for _, s := range surprises {
-		if s.AssetID == nil { // deleted since then
-			continue
-		}
-		ids = append(ids, *s.AssetID)
-		// A surprise has no upper bound. 1 is where a signal starts by default, and counts half.
-		worth[*s.AssetID] = max(worth[*s.AssetID], 0.5*float64(s.Surprise)/(1+float64(s.Surprise)))
-	}
-	assets, err := m.assets.GetByIDs(ids)
-	if err != nil {
-		log.Printf("[jepa] task %d: surprises are not ranked by: %v", taskID, err)
-		return nil
-	}
-	var out []db.PuctSignal
-	for _, a := range assets {
-		if host, _ := db.PuctSurface(puctLabel(a)); host != "" {
-			out = append(out, db.PuctSignal{Host: host, Kind: "jepa_surprise", Weight: worth[a.ID]})
-		}
-	}
-	return out
 }
 
 // puctLabel is the name a coverage cell has for an asset: its URL, else its host.

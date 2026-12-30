@@ -14,7 +14,7 @@ import (
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/egress"
-	"github.com/Autumn-27/artex/jepa"
+	"github.com/Autumn-27/artex/internal/httpfingerprint"
 )
 
 const (
@@ -286,7 +286,7 @@ func (t *reconTracker) observe(s reconSample) (v reconVerdict) {
 		if known {
 			return v
 		}
-		shape := jepa.ShapeOf(s.status, s.header.Get("Content-Type"), nil, s.body, strings.Split(s.url.Path, "/")).Skeleton
+		shape := httpfingerprint.ShapeOf(s.status, s.header.Get("Content-Type"), nil, s.body, strings.Split(s.url.Path, "/")).Skeleton
 		if _, ok := h.shapes[shape]; !ok && len(h.shapes) < reconMaxShapes {
 			// Another 404 page than the usual one: another part of the
 			// application answers below this path.

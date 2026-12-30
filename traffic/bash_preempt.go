@@ -14,7 +14,7 @@ import (
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/egress"
-	"github.com/Autumn-27/artex/jepa"
+	"github.com/Autumn-27/artex/internal/httpfingerprint"
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
 )
 
@@ -470,7 +470,7 @@ func (g *BashLoopGuard) ObserveResponse(s BashLoopSample) {
 	if s.Header != nil {
 		location = s.Header.Get("Location")
 	}
-	sh := jepa.ShapeOf(s.Status, mime, jepaHeaders(s.Header), s.Body, nil)
+	sh := httpfingerprint.ShapeOf(s.Status, mime, fingerprintHeaders(s.Header), s.Body, nil)
 
 	var cancelFn func()
 	g.mu.Lock()
@@ -628,7 +628,7 @@ func (g *BashLoopGuard) observeRecorded(id, taskID, callToken string, rq request
 	})
 }
 
-func jepaHeaders(h http.Header) []jepa.Header {
+func fingerprintHeaders(h http.Header) []httpfingerprint.Header {
 	if len(h) == 0 {
 		return nil
 	}
@@ -637,10 +637,10 @@ func jepaHeaders(h http.Header) []jepa.Header {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	var out []jepa.Header
+	var out []httpfingerprint.Header
 	for _, k := range keys {
 		for _, v := range h[k] {
-			out = append(out, jepa.Header{Name: k, Value: v})
+			out = append(out, httpfingerprint.Header{Name: k, Value: v})
 		}
 	}
 	return out

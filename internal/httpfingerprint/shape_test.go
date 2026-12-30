@@ -1,13 +1,19 @@
-package jepa
+package httpfingerprint
 
 import (
 	"bytes"
-	"encoding/json"
 	"math/rand/v2"
-	"slices"
 	"strings"
 	"testing"
 )
+
+func hdr(kv ...string) []Header {
+	var out []Header
+	for i := 0; i+1 < len(kv); i += 2 {
+		out = append(out, Header{Name: kv[i], Value: kv[i+1]})
+	}
+	return out
+}
 
 // Two answers of the same page that differ only by what changes on every
 // request (a nonce, a CSRF token, a timestamp, a session cookie, the string
@@ -104,101 +110,6 @@ func TestShapeIsBounded(t *testing.T) {
 		sh := ShapeOf(200, mime, nil, body, nil)
 		if len(sh.Sketch) != SketchDim || len(sh.Skeleton) > 16 {
 			t.Fatalf("%s: %+v", name, sh)
-		}
-	}
-}
-
-func TestActionOf(t *testing.T) {
-	cases := []struct {
-		name string
-		req  Request
-		want Action
-	}{
-		{"plain get", Request{Method: "get", URL: "http://h/a"},
-			Action{Method: "GET", ContentType: "none", ParamLoc: "none", Payload: "none"}},
-		{"sqli in query", Request{Method: "GET", URL: "http://h/a?id=1%27%20or%201=1--&x=2"},
-			Action{Method: "GET", ContentType: "none", ParamLoc: "query", Payload: "sqli", Params: 2}},
-		{"traversal in path", Request{Method: "GET", URL: "http://h/files/..%2f..%2fetc/passwd"},
-			Action{Method: "GET", ContentType: "none", ParamLoc: "none", Payload: "traversal"}},
-		{"login form", Request{Method: "POST", URL: "http://h/login", Headers: hdr("Content-Type", "application/x-www-form-urlencoded"),
-			Body: []byte("username=alice&password=hunter2")},
-			Action{Method: "POST", ContentType: "form", ParamLoc: "body", Payload: "credential", Params: 2, Size: 1}},
-		{"xss in json", Request{Method: "PUT", URL: "http://h/p?v=1", Headers: hdr("Content-Type", "application/json", "Authorization", "Bearer t"),
-			Body: []byte(`{"bio":"<script>alert(1)</script>","age":3}`)},
-			Action{Method: "PUT", ContentType: "json", ParamLoc: "mixed", Payload: "xss", Params: 3, Size: 1, AuthTier: 2}},
-		{"odd method", Request{Method: "PROPFIND", URL: "http://h/", Headers: hdr("Cookie", "s=1")},
-			Action{Method: "OTHER", ContentType: "none", ParamLoc: "none", Payload: "none", AuthTier: 1}},
-	}
-	for _, c := range cases {
-		if got, _ := ActionOf(c.req); got != c.want {
-			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
-		}
-	}
-}
-
-// What ActionOf hands to the structure reader never holds a password.
-func TestActionEchoLeavesPasswordsOut(t *testing.T) {
-	_, echo := ActionOf(Request{
-		Method: "POST", URL: "http://h/login?next=/home", Headers: hdr("Content-Type", "application/json"),
-		Body: []byte(`{"user":"alice","password":"hunter2-PASSWORD","profile":{"pwd":"second-PASSWORD"}}`),
-	})
-	if !slices.Contains(echo, "alice") || !slices.Contains(echo, "/home") {
-		t.Fatalf("echo misses what the request sent: %q", echo)
-	}
-	if joined := strings.Join(echo, "|"); strings.Contains(joined, "PASSWORD") {
-		t.Fatalf("a password reached the echo list: %q", echo)
-	}
-}
-
-// An observation and an action hold numbers, hashes and fixed words only,
-// whatever the exchange held.
-func TestCanonicalFormHoldsNoValue(t *testing.T) {
-	req := Request{
-		Method: "POST", URL: "http://shop.example.test/account/private-path?apikey=URLSECRET5566",
-		Headers: hdr("Authorization", "Bearer TOKENSECRET123456", "Cookie", "sid=COOKIESECRET998877",
-			"Content-Type", "application/x-www-form-urlencoded"),
-		Body: []byte("user=alice%40example.test&password=PASSWORDSECRET42"),
-	}
-	act, echo := ActionOf(req)
-	sh := ShapeOf(200, "application/json", hdr("Set-Cookie", "sid=SETCOOKIESECRET4455; HttpOnly", "X-Request-Id", "REQIDSECRET"),
-		[]byte(`{"email":"alice@example.test","reset_token":"BODYSECRET112233","BODYKEYSECRET0123456789abcdef":1}`), echo)
-	key := cellKey{7, ActorAnon, endpointKey(req.Method, "shop.example.test", "/account/private-path")}
-	st := newTaskState()
-	_, next, _, _, _ := st.step(key, sh, 200, act.AuthTier, BlockNone)
-	raw, err := json.Marshal(struct {
-		Obs   Observation
-		Act   Action
-		Creds Credentials
-	}{next, act, CredentialsOf(req.Headers, hdr("Set-Cookie", "sid=SETCOOKIESECRET4455"))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, secret := range []string{"SECRET", "alice", "example.test", "private-path", "hunter", "apikey", "reset_token"} {
-		if bytes.Contains(raw, []byte(secret)) {
-			t.Fatalf("%q reached the canonical form: %s", secret, raw)
-		}
-	}
-}
-
-func TestCredentialsOf(t *testing.T) {
-	c := CredentialsOf(hdr("Authorization", "Bearer abcdefghijklmnopqrstuvwxyz0123456789", "Cookie", "a=b"), hdr("Set-Cookie", "x=y"))
-	want := Credentials{Authorization: true, Scheme: "bearer", Cookie: true, SetCookie: true, Entropy: 2}
-	if c != want {
-		t.Fatalf("got %+v, want %+v", c, want)
-	}
-	if none := CredentialsOf(nil, nil); none != (Credentials{}) {
-		t.Fatalf("no credentials: %+v", none)
-	}
-}
-
-func TestBlockOf(t *testing.T) {
-	for _, c := range []struct {
-		status     int
-		checkpoint bool
-		want       string
-	}{{200, false, BlockNone}, {403, false, BlockNone}, {403, true, BlockFilter}, {429, false, BlockRateLimit}, {503, false, BlockUnavailable}} {
-		if got := BlockOf(c.status, c.checkpoint); got != c.want {
-			t.Errorf("BlockOf(%d, %v) = %q, want %q", c.status, c.checkpoint, got, c.want)
 		}
 	}
 }

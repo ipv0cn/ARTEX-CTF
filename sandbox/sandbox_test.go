@@ -384,7 +384,7 @@ func renderComposeFiles(t *testing.T, files []string, extra ...string) composePr
 		}
 		env = append(env, kv)
 	}
-	env = append(env, "POSTGRES_PASSWORD=test", "ARTEX_RUNNER_TOKEN=testtoken", "ARTEX_JEPA_TOKEN=test-token")
+	env = append(env, "POSTGRES_PASSWORD=test", "ARTEX_RUNNER_TOKEN=testtoken")
 	env = append(env, extra...)
 	// --env-file /dev/null: Compose would otherwise also read the checkout's
 	// .env, which would make the rendered fixture depend on the developer's file.
@@ -484,8 +484,6 @@ func TestComposeDocumentedOverlaysRender(t *testing.T) {
 		{"orbstack", []string{"../docker-compose.yml", "../docker-compose.desktop.yml", "../docker-compose.orbstack.yml"}, "artex-data-init", nil},
 		{"egress", []string{"../docker-compose.yml", "../docker-compose.egress.yml"}, "egress-guard", nil},
 		{"ghidra", []string{"../docker-compose.yml", "../docker-compose.ghidra.yml"}, "ghidra", nil},
-		{"jepa", []string{"../docker-compose.yml", "../docker-compose.jepa.yml"}, "jepa", nil},
-		{"prebuilt-jepa", []string{"../docker-compose.yml", "../docker-compose.jepa.yml"}, "jepa", ghcrImageEnvs()},
 		{"selinux", []string{"../docker-compose.yml", "../docker-compose.selinux.yml"}, "artex", nil},
 	}
 	for _, tc := range cases {

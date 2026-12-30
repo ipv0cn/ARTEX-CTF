@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,7 +16,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/jepa"
+	"github.com/Autumn-27/artex/internal/httpfingerprint"
 	"github.com/Autumn-27/artex/sandbox"
 	"github.com/Autumn-27/artex/traffic"
 )
@@ -168,7 +170,7 @@ func (l *stagnationLink) unreachableHandler() func(traffic.TargetHealthEvent) {
 }
 
 // startStagnation attaches the detector to the traffic observer. It runs
-// independently of JEPA and does nothing when there is no traffic store.
+// independently of any world model and does nothing when there is no traffic store.
 func (m *Manager) startStagnation() {
 	if m.traffic == nil {
 		return
@@ -238,12 +240,55 @@ func observedURLScheme(o traffic.Observed) string {
 func targetHealthHost(o traffic.Observed) string {
 	if raw := strings.TrimSpace(o.URL); raw != "" {
 		if u, err := url.Parse(raw); err == nil && u.Host != "" {
-			if host := jepaHost(u); host != "" {
+			if host := hostWithPort(u); host != "" {
 				return host
 			}
 		}
 	}
 	return strings.ToLower(strings.TrimSpace(o.Host))
+}
+
+// hostWithPort names the host of a URL: its lower-case name and its port, the
+// scheme's own when the URL names none. "" is a URL with no usable host.
+func hostWithPort(u *url.URL) string {
+	name := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	port := u.Port()
+	if port == "" {
+		switch strings.ToLower(u.Scheme) {
+		case "http":
+			port = "80"
+		case "https":
+			port = "443"
+		}
+	}
+	if name == "" || port == "" {
+		return ""
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n <= 0 || n > 65535 {
+		return ""
+	}
+	return net.JoinHostPort(name, strconv.Itoa(n))
+}
+
+// responseHeaders maps HTTP headers to the ordered header lines of a response
+// fingerprint: sorted by header name so the order is stable.
+func responseHeaders(h http.Header) []httpfingerprint.Header {
+	if len(h) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(h))
+	for k := range h {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var out []httpfingerprint.Header
+	for _, k := range keys {
+		for _, v := range h[k] {
+			out = append(out, httpfingerprint.Header{Name: k, Value: v})
+		}
+	}
+	return out
 }
 
 func (l *stagnationLink) queueHealthLocked(hev traffic.TargetHealthEvent) {
@@ -268,7 +313,7 @@ func (l *stagnationLink) observed(o traffic.Observed) {
 		host = o.Template
 	}
 	contentType := o.RespHeader.Get("Content-Type")
-	sh := jepa.ShapeOf(o.Status, contentType, jepaHeaders(o.RespHeader), o.RespBody, nil)
+	sh := httpfingerprint.ShapeOf(o.Status, contentType, responseHeaders(o.RespHeader), o.RespBody, nil)
 	l.countHostRequest(o)
 	relaxed := l.m.ctfTask(o.TaskID)
 	l.mu.Lock()

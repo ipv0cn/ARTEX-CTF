@@ -311,64 +311,6 @@ export type TaskEgressView = {
   entries_truncated: boolean;
 };
 
-// World model (jepa) view of a task: the panel-wide service status plus this task's counters,
-// calibration and latest surprises (newest first, at most 20). Always 200; mode "off" is the default.
-export type TaskJepaCounters = {
-  observed: number;
-  advised: number;
-  pruned_noop: number;
-  pruned_block: number;
-  surprises: number;
-  suppressed: number;
-};
-
-export type TaskJepaStatus = {
-  mode: string;
-  recording: boolean;
-  service: string;
-  last_error?: string;
-  failures: number;
-  model?: string;
-  trained: boolean;
-  timeout_ms: number;
-  transitions_written: number;
-  transitions_dropped: number;
-  exchanges_dropped: number;
-  totals: TaskJepaCounters;
-};
-
-export type TaskJepaCalibration = {
-  compared: number;
-  noop_hit: number;
-  noop_miss: number;
-  noop_false: number;
-  block_hit: number;
-  block_miss: number;
-  block_false: number;
-  uncertainty_sum: number;
-  surprise_sum: number;
-};
-
-export type TaskJepaSurprise = {
-  id: number;
-  created_at: string;
-  asset_id: number | null;
-  actor: string;
-  endpoint: string;
-  exchange_id: string;
-  code: string;
-  surprise: number;
-  uncertainty: number;
-  node_id: number | null;
-};
-
-export type TaskJepaView = {
-  status: TaskJepaStatus;
-  counters: TaskJepaCounters;
-  calibration: TaskJepaCalibration;
-  surprises: TaskJepaSurprise[];
-};
-
 type ProfileReload = { active_profile_reload?: "applied" | "inactive" | "failed" };
 
 export class UnconfirmedTaskCreationError extends Error {}
@@ -678,8 +620,6 @@ export const api = {
   taskScope: (id: string) => get<{ scope: TaskScopeRow[]; egress: TaskEgressGrant[] }>(`/tasks/${id}/scope`),
   // Enforced sandbox egress allowlist + recent proxy decisions of this task (degraded reads stay 200).
   taskEgress: (id: string) => get<TaskEgressView>(`/tasks/${id}/egress`),
-  // World model status, counters, calibration and latest surprises of this task (read-only, always 200).
-  taskJepa: (id: string) => get<TaskJepaView>(`/tasks/${id}/jepa`),
   // Manually add one test scope row (kind=company/root_domain/subdomain/exact_host/ip/cidr/icp/keyword; optional port 1..65535).
   addTaskScope: (id: string, kind: string, value: string, reason?: string, port?: number) =>
     post<TaskScopeRow>(`/tasks/${id}/scope`, {

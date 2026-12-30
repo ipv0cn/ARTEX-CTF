@@ -12,7 +12,6 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/jepa"
 	"github.com/Autumn-27/artex/traffic"
 )
 
@@ -480,44 +479,5 @@ func TestPuctSignalsAreWired(t *testing.T) {
 	_, _, _ = l.planner().Plan(t.Context(), tid, l.s.m.assets, l.task.Store, l.task.Goal, nil, nil, nil)
 	if got := l.s.engine.taskPuctSignals(tid); len(got) != 0 {
 		t.Fatalf("a planning round without traffic left %v", got)
-	}
-}
-
-// Nothing may act on the world model unless its mode is active. In the other modes this
-// must not even ask: the managers here have no database, so a query would panic.
-func TestJepaPuctSignalsOnlyInActiveMode(t *testing.T) {
-	for name, m := range map[string]*Manager{
-		"off":    {},
-		"shadow": {jepa: &jepaLink{mode: jepa.ModeShadow}},
-	} {
-		if got := m.jepaPuctSignals(7); got != nil {
-			t.Errorf("%s: %v", name, got)
-		}
-	}
-
-	m, _, tid, asset := jepaTestManager(t, jepa.ModeActive)
-	ctx := context.Background()
-	if got := m.jepaPuctSignals(tid); len(got) != 0 {
-		t.Fatalf("no surprise, but %v", got)
-	}
-	for i, surprise := range []float32{1, 3, 2} {
-		s := jepaTestSignal(tid, asset, i)
-		s.Endpoint, s.Surprise = fmt.Sprintf("%016x", i), surprise
-		if _, ok, err := m.pg.RecordJepaSurprise(ctx, s); err != nil || !ok {
-			t.Fatal(ok, err)
-		}
-	}
-	// The asset of a stronger one is gone.
-	s := jepaTestSignal(tid, asset, 9)
-	s.Endpoint, s.Surprise = "00000000000000ff", 50
-	if id, ok, err := m.pg.RecordJepaSurprise(ctx, s); err != nil || !ok {
-		t.Fatal(ok, err)
-	} else if _, err := m.pg.Exec(`UPDATE task_jepa_surprises SET asset_id=NULL WHERE id=$1`, id); err != nil {
-		t.Fatal(err)
-	}
-	got := m.jepaPuctSignals(tid)
-	want := db.PuctSignal{Host: "app.jepa-link-" + strconv.FormatInt(tid, 10) + ".test", Kind: "jepa_surprise", Weight: 0.375}
-	if len(got) != 1 || got[0] != want {
-		t.Fatalf("%+v, want %+v", got, want)
 	}
 }
