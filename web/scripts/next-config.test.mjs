@@ -119,8 +119,8 @@ test("default export of next.config.mjs reflects process.env.NEXT_BUILD_CPUS at 
 });
 
 test("splitChainedCommands and tokenizeCommand handle quoted globs, parentheses, and &&", () => {
-  assert.deepEqual(splitChainedCommands('node scripts/check-i18n.mjs && node --test "a && b.test.mjs"'), [
-    "node scripts/check-i18n.mjs",
+  assert.deepEqual(splitChainedCommands('node scripts/check.mjs && node --test "a && b.test.mjs"'), [
+    "node scripts/check.mjs",
     'node --test "a && b.test.mjs"',
   ]);
   assert.deepEqual(
@@ -147,7 +147,7 @@ test("parseTestScripts discovers every test:* script in web/package.json with ze
   assert.deepEqual(plan.scripts, expectedScripts);
   assert.deepEqual(plan.extraCommands, []);
   assert.deepEqual(plan.imports, ["./scripts/register-alias.mjs"]);
-  assert.deepEqual(plan.validators, [{ script: "test:i18n", args: ["scripts/check-i18n.mjs"] }]);
+  assert.deepEqual(plan.validators, []);
   assert.equal(plan.suites.length, expectedScripts.length);
 
   // Confirm every concrete file or glob declared in any test:* script is preserved.
@@ -293,7 +293,7 @@ test("parseTestScripts routes unsupported shell syntax intact to extraCommands",
 
   for (const supported of [
     'node --test "src/app/(main)/system/notify/_components/*.test.mjs"',
-    'node scripts/check-i18n.mjs && node --test "a && b.test.mjs"',
+    'node scripts/check.mjs && node --test "a && b.test.mjs"',
     'node --test "a | b.test.mjs"',
     "node --test 'a > b; $(c) `d`.test.mjs'",
   ]) {

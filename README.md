@@ -4,8 +4,6 @@
 
 # ARTEX
 
-[English](README.md) · [Bahasa Indonesia](docs/i18n/README.id.md) · [Deutsch](docs/i18n/README.de.md) · [简体中文](docs/i18n/README.zh-CN.md)
-
 **Autonomous penetration testing that keeps its receipts.**
 
 
@@ -406,26 +404,11 @@ worker remains confined to the intent it claimed.
 > Requires **PostgreSQL**; exploration requires an **LLM** (`ANTHROPIC_API_KEY` or
 > `OPENAI_API_KEY`, also configurable in the UI).
 
-### Option 1: one-click install script (recommended)
+**Docker Compose is the only supported path.** The one-click script, the prebuilt binaries and
+building the binary yourself still live in this repository but are not a support target; see
+[Other installation paths](#other-installation-paths-unsupported).
 
-```bash
-git clone https://github.com/BaaRai/ARTEX.git
-cd ARTEX
-./install.sh
-```
-
-The script detects or installs Docker, then offers **① all-Docker** (writes `.env`, builds the
-panel, runner and sandbox images, starts the stack) or **② local build and run** (generates
-`config.json`, builds the embedded binary, starts it).
-
-Open **http://localhost:8787**; `/setup` asks for the one-time setup token printed at startup
-(`docker compose logs artex | grep "Setup token"`).
-
-The UI listens on `127.0.0.1` by default. To reach it from another machine (or from Windows when
-ARTEX runs inside WSL), set `ARTEX_BIND_ADDR=0.0.0.0` in `.env` (the setup token still protects the
-first-run claim), or keep loopback and use a reverse proxy or SSH tunnel.
-
-### Option 2: Docker (Compose checkout build or prebuilt GHCR image)
+### Docker Compose (supported)
 
 Build from a checkout with Docker Compose:
 
@@ -601,7 +584,7 @@ For remote MCP you can choose `http` (Streamable HTTP) or `sse` (legacy SSE) in 
 Legacy SSE servers usually establish the event stream with `GET /sse` and receive JSON-RPC over
 `/message?sessionId=...`; configure the URL as `/sse` and send `Authorization: Bearer <token>`.
 
-### Optional: Ghidra static binary analysis
+#### Optional: Ghidra static binary analysis
 
 An optional sidecar adds Ghidra's `analyzeHeadless` behind the built-in `ghidra_*` tools and the
 `ghidra` skill: upload a binary from the run directory, poll the analysis, then decompile functions,
@@ -618,7 +601,12 @@ The opt-in overlay starts the digest-pinned `ghidra-headless-rest` image on an i
 no agent is given these tools. See [`docs/ghidra.md`](docs/ghidra.md) for the
 trust boundary, tool list, resource use and troubleshooting.
 
-### Option 3: prebuilt binaries (Releases)
+### Other installation paths (unsupported)
+
+The paths below still live in this repository but are **not a support target**: only the Docker
+Compose path above is tested and guaranteed to work.
+
+#### Prebuilt binaries (Releases)
 
 Download the zip for your platform from [Releases](https://github.com/BaaRai/ARTEX/releases). It
 contains `artex`, `start.sh` (`start.bat` on Windows), `skills/` and `config.example.json`:
@@ -673,7 +661,7 @@ release tag or commit if known, detection name, time, security software and sign
 version, and SHA-256 if already available without restoring the file. Redact sensitive
 information before reporting.
 
-### Option 4: build the single binary from source
+#### Build the single binary from source
 
 Requires Node.js >= 20.9 (Node 22 LTS recommended; the frontend uses Next.js 16) and Go. `./build.sh` checks the Node version up front.
 
@@ -686,7 +674,7 @@ CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 
 Only `-tags embedui` embeds the frontend into the binary.
 
-### Option 5: cross-platform release archives
+#### Cross-platform release archives
 
 `build.sh` builds and embeds the frontend, strips debug info, and writes zips for Linux
 amd64/arm64, macOS amd64/arm64 and Windows amd64 by default:
@@ -1209,18 +1197,7 @@ git stash pop             # only if you stashed
 
 Your data is unaffected: `./data`, the `pgdata` volume and `./skills` are not part of git history.
 
-#### Option 1: one-click update script
-
-```bash
-cd ARTEX
-./update.sh
-```
-
-The script optionally `git pull`s, then offers **① Docker update** (rebuilds the panel, runner and
-sandbox images, then recreates `artex` and `artex-runner`) or **② local build update** (rebuild the
-frontend static assets, then recompile `./artex`; restart the process for it to take effect).
-
-#### Option 2: Docker (Compose or GHCR image)
+#### Docker Compose or GHCR image (supported)
 
 ```bash
 cd ARTEX
@@ -1245,25 +1222,28 @@ docker compose --profile build-only pull
 docker compose up -d
 ```
 
-#### Option 3: prebuilt binaries
+#### Unsupported paths
 
-Download the new zip, stop the old process, overwrite `artex` and `skills/` (keep `config.json` and
-`data/`), then restart:
+- **One-click script**: `./update.sh` optionally `git pull`s, then offers a Docker update (rebuilds
+  the panel, runner and sandbox images, then recreates `artex` and `artex-runner`) or a local build
+  update.
+- **Prebuilt binaries**: download the new zip, stop the old process, overwrite `artex` and `skills/`
+  (keep `config.json` and `data/`), then restart:
 
-```bash
-cp -r <extracted dir>/skills ./ && cp <extracted dir>/artex ./
-./start.sh
-```
+  ```bash
+  cp -r <extracted dir>/skills ./ && cp <extracted dir>/artex ./
+  ./start.sh
+  ```
 
-#### Option 4: build from source
+- **Build from source**:
 
-```bash
-git pull
-cd web && npm ci && npm run build:static && cd ..
-rm -rf server/webui/dist && mkdir -p server/webui && cp -r web/out server/webui/dist
-CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
-# restart ./start.sh
-```
+  ```bash
+  git pull
+  cd web && npm ci && npm run build:static && cd ..
+  rm -rf server/webui/dist && mkdir -p server/webui && cp -r web/out server/webui/dist
+  CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
+  # restart ./start.sh
+  ```
 
 ---
 
@@ -1447,16 +1427,7 @@ using this project means you have read, understood and agreed to all of the abov
 > development, set `ARTEX_SANDBOX=off` (logs a loud startup banner and writes
 > `sandbox=off` into each task's event log).
 
-The runner, worker and proxy services are part of `docker-compose.yml` and the
-GHCR compose file. `install.sh` and `update.sh` generate `ARTEX_RUNNER_TOKEN` and
-build the three images:
-
-```bash
-./install.sh          # first install
-./update.sh           # existing checkout
-```
-
-Manual, from a source checkout:
+The runner, worker and proxy services are part of `docker-compose.yml`. From a source checkout:
 
 ```bash
 # Set ARTEX_RUNNER_TOKEN in .env once: paste after ARTEX_RUNNER_TOKEN= what the
@@ -1465,6 +1436,13 @@ openssl rand -hex 32
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose up -d
+```
+
+`install.sh` and `update.sh` do the same steps for you:
+
+```bash
+./install.sh          # first install
+./update.sh           # existing checkout
 ```
 
 A `.env` line such as `ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)` would make those

@@ -1,7 +1,5 @@
 # Contributing
 
-[English](CONTRIBUTING.md) · [Deutsch](docs/i18n/CONTRIBUTING.de.md) · [日本語](docs/i18n/CONTRIBUTING.ja.md) · [Русский](docs/i18n/CONTRIBUTING.ru.md) · [简体中文](docs/i18n/CONTRIBUTING.zh-CN.md)
-
 ## First contribution
 
 - **Share feedback.** Check [open issues](https://github.com/BaaRai/ARTEX/issues) for the same problem or proposal and add any new details there. For a new idea, explain what you were trying to do and what would make it easier.
@@ -32,7 +30,7 @@ first failed step or pre-test validator.
 CI and `scripts/verify.sh` both use `web/scripts/run-tests.mjs`, which
 automatically discovers all `test:*` scripts in `web/package.json`. From
 `web/`, run `node scripts/run-tests.mjs` to run just the web tests in
-parallel, or `npm run test:i18n` to rerun a single suite, for example.
+parallel, or `npm run test:sse` to rerun a single suite, for example.
 
 Add `--full` for Biome and the static build. Use a checkout with LF line
 endings for Biome and a POSIX shell for the static build. To reproduce a

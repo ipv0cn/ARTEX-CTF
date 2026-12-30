@@ -1,16 +1,19 @@
 # Install ARTEX
 
-[English](INSTALL.md) · [Bahasa Indonesia](docs/i18n/INSTALL.id.md) · [Deutsch](docs/i18n/INSTALL.de.md) · [日本語](docs/i18n/INSTALL.ja.md) · [Русский](docs/i18n/INSTALL.ru.md) · [简体中文](docs/i18n/INSTALL.zh-CN.md)
-
 ARTEX is self-hosted. The supported setup is Docker Compose, which starts ARTEX and PostgreSQL
 together. You need an LLM API key for exploration, but the console starts without one and you can
 add it later in the UI.
 
-| Path | Needs | Use it when |
+Docker Compose is the only officially supported path. The other entry points (the one-click script,
+release binaries, building the binary yourself) still live in the repository but are not a support
+target: expect them to work only as far as the Docker path already does.
+
+| Path | Needs | Support |
 | --- | --- | --- |
-| One-click script | Docker with Compose v2, or Go 1.26 and Node 22 | You want the script to choose Docker or a local build |
-| Docker Compose | Docker Engine 28+ or Docker Desktop, Compose v2, buildx | You want to see and control every step |
-| Prebuilt binary or source build | Go 1.26, Node 22, an existing PostgreSQL, Linux started as root | You cannot run Docker or want a single binary |
+| Docker Compose | Docker Engine 28+ or Docker Desktop, Compose v2, buildx | Supported |
+| Prebuilt GHCR images | Docker Engine 28+ or Docker Desktop, Compose v2 | Supported |
+| One-click script | Docker with Compose v2 | Best effort |
+| Prebuilt binary or source build | Go 1.26, Node 22, an existing PostgreSQL, Linux started as root | Not supported |
 
 ## Requirements
 
@@ -29,25 +32,7 @@ add it later in the UI.
   **System, LLM**.
 - Ports 8787 (console) and 8788 (recording proxy) free on the host.
 
-## Option 1: one-click script, recommended
-
-```bash
-git clone https://github.com/BaaRai/ARTEX.git
-cd ARTEX
-./install.sh
-```
-
-Choose **1) all-Docker**. The script creates `.env`, starts the stack and prints the URL. It can
-also install Docker on supported Linux distributions.
-
-Open <http://localhost:8787>. On the first visit, `/setup` asks for the one-time setup token printed
-at startup:
-
-```bash
-docker compose logs artex | grep "Setup token"
-```
-
-## Option 2: Docker Compose manual
+## Docker Compose
 
 ```bash
 git clone https://github.com/BaaRai/ARTEX.git
@@ -136,14 +121,18 @@ not the console afterwards.
 
 ## Other installation paths
 
-- Prebuilt binaries and release archives: see [Installation](README.md#installation) options 3 and 5.
-- Build the binary from source: see option 4 in the same section.
 - Prebuilt GHCR images: `0.7.1` and later are published and pull anonymously; see
   [Compose stack from the prebuilt image](README.md#compose-stack-from-the-prebuilt-image).
+- One-click script: `./install.sh` writes `.env`, builds the images and starts the stack (option
+  **1) all-Docker**). The script's local build branch is best effort only.
 - Kubernetes: the Helm chart in [`deploy/helm/artex`](deploy/helm/artex/README.md) runs the panel,
   PostgreSQL and the sandbox runner with its Kubernetes backend: each task runs in its own pods, and
   no container runtime socket is mounted. It needs Kubernetes 1.31 or later, a CNI that enforces
   NetworkPolicy and images of 0.7.2 or later.
+- Prebuilt binaries, release archives and building the binary from source still live in the
+  repository but are **not supported**: see
+  [Other installation paths (unsupported)](README.md#other-installation-paths-unsupported) if you
+  want to try them anyway.
 
 ## Troubleshooting
 
@@ -152,7 +141,7 @@ not the console afterwards.
 Compose stops before it builds or starts anything because `.env` is missing or its
 `ARTEX_RUNNER_TOKEN=` line is empty. `.env.example` ships no token, and only `install.sh` and
 `update.sh` generate one. Run Compose from the checkout, create `.env` if it does not exist, and set
-the token as shown in [Option 2](#option-2-docker-compose-manual), which has the PowerShell commands
+the token as shown in [Docker Compose](#docker-compose), which has the PowerShell commands
 for Windows. Paste the printed value itself: Compose runs no command it finds in `.env`, so a line
 such as `ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)` is refused at start.
 
@@ -270,12 +259,12 @@ does not reset an existing password.
 
 `ghcr.io/baarai/artex:0.7.2` pulls without GHCR credentials. A `denied` error means the tag is
 misspelled or predates the first publish: point the four `ARTEX_*_IMAGE` variables in `.env` at a
-published tag (`0.7.2` or later), or use the checkout build in [Option 2](#option-2-docker-compose-manual).
+published tag (`0.7.2` or later), or use the checkout build in [Docker Compose](#docker-compose).
 
 ## Update and back up
 
 Update a checkout build with `./update.sh`, or after a `git pull` rebuild the images with the two
-`docker compose … build` commands from [Option 2](#option-2-docker-compose-manual) (the
+`docker compose … build` commands from [Docker Compose](#docker-compose) (the
 `--profile build-only` one rebuilds the per-task sandbox images too) and run `docker compose up -d`.
 Back up PostgreSQL, `./data` and `./keys`: see [Backups](README.md#backups). A database
 dump without `keys/secret.key` cannot restore the encrypted secrets.
