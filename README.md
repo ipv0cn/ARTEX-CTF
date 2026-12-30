@@ -4,7 +4,7 @@
 
 # ARTEX
 
-[English](README.md) · [Bahasa Indonesia](README.id.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
+[English](README.md) · [Bahasa Indonesia](docs/i18n/README.id.md) · [Deutsch](docs/i18n/README.de.md) · [简体中文](docs/i18n/README.zh-CN.md)
 
 **Autonomous penetration testing that keeps its receipts.**
 
@@ -1232,8 +1232,8 @@ docker image prune -f            # optional
 ```
 
 The `--profile build-only` build keeps the per-task sandbox images current with the checkout, the
-same as `./update.sh` does; without it a pull that changed `Dockerfile.worker` or
-`Dockerfile.egress-proxy` would leave the running stack on the old images (#900).
+same as `./update.sh` does; without it a pull that changed `docker/Dockerfile.worker` or
+`docker/Dockerfile.egress-proxy` would leave the running stack on the old images (#900).
 
 If running the prebuilt `ghcr.io/baarai/artex` container directly, pull the new tag (`docker pull
 ghcr.io/baarai/artex:latest` or a pinned `:v<version>`) and recreate the container with the same
@@ -1269,7 +1269,7 @@ CGO_ENABLED=0 go build -tags embedui -o artex ./cmd/artex
 ## Development
 
 ```bash
-./dev.sh    # backend(:8787) + traffic proxy(:8788) + frontend next dev(:5173) → http://localhost:5173
+./scripts/dev.sh    # backend(:8787) + traffic proxy(:8788) + frontend next dev(:5173) → http://localhost:5173
 ```
 
 - Backend: `go run ./cmd/artex` (without `-tags embedui`, the frontend is not embedded)

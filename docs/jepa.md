@@ -55,7 +55,7 @@ An invalid value is a startup error.
    docker compose -f docker-compose.yml -f docker-compose.jepa.yml up -d --build
    ```
 
-`Dockerfile.jepa` installs the Python dependencies from `jepa_service/requirements.lock` with `pip install --require-hashes --only-binary :all:`: every file is checked against a pinned hash and nothing is compiled. That file is the export of `jepa_service/uv.lock`, in which PyTorch is the CPU build on Linux. [jepa_service/README.md](../jepa_service/README.md#dependencies-and-locks) says how to change a dependency.
+`docker/Dockerfile.jepa` installs the Python dependencies from `jepa_service/requirements.lock` with `pip install --require-hashes --only-binary :all:`: every file is checked against a pinned hash and nothing is compiled. That file is the export of `jepa_service/uv.lock`, in which PyTorch is the CPU build on Linux. [jepa_service/README.md](../jepa_service/README.md#dependencies-and-locks) says how to change a dependency.
 
 The overlay builds that image as `artex-jepa:local`, the way `docker-compose.yml` builds its own. Releases also publish it as `ghcr.io/baarai/artex-jepa`, starting with the first release that has the sidecar, with the tags of the panel image. To pull it instead of building, set `ARTEX_JEPA_IMAGE` in `.env` and start without `--build`, for example on the released images:
 
@@ -64,7 +64,7 @@ The overlay builds that image as `artex-jepa:local`, the way `docker-compose.yml
 docker compose -f docker-compose.ghcr.yml -f docker-compose.jepa.yml up -d
 ```
 
-Use the tag of the panel image (`ARTEX_IMAGE_TAG`): the two come from the same commit. The variable also names the image of the one-off jobs below. With `--build`, Compose builds `Dockerfile.jepa` under the name the variable gives instead of pulling it.
+Use the tag of the panel image (`ARTEX_IMAGE_TAG`): the two come from the same commit. The variable also names the image of the one-off jobs below. With `--build`, Compose builds `docker/Dockerfile.jepa` under the name the variable gives instead of pulling it.
 
 The overlay starts the `jepa` service on a dedicated `jepa-internal` network marked `internal: true`, which the panel also joins. Its bridge is isolated like the bridge of a task ([SANDBOX.md](SANDBOX.md)): the IPv4 and IPv6 gateway modes are `isolated` and the bridge gets no IPv4 address, so on that network the service reaches the panel and nothing else, the Docker host included. Like the task bridges, this needs Docker Engine 28 or later. The service publishes no host port and is attached to no other network. It runs as uid 10002 with `read_only: true`, a bounded `tmpfs` for `/tmp`, `cap_drop: [ALL]`, `no-new-privileges:true`, `pids_limit: 256`, `mem_limit: 2g` and `cpus: 1.0`, and mounts the checkpoint volume `jepa-model` read-only at `/data/jepa`.
 
@@ -165,7 +165,7 @@ The command says what it did on one line and never prints the URL.
 Set `jepa.enabled: true`. The chart then needs:
 
 - `ARTEX_JEPA_TOKEN` in the Secret named by `existingSecret` (at least 16 characters, without `$(` or `${`). The chart never takes the token as a value.
-- `images.jepa`: releases publish the image as `ghcr.io/baarai/artex-jepa`, starting with the first release that has the sidecar, and `images.tag` applies to it. For an older tag, or your own build of `Dockerfile.jepa`, set its repository with a tag or digest.
+- `images.jepa`: releases publish the image as `ghcr.io/baarai/artex-jepa`, starting with the first release that has the sidecar, and `images.tag` applies to it. For an older tag, or your own build of `docker/Dockerfile.jepa`, set its repository with a tag or digest.
 - `persistence.jepa`: the checkpoint claim (`existingClaim`, or `size` and `storageClass` for a new one, 1Gi by default), mounted read-only at `/data/jepa`.
 
 The chart adds a Deployment and a ClusterIP Service `<release>-jepa` on port 8790, scheduled on the panel's node, running as uid 10002 with a read-only root filesystem and every capability dropped. The panel gets `ARTEX_JEPA_MODE` (`jepa.mode`, `shadow` by default, or `active`), `ARTEX_JEPA_URL`, `ARTEX_JEPA_TOKEN` and `ARTEX_JEPA_RECORD` (`jepa.record`, `true` by default). `ARTEX_JEPA_TIMEOUT` and the two thresholds can be set in `panel.env`; the schema refuses there the names the chart sets. With `networkPolicy.enabled` (the default) a NetworkPolicy lets only the panel pods reach the sidecar on 8790 and gives it no egress, and the panel's egress rules gain exactly that one destination. With `networkPolicy.enabled: false` the sidecar, like the panel and the database, is not network-restricted.

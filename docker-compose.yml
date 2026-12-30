@@ -237,7 +237,7 @@ services:
   artex-runner:
     build:
       context: .
-      dockerfile: Dockerfile.runner
+      dockerfile: docker/Dockerfile.runner
     image: artex-runner:local
     # The runner dials the engine socket (it is the one service that holds it)
     # and chowns each task's workspace and audit directories to the worker
@@ -328,14 +328,14 @@ services:
   artex-worker:
     build:
       context: .
-      dockerfile: Dockerfile.worker
+      dockerfile: docker/Dockerfile.worker
     image: artex-worker:local
     profiles: ["build-only"]
 
   artex-egress-proxy:
     build:
       context: .
-      dockerfile: Dockerfile.egress-proxy
+      dockerfile: docker/Dockerfile.egress-proxy
     image: artex-egress-proxy:local
     profiles: ["build-only"]
 

@@ -346,7 +346,7 @@ use_desktop_overlay_on_windows(){
       warn "existing ./keys found: not switching to docker-compose.desktop.yml; seed its volumes first (README, \"Docker Desktop on Windows and macOS\"), then set COMPOSE_FILE in .env"
       return 0
     fi
-    # Quoted: backup.sh and reset-password.sh source .env, where a bare ';' ends the command.
+    # Quoted: backup.sh and scripts/reset-password.sh source .env, where a bare ';' ends the command.
     set_env COMPOSE_FILE "'docker-compose.yml;docker-compose.desktop.yml'"
   fi
   ok "Docker Desktop on Windows: using $(grep -E "$assignment" .env | tail -n1 | sed -E "s/${assignment}[[:space:]]*//")"

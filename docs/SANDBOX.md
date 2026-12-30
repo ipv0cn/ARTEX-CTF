@@ -151,7 +151,7 @@ ARTEX_SANDBOX=off
 Task commands use the tools installed in the worker image. The stock worker
 includes Bash, curl, DNS utilities, Git, jq, Nmap, and Python. The panel and
 worker have separate package lists in [the panel Dockerfile](../Dockerfile) and
-[the worker Dockerfile](../Dockerfile.worker). The task egress policy also
+[the worker Dockerfile](../docker/Dockerfile.worker). The task egress policy also
 applies to any runtime dependency downloads initiated inside the worker.
 
 ### Persistent Python for workers (`py_exec`)

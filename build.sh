@@ -206,7 +206,7 @@ package_binary() {
   cp -R skills "$package_root/"
   cp -R wordlists "$package_root/"
   rm -rf "$package_root/wordlists/seclists" "$package_root/wordlists/upstream" "$package_root/wordlists/.cache"
-  cp config.example.json "$package_root/"
+  cp config/config.example.json "$package_root/"
   if [ -f README.md ]; then cp README.md "$package_root/"; fi
   (cd "$package_stage" && zip -q -r -9 "$package_name.zip" "$package_name")
   rm -rf "$package_root"

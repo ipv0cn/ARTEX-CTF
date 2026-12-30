@@ -491,7 +491,7 @@ func TestTaskProxyScanClosedOnlyHostUp(t *testing.T) {
 
 // The worker image puts this scan on the PATH as nmap.
 func TestWorkerImageInstallsTaskProxyScan(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "Dockerfile.worker"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docker", "Dockerfile.worker"))
 	if err != nil {
 		t.Fatal(err)
 	}

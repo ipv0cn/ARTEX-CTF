@@ -206,7 +206,7 @@ Two lock files are committed:
   index, so `uv sync --extra model` on an Apple Silicon Mac installs the
   build with Metal (MPS) support.
 - `requirements.lock`, the hash-pinned export of `uv.lock` that
-  `Dockerfile.jepa` installs with `pip install --require-hashes`.
+  `docker/Dockerfile.jepa` installs with `pip install --require-hashes`.
 
 After a change to `pyproject.toml`, with network access, write both again
 with the version of `uv` the CI job pins (`UV_VERSION` in

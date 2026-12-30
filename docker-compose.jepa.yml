@@ -7,10 +7,10 @@
 # Needs Docker Engine 28 or later, for the isolated bridge at the end of this
 # file.
 #
-# The image is built from Dockerfile.jepa as artex-jepa:local. To pull a
+# The image is built from docker/Dockerfile.jepa as artex-jepa:local. To pull a
 # released one instead, set ARTEX_JEPA_IMAGE in .env to
 # ghcr.io/baarai/artex-jepa:<tag>, with the tag of the panel image, and start
-# without --build (with it, Compose builds Dockerfile.jepa under that name):
+# without --build (with it, Compose builds docker/Dockerfile.jepa under that name):
 #   docker compose -f docker-compose.ghcr.yml -f docker-compose.jepa.yml up -d
 #
 # The model starts untrained: it answers with neutral values and the panel acts
@@ -37,7 +37,7 @@ services:
   jepa:
     build:
       context: .
-      dockerfile: Dockerfile.jepa
+      dockerfile: docker/Dockerfile.jepa
     image: ${ARTEX_JEPA_IMAGE:-artex-jepa:local}
     # No host port and attached ONLY to the internal network: only the panel
     # reaches it, and it has no outbound network at all. Never attach it to

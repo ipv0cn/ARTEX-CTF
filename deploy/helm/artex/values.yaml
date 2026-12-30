@@ -44,7 +44,7 @@ images:
     digest: ""
   # World model sidecar, used only with jepa.enabled. Releases publish it from
   # the first one that has the sidecar, and images.tag applies. For an older
-  # tag or your own build of Dockerfile.jepa, set a repository the nodes can
+  # tag or your own build of docker/Dockerfile.jepa, set a repository the nodes can
   # pull from and a tag or digest here.
   jepa:
     repository: ghcr.io/baarai/artex-jepa

@@ -87,7 +87,7 @@ jobs:
             jepa:
               - 'jepa_service/**'
               - 'jepa/testdata/wire/**'
-              - 'Dockerfile.jepa'
+              - 'docker/Dockerfile.jepa'
               - '.github/**'
             # Added files too: a new top-level directory must appear in the bot summary.
             shell:
@@ -419,7 +419,7 @@ jobs:
       # shellcheck is preinstalled on the ubuntu runners. -S warning: the scripts
       # currently have only info-level notes (e.g. intentional A && B || C
       # chains in update.sh), so fail on warnings.
-      - run: shellcheck -S warning install.sh update.sh start.sh build.sh scripts/backup.sh scripts/test-backup-env.sh scripts/rotate-secrets.sh scripts/test-rotate-secrets.sh scripts/verify.sh reset-password.sh scripts/extract-changelog-section.sh scripts/test-extract-changelog-section.sh .github/scripts/bot.sh scripts/test-bot-context.sh scripts/test-bot-mention.sh scripts/test-start-sh.sh scripts/test-docker-sock.sh scripts/test-runner-token.sh scripts/test-verify.sh scripts/test-build-packaging.sh deploy/helm/test/check.sh deploy/helm/test/e2e-k3d.sh scripts/test-reset-password.sh
+      - run: shellcheck -S warning install.sh update.sh start.sh build.sh scripts/backup.sh scripts/test-backup-env.sh scripts/rotate-secrets.sh scripts/test-rotate-secrets.sh scripts/verify.sh scripts/reset-password.sh scripts/extract-changelog-section.sh scripts/test-extract-changelog-section.sh .github/scripts/bot.sh scripts/test-bot-context.sh scripts/test-bot-mention.sh scripts/test-start-sh.sh scripts/test-docker-sock.sh scripts/test-runner-token.sh scripts/test-verify.sh scripts/test-build-packaging.sh deploy/helm/test/check.sh deploy/helm/test/e2e-k3d.sh scripts/test-reset-password.sh
       - run: bash scripts/test-verify.sh
       - run: bash scripts/test-backup-env.sh
       - run: bash scripts/test-rotate-secrets.sh
@@ -524,7 +524,7 @@ jobs:
 
   # The world model sidecar (jepa_service, docs/jepa.md): its lock files, then
   # its tests in the locked environment, with the CPU build of PyTorch that
-  # Dockerfile.jepa installs.
+  # docker/Dockerfile.jepa installs.
   jepa:
     needs: changes
     if: ${{ !cancelled() && github.event_name != 'schedule' && (github.event_name == 'workflow_dispatch' || needs.changes.result != 'success' || needs.changes.outputs.jepa == 'true') }}

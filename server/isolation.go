@@ -22,7 +22,7 @@ import (
 //     it go on degraded.
 //   - Anywhere else (not Linux, the server is not root, or -exec-uid=-1): isolation
 //     cannot be built on that host, so the server starts degraded without any flag.
-//     The systemd unit (non-root), dev.sh, Windows and macOS start as before.
+//     The systemd unit (non-root), scripts/dev.sh, Windows and macOS start as before.
 //
 // A degraded start logs a warning banner that says what is exposed, and reports the
 // state in GET /api/health to a signed-in caller, which the web UI shows as a

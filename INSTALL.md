@@ -1,6 +1,6 @@
 # Install ARTEX
 
-[English](INSTALL.md) · [Bahasa Indonesia](INSTALL.id.md) · [Deutsch](INSTALL.de.md) · [日本語](INSTALL.ja.md) · [Русский](INSTALL.ru.md) · [简体中文](INSTALL.zh-CN.md)
+[English](INSTALL.md) · [Bahasa Indonesia](docs/i18n/INSTALL.id.md) · [Deutsch](docs/i18n/INSTALL.de.md) · [日本語](docs/i18n/INSTALL.ja.md) · [Русский](docs/i18n/INSTALL.ru.md) · [简体中文](docs/i18n/INSTALL.zh-CN.md)
 
 ARTEX is self-hosted. The supported setup is Docker Compose, which starts ARTEX and PostgreSQL
 together. You need an LLM API key for exploration, but the console starts without one and you can

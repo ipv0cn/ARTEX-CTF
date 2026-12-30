@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Tests which database reset-password.sh connects to, against a stub psql.
+# Tests which database scripts/reset-password.sh connects to, against a stub psql.
 # No PostgreSQL instance is required.
 set -euo pipefail
 
-script="$(cd "$(dirname "$0")/.." && pwd)/reset-password.sh"
+script="$(cd "$(dirname "$0")" && pwd)/reset-password.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -22,7 +22,7 @@ chmod +x "$tmp/bin/psql"
 
 fail=0
 
-# run_reset <dir> [VAR=value...] [-- reset-password.sh args...]: run the script
+# run_reset <dir> [VAR=value...] [-- scripts/reset-password.sh args...]: run the script
 # from <dir> with a clean database environment plus the given variables.
 run_reset() {
   local dir=$1 status=0

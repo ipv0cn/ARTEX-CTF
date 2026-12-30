@@ -182,8 +182,9 @@ PYZIP
 run_case() (
   label="$1" goos="$2" custom_name="$3"
   fixture="$tmp/$label"
-  mkdir -p "$fixture"/{skills,wordlists,server/webui/dist}
-  cp "$repo/build.sh" "$repo/start.sh" "$repo/start.bat" "$repo/config.example.json" "$fixture/"
+  mkdir -p "$fixture"/{skills,wordlists,server/webui/dist,config}
+  cp "$repo/build.sh" "$repo/start.sh" "$repo/start.bat" "$fixture/"
+  cp "$repo/config/config.example.json" "$fixture/config/"
   printf 'fixture\n' > "$fixture/skills/fixture.txt"
   printf 'fixture\n' > "$fixture/wordlists/fixture.txt"
   cd "$fixture"

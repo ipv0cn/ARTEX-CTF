@@ -24,8 +24,8 @@ behind its own egress-proxy pod. No container runtime socket is mounted.
   backend; its four images are on GHCR. Take the chart from the same release or checkout as the
   images: its admission policies admit only the objects that version of the runner builds. The
   worker filesystem policy (`sandbox.landlock`) and the world model sidecar came after 0.7.2: until
-  a release has them, build the images from this checkout (`Dockerfile`, `Dockerfile.runner`,
-  `Dockerfile.worker`, `Dockerfile.egress-proxy`, and `Dockerfile.jepa` for the sidecar), push them
+  a release has them, build the images from this checkout (`Dockerfile`, `docker/Dockerfile.runner`,
+  `docker/Dockerfile.worker`, `docker/Dockerfile.egress-proxy`, and `docker/Dockerfile.jepa` for the sidecar), push them
   to a registry the nodes can pull from, and set `images.<image>.repository` and the tag.
 - **Landlock on the nodes that run task pods**, for the worker filesystem policy: Linux 5.13 or
   later with `CONFIG_SECURITY_LANDLOCK` and `landlock` in the LSM list. Truncation is restricted

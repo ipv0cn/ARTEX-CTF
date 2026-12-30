@@ -2,10 +2,10 @@
 # Regression test: docker mode must read .env as data, never run it as shell.
 # Needs no Docker or database: a stand-in `docker` records what it receives.
 #
-# Usage: bash scripts/test-reset-password-env.sh [path/to/reset-password.sh]
+# Usage: bash scripts/test-reset-password-env.sh [path/to/scripts/reset-password.sh]
 set -uo pipefail
 
-SCRIPT="${1:-$(cd "$(dirname "$0")/.." && pwd)/reset-password.sh}"
+SCRIPT="${1:-$(cd "$(dirname "$0")" && pwd)/reset-password.sh}"
 [[ -f "$SCRIPT" ]] || { echo "script not found: $SCRIPT" >&2; exit 2; }
 
 TMP="$(mktemp -d)"

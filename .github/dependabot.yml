@@ -23,6 +23,25 @@ updates:
       - dependency-name: "golang"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
+  # The sandbox / sidecar Dockerfiles live in docker/, and Dependabot
+  # does not walk subdirectories, so their digest-pinned base images need
+  # their own entry or they are never refreshed.
+  - package-ecosystem: "docker"
+    directory: "/docker"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "deps(docker)"
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "golang"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+
   # egress-guard/Dockerfile sits outside the root directory above, and
   # Dependabot does not walk subdirectories, so its digest-pinned alpine
   # base needs its own entry or it is never refreshed. Minor alpine

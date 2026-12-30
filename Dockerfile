@@ -175,7 +175,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 # Python packages needed by agent-generated scripts, installed from a fully
 # hashed lock (requirements-system.lock, 14 packages, generated for CPython 3.12).
-COPY requirements-system.lock /tmp/requirements-system.lock
+COPY requirements/requirements-system.lock /tmp/requirements-system.lock
 RUN pip install --no-cache-dir --break-system-packages --require-hashes -r /tmp/requirements-system.lock \
     && rm -f /tmp/requirements-system.lock \
     && python -c 'import requests, bs4, lxml, urllib3, yaml, jinja2, colorama, tqdm'
@@ -252,8 +252,8 @@ RUN set -eux; \
 # own dependency install; the assertion below fails the build if the hook is not
 # in effect.
 ARG BBOT_VERSION=3.1.0
-COPY requirements-bbot.lock /tmp/requirements-bbot.lock
-COPY requirements-bbot-meteorjson.lock /tmp/requirements-bbot-meteorjson.lock
+COPY requirements/requirements-bbot.lock /tmp/requirements-bbot.lock
+COPY requirements/requirements-bbot-meteorjson.lock /tmp/requirements-bbot-meteorjson.lock
 # arm64: bbot's Chrome and retirejs's Node are x86-64; use native builds.
 RUN set -eux; \
     python -m venv /opt/bbot; \

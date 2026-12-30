@@ -74,8 +74,8 @@ func TestDockerfileSystemPythonInstallUsesHashedLock(t *testing.T) {
 	dfText := strings.ReplaceAll(string(dfRaw), "\r\n", "\n")
 	instructions := joinDockerfileContinuations(dfText)
 
-	if !strings.Contains(dfText, "COPY requirements-system.lock /tmp/requirements-system.lock") {
-		t.Error("Dockerfile does not COPY requirements-system.lock into /tmp/requirements-system.lock")
+	if !strings.Contains(dfText, "COPY requirements/requirements-system.lock /tmp/requirements-system.lock") {
+		t.Error("Dockerfile does not COPY requirements/requirements-system.lock into /tmp/requirements-system.lock")
 	}
 
 	pipInstallCmdRe := regexp.MustCompile(`(?:^|[;&|]\s*)(?:\S*/)?pip3?\s+install\b[^;&|]*`)
@@ -98,13 +98,13 @@ func TestDockerfileSystemPythonInstallUsesHashedLock(t *testing.T) {
 		t.Error("Dockerfile does not install /tmp/requirements-system.lock with pip install --require-hashes")
 	}
 
-	lockRaw, err := os.ReadFile(filepath.Join("..", "requirements-system.lock"))
+	lockRaw, err := os.ReadFile(filepath.Join("..", "requirements", "requirements-system.lock"))
 	if err != nil {
 		t.Fatalf("read requirements-system.lock: %v", err)
 	}
 	entries := joinDockerfileContinuations(string(lockRaw))
 	if len(entries) == 0 {
-		t.Fatal("requirements-system.lock has no package entries")
+		t.Fatal("requirements/requirements-system.lock has no package entries")
 	}
 
 	pinRe := regexp.MustCompile(`^([A-Za-z0-9_.-]+)==([A-Za-z0-9_.+-]+)\b`)

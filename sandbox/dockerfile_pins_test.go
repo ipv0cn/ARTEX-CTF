@@ -16,9 +16,16 @@ import (
 // digest (tag@sha256:...), so a rebuild runs the reviewed base and not
 // whatever the tag points to that day. Dependabot keeps the digests current.
 func TestDockerfileBaseImagesArePinnedByDigest(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("..", "Dockerfile*"))
-	if err != nil {
-		t.Fatal(err)
+	var files []string
+	for _, pattern := range []string{
+		filepath.Join("..", "Dockerfile*"),
+		filepath.Join("..", "docker", "Dockerfile*"),
+	} {
+		matched, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, matched...)
 	}
 	files = append(files, filepath.Join("..", "egress-guard", "Dockerfile"))
 	for _, want := range []string{"Dockerfile", "Dockerfile.runner", "Dockerfile.worker", "Dockerfile.egress-proxy"} {
@@ -29,7 +36,7 @@ func TestDockerfileBaseImagesArePinnedByDigest(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Fatalf("%s not found next to the module root", want)
+			t.Fatalf("%s not found next to the module root or in docker/", want)
 		}
 	}
 	digest := regexp.MustCompile(`^[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}$`)
@@ -94,7 +101,7 @@ func TestWorkerDockerfilePinsFfufMatchingMainDockerfile(t *testing.T) {
 	}
 
 	_, mainArgs := parseArgs(filepath.Join("..", "Dockerfile"))
-	workerText, workerArgs := parseArgs(filepath.Join("..", "Dockerfile.worker"))
+	workerText, workerArgs := parseArgs(filepath.Join("..", "docker", "Dockerfile.worker"))
 
 	sha256Re := regexp.MustCompile(`^[0-9a-f]{64}$`)
 	for _, key := range []string{"FFUF_VERSION", "FFUF_SHA256_AMD64", "FFUF_SHA256_ARM64"} {
@@ -131,12 +138,12 @@ func TestWorkerImageShipsSkillsAtPanelPath(t *testing.T) {
 		}
 		return strings.ReplaceAll(string(raw), "\r\n", "\n")
 	}
-	for _, f := range []string{"Dockerfile", "Dockerfile.worker"} {
+	for _, f := range []string{"Dockerfile", "docker/Dockerfile.worker"} {
 		if !strings.Contains(read(f), "\nCOPY skills/ /app/skills/\n") {
 			t.Errorf("%s does not COPY skills/ to /app/skills/", f)
 		}
 	}
-	if !strings.Contains(read("Dockerfile.worker"), "\nRUN chmod -R a+rX /app/skills\n") {
+	if !strings.Contains(read("docker/Dockerfile.worker"), "\nRUN chmod -R a+rX /app/skills\n") {
 		t.Error("Dockerfile.worker does not make /app/skills readable by the worker user")
 	}
 
@@ -234,8 +241,8 @@ func TestAndroidPlatformToolsPinnedInWorkerAndReaImages(t *testing.T) {
 		return stage{}
 	}
 
-	workerText, workerStages := parseStages(filepath.Join("..", "Dockerfile.worker"))
-	reaText, reaStages := parseStages(filepath.Join("..", "Dockerfile.mcp-rea"))
+	workerText, workerStages := parseStages(filepath.Join("..", "docker", "Dockerfile.worker"))
+	reaText, reaStages := parseStages(filepath.Join("..", "docker", "Dockerfile.mcp-rea"))
 	workerStage := findPlatformToolsStage("Dockerfile.worker", workerStages)
 	reaStage := findPlatformToolsStage("Dockerfile.mcp-rea", reaStages)
 
@@ -320,8 +327,8 @@ func TestFridaPinnedInWorkerAndReaImages(t *testing.T) {
 		return text, args
 	}
 
-	reaText, reaArgs := parseArgs(filepath.Join("..", "Dockerfile.mcp-rea"))
-	workerText, workerArgs := parseArgs(filepath.Join("..", "Dockerfile.worker"))
+	reaText, reaArgs := parseArgs(filepath.Join("..", "docker", "Dockerfile.mcp-rea"))
+	workerText, workerArgs := parseArgs(filepath.Join("..", "docker", "Dockerfile.worker"))
 
 	if reaArgs["FRIDA_VERSION"] != wantFrida {
 		t.Errorf("Dockerfile.mcp-rea FRIDA_VERSION = %q, want %q (matching sandbox/rea/package-lock.json)", reaArgs["FRIDA_VERSION"], wantFrida)
@@ -393,10 +400,10 @@ func TestGoModVersionMatchesDockerfiles(t *testing.T) {
 	wantImageRe := regexp.MustCompile(`^golang:` + regexp.QuoteMeta(wantVer) + `-bookworm@sha256:[0-9a-f]{64}$`)
 	dockerfiles := []string{
 		"Dockerfile",
-		"Dockerfile.runner",
-		"Dockerfile.worker",
-		"Dockerfile.egress-proxy",
-		"Dockerfile.mcp-rea",
+		"docker/Dockerfile.runner",
+		"docker/Dockerfile.worker",
+		"docker/Dockerfile.egress-proxy",
+		"docker/Dockerfile.mcp-rea",
 	}
 	for _, name := range dockerfiles {
 		raw, err := os.ReadFile(filepath.Join("..", name))

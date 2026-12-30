@@ -372,7 +372,7 @@ func TestMovePasswordSetting(t *testing.T) {
 		t.Errorf("cutoffKey overwritten on repeat move: got %q (ok=%v), want 1700000000", v, ok)
 	}
 
-	// A setting written after the move (an older reset-password.sh, or a
+	// A setting written after the move (an older scripts/reset-password.sh, or a
 	// rollback) replaces the user's hash like a password change.
 	mine, theirs := newSession(u.ID, "move-mine"), newSession(other.ID, "move-theirs")
 	if err := d.SetSetting(hashKey, "later-hash"); err != nil {
