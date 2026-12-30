@@ -108,7 +108,7 @@ Repeat the prebuild and validity check before restarting.
 | `config` | Resolve config file + env | `Path`, `Load`, `PostgresDSN`, `SkillDir`, `KeyDir`, `Redact`. Env wins over file |
 | `db` | All persistence | `DB`, `Manager`-independent stores; AES-256-GCM secret columns in `secrets.go` |
 | `agent` | LLM roles and tools | `goals`, `planner`, `worker`, `mainagent`, `retester`; `ToolSet` in `tools.go`; tool catalog in `toolcatalog.go` |
-| `server` | HTTP API + orchestration | `net/http` mux (~270 routes), `Manager`, `Engine`, JWT auth, SSE broadcaster |
+| `server` | HTTP API + orchestration | `net/http` mux (~354 routes), `Manager`, `Engine`, JWT auth, SSE broadcaster |
 | `traffic` | Recording proxy | MITM proxy built on `go-mitmproxy`, replay, rewrite rules, body archive |
 | `evidence` | Evidence store | Persisted request/response snapshots used by findings |
 | `intercept` | Approval gate | Judge, argv grammar, target gate, pins, risk scoring (a `PreToolUse` hook) |
@@ -119,6 +119,11 @@ Repeat the prebuild and validity check before restarting.
 | `notify` | Outbound notifications | Email, webhook, Telegram, Slack, Microsoft Teams, Feishu, DingTalk, WeCom with masking and SSRF guards |
 | `report` | Deliverables | Markdown, CSV and JSON rendering of findings |
 | `sidequestion` | Operator Q&A | Asks a human mid-run and suspends intent until answered |
+| `chatbridge` | Inbound chat operations | Telegram long-poll commands and remote approval buttons (one-time nonces) |
+| `archivestore` | S3-compatible cold archive client | Optional backend for task archives; the default `local` archive path does not call it |
+| `cvss` | CVSS v3.1 scoring | Base vector parsing and scoring used by findings/reporting |
+| `telemetry` | Tracing | Opt-in OTLP/HTTP trace export (`OTEL_*`, off by default) |
+| `internal` | Shared helpers | `dataenvelope`, `homoglyph`, `managementnet`, `proxyguard`, `testnet` |
 | `skills/` | Skill definitions | One `SKILL.md` per subdirectory, loaded from `SkillDir()` |
 
 The frontend lives in `web/` (Next.js 16, React 19) and is embedded into the Go

@@ -72,6 +72,23 @@ Three other rules stay as well: the slow-down on a host that answers with rate l
 (`ARTEX_TARGET_BACKOFF`), the pause of a task whose target is down, and the token, turn and
 time limits.
 
+## Where these branches live
+
+The mode is fixed per task at creation (`db.TaskModeCTF = "ctf"`) and read in a handful of
+places; the list below is the audit map for the rules above (as of this revision):
+
+| Rule | Code |
+|---|---|
+| Defaults: no quiet mode, no coverage, skip goal decomposition | `db/tasks.go:323`, `db/tasks.go:351` (`coverageEnabled`/`quietMode`), `server/server.go:2646` (`skipGoals`) |
+| Stateful guard lease off | `server/engine.go:2964` (`if e == nil \|\| t.ctf() \|\| !intercept.StatefulGuardEnabled()`) |
+| Repeating-Bash preempt and not-found storm off | `server/manager.go:807` (`m.traffic.SetRelaxedTasks(m.ctfTask)`) → `traffic/traffic.go:483`, `traffic/traffic.go:1322`, `traffic/recon.go:466` |
+| Stagnation warnings and ban pause off | `server/stagnation.go:273`, `:280`, `:301` (`NoBan: relaxed`) |
+| `gate_constant` and its strict variant off | `agent/ctf_mode.go:31` (`setCTFMode` → `SetGateConstantStrict(false)`), `:42-50` (`ctfGateHooks`); entered at `agent/worker.go:796`, `agent/planner.go:835`, `agent/tournament.go:84` |
+| Route-coverage check off | `agent/frontier_gate.go:816` (`ctfModeFrom(ctx)`) |
+| Planner's "facts without a finding" reminder off | `agent/ctf_mode.go:53` (`plannerLookup`) |
+| Automatic reporter run off | `server/conversations.go:690`; no-reporter finding note in `agent/ctf_mode.go` and `agent/tools.go:2912`, `:3232` |
+| `WithCTFMode` context injection | `server/engine.go:1533-1534`, `:2401-2402` |
+
 ## Several workers on one stuck objective
 
 `ctf` mode does not turn on the hypothesis tournament. On a lab with free worker slots,
