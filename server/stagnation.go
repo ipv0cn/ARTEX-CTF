@@ -240,7 +240,7 @@ func observedURLScheme(o traffic.Observed) string {
 func targetHealthHost(o traffic.Observed) string {
 	if raw := strings.TrimSpace(o.URL); raw != "" {
 		if u, err := url.Parse(raw); err == nil && u.Host != "" {
-			if host := hostWithPort(u); host != "" {
+			if host := urlHostWithPort(u); host != "" {
 				return host
 			}
 		}
@@ -248,9 +248,9 @@ func targetHealthHost(o traffic.Observed) string {
 	return strings.ToLower(strings.TrimSpace(o.Host))
 }
 
-// hostWithPort names the host of a URL: its lower-case name and its port, the
+// urlHostWithPort names the host of a URL: its lower-case name and its port, the
 // scheme's own when the URL names none. "" is a URL with no usable host.
-func hostWithPort(u *url.URL) string {
+func urlHostWithPort(u *url.URL) string {
 	name := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	port := u.Port()
 	if port == "" {

@@ -224,7 +224,7 @@ def _full_api_routes(task_id: str = "42", exp_id: int = 900) -> dict[str, object
                 "cache_write_tokens": 1000,
             },
         },
-        f"/api/llm/records/by-model?task={task_id}": {
+        f"/api/tokens/by-model?task={task_id}": {
             "models": [
                 {
                     "model": "glm-5.3",

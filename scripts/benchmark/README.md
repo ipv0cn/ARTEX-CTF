@@ -147,7 +147,7 @@ scoring contract.
 `/api/tasks/{id}/coverage/frontier`, `/api/tasks/{id}/coverage-graph`,
 `/api/tasks/{id}/egress`, `/api/exploration/intents`,
 `/api/exploration/nodes?kind=fact`, `/api/exploration/tokens`,
-`/api/llm/records/by-model`, `/api/commands/stats`) and degrades gracefully on
+`/api/tokens/by-model`, `/api/commands/stats`) and degrades gracefully on
 404/503 or missing/malformed fields (note: `/api/tasks/{id}/coverage/frontier`
 is only queried when `/api/tasks/{id}/coverage` does not already embed a
 frontier payload, and on coverage-mode tasks that GET endpoint may refresh

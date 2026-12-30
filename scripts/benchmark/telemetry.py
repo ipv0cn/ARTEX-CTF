@@ -651,7 +651,7 @@ def collect_task_telemetry(
     raw_tok, err_tok = _safe_get(api, f"/api/exploration/tokens?task={urllib.parse.quote(tid, safe='')}")
     tok_resp = _record("tokens", raw_tok, err_tok, (dict,)) or {}
 
-    raw_by_model, err_by_model = _safe_get(api, f"/api/llm/records/by-model?task={urllib.parse.quote(tid, safe='')}")
+    raw_by_model, err_by_model = _safe_get(api, f"/api/tokens/by-model?task={urllib.parse.quote(tid, safe='')}")
     by_model_resp = _record("tokens_by_model", raw_by_model, err_by_model, (dict,)) or {}
 
     raw_cmd_stats, err_cmd_stats = _safe_get(
@@ -1123,7 +1123,7 @@ def collect_task_telemetry(
     }
 
     # ---------------- Phase 6: Cost & Efficiency ----------------
-    # Prefer the always-on llm_usage ledger (/api/llm/records/by-model) when populated,
+    # Prefer the always-on llm_usage ledger (/api/tokens/by-model) when populated,
     # then /api/exploration/tokens, then /api/tasks/{id}/outcome, then task_detail.tokens.
     models_rows = by_model_resp.get("models") if isinstance(by_model_resp.get("models"), list) else []
     models_summary: list[dict[str, Any]] = []

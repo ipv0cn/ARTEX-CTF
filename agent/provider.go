@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Autumn-27/artex/llmpolicy"
@@ -660,6 +661,9 @@ func (t quotaAwareTransport) RoundTrip(req *http.Request) (*http.Response, error
 	if err != nil || resp == nil {
 		return resp, err
 	}
+	if rec, ok := req.Context().Value(testStatusRecorderKey{}).(*testStatusRecorder); ok && rec != nil {
+		rec.status.Store(int64(resp.StatusCode))
+	}
 
 	if resp.StatusCode != http.StatusTooManyRequests {
 		return resp, nil
@@ -677,6 +681,12 @@ func (t quotaAwareTransport) RoundTrip(req *http.Request) (*http.Response, error
 	}
 	return resp, nil
 }
+
+// testStatusRecorder lets the connection test read the last HTTP status the
+// provider transport saw, without bringing back the removed LLM recorder.
+type testStatusRecorder struct{ status atomic.Int64 }
+
+type testStatusRecorderKey struct{}
 
 // requestBodySnapshot copies an outgoing request body without consuming it.
 // norma builds every model request from a *bytes.Reader, so net/http populates
@@ -785,6 +795,8 @@ func TestConnection(ctx context.Context, c Config) (time.Duration, string, error
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	testStatus := &testStatusRecorder{}
+	ctx = context.WithValue(ctx, testStatusRecorderKey{}, testStatus)
 	// A connection test is a one-shot path that bypasses agentcore's session loop, so
 	// nobody attaches a session id to the context. For endpoints configured with a
 	// SessionHeaderKey (e.g. opencode zen mandates the x-opencode-session header and
@@ -819,6 +831,9 @@ func TestConnection(ctx context.Context, c Config) (time.Duration, string, error
 	lat := time.Since(start)
 	if err != nil {
 		if c.Format == FormatBedrockGateway {
+			if st := testStatus.status.Load(); st >= 400 {
+				return lat, "", fmt.Errorf("Bedrock gateway returned HTTP %d", st)
+			}
 			// Only adapter-generated errors are shown; transport errors may carry
 			// gateway-supplied text.
 			var gwErr *bedrockGatewayError
