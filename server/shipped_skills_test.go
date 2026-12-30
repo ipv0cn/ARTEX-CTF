@@ -77,8 +77,7 @@ func TestBbotSkillIngestionTreatsEventsAsUntrusted(t *testing.T) {
 func TestDelegationSectionsOfSkills(t *testing.T) {
 	t.Parallel()
 	for dir, marker := range map[string]string{
-		"codeaudit":       "permission or security control that the operator did not name explicitly",
-		"ai-app-security": "Check the author fit",
+		"codeaudit": "permission or security control that the operator did not name explicitly",
 	} {
 		raw, err := os.ReadFile(filepath.Join("..", "skills", dir, "SKILL.md"))
 		if err != nil {

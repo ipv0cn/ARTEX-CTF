@@ -200,38 +200,24 @@ func TestGreyboxSourceSkillVisibilitySeedAndToggleOff(t *testing.T) {
 	testSkillVisibilitySeedAndToggleOff(t, "greybox-source")
 }
 
-// recentlyAddedPentestWorkerSkills are the 14 skills added to the skill library
-// after builtinSkillVisibility was last touched (confirmed via `git log
-// --diff-filter=A` on each SKILL.md: all land after api-recon/android-surface/
-// android-device, the only three the map carried). Of those 14, twelve default
-// to the same {pentest, worker} binding every existing entry uses; the other
-// two (playwright-cli, scopesentry) are checked separately below because they
-// are deliberately NOT in the map, and finding-evidence is checked separately
-// because it also reaches planner/mainagent. The three audit skills
-// (ad-network-audit, binary-security-review, cloud-k8s-audit) came later with
-// the same {pentest, worker} binding.
+// recentlyAddedPentestWorkerSkills are shipped skills that default to the same
+// {pentest, worker} binding every existing entry uses. playwright-cli is
+// deliberately NOT in the map (checked separately below), and finding-evidence
+// is checked separately because it also reaches planner/mainagent.
 var recentlyAddedPentestWorkerSkills = []string{
-	"ad-network-audit",
-	"ai-app-security",
 	"api-security",
 	"bbot-recon",
 	"binary-security-review",
-	"cloud-k8s-audit",
 	"codeaudit",
-	"edr-bypass-re",
 	"ghidra",
-	"gsc-sast",
 	"nuclei-scan",
 	"patch-diff",
 	"rea",
 	"third-party-code-review",
 }
 
-// TestNewlySeededSkillsAppearInVisibilityTable proves, for every skill added to
-// the library after builtinSkillVisibility was last touched, that seeding binds
-// it to pentest and worker: before this fix none of these 14 skills had any
-// agent_skill_visibility row for any agent anywhere, so AgentSkillNames would
-// never include them and the Skill meta-tool would never offer them.
+// TestNewlySeededSkillsAppearInVisibilityTable proves that seeding binds each
+// of these skills to pentest and worker.
 func TestNewlySeededSkillsAppearInVisibilityTable(t *testing.T) {
 	for _, skill := range recentlyAddedPentestWorkerSkills {
 		t.Run(skill, func(t *testing.T) {
@@ -260,20 +246,14 @@ func TestBuiltinSkillVisibilityIncludesNewSkills(t *testing.T) {
 	}
 }
 
-// TestBuiltinSkillVisibilityOmitsGatedInfraSkills pins that playwright-cli and
-// scopesentry stay out of the default map on purpose: both gate on
-// infrastructure that ships disabled/unconfigured (the browser MCP is seeded
-// with enabled=false; scopesentry needs an operator-configured external
-// ScopeSentry deployment before its MCP can even be enabled), so making the
-// skill visible by default would be a dead end with nothing behind it. This is
-// the pre-existing documented behavior (see the builtinSkillVisibility comment,
-// present since the initial commit) — not something this fix changes.
+// TestBuiltinSkillVisibilityOmitsGatedInfraSkills pins that playwright-cli
+// stays out of the default map on purpose: it gates on infrastructure that
+// ships disabled (the browser MCP is seeded with enabled=false), so making the
+// skill visible by default would be a dead end with nothing behind it.
 func TestBuiltinSkillVisibilityOmitsGatedInfraSkills(t *testing.T) {
 	t.Parallel()
-	for _, skill := range []string{"playwright-cli", "scopesentry"} {
-		if agents, ok := builtinSkillVisibility[skill]; ok {
-			t.Errorf("builtinSkillVisibility[%s] = %v, want it absent (ships invisible by default)", skill, agents)
-		}
+	if agents, ok := builtinSkillVisibility["playwright-cli"]; ok {
+		t.Errorf("builtinSkillVisibility[playwright-cli] = %v, want it absent (ships invisible by default)", agents)
 	}
 }
 

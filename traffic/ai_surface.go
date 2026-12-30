@@ -522,8 +522,7 @@ func collectToolNames(items []any, out map[string]bool) {
 // buildAITestVectors lists what to verify on each kind of surface. Every
 // vector asks for proof of a crossed security boundary (another account's
 // data, a tool call the server should have refused, an out-of-band callback),
-// not for a model that says something it was told not to say. The sources
-// behind them are listed in skills/ai-app-security/SKILL.md.
+// not for a model that says something it was told not to say.
 func buildAITestVectors(cats map[string]bool) []string {
 	var vectors []string
 	if cats["llm_chat"] {

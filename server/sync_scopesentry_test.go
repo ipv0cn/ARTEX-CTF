@@ -6,13 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/mcphttp"
-	"github.com/Autumn-27/norma/skill"
 )
 
 func TestSelectMCPByName(t *testing.T) {
@@ -64,25 +62,13 @@ func TestSelectMCPByName(t *testing.T) {
 	})
 }
 
-func TestMCPGateKeyAndScopeSentrySkillAlignment(t *testing.T) {
+func TestMCPGateKeyCaseInsensitive(t *testing.T) {
 	t.Parallel()
 	if mcpGateKey("ScopeSentry") != mcpGateKey("scopesentry") {
 		t.Fatalf("expected case-insensitive mcpGateKey match, got %q vs %q", mcpGateKey("ScopeSentry"), mcpGateKey("scopesentry"))
 	}
 	if mcpGateKey("  ScopeSentry \t ") != "scopesentry" {
 		t.Fatalf("unexpected trimmed mcpGateKey: %q", mcpGateKey("  ScopeSentry \t "))
-	}
-
-	reg, err := skill.LoadDir(filepath.Join("..", "skills", "scopesentry"))
-	if err != nil {
-		t.Fatalf("load scopesentry skill dir: %v", err)
-	}
-	s, ok := reg.Get("scopesentry")
-	if !ok {
-		t.Fatalf("expected scopesentry skill to be loaded")
-	}
-	if len(s.MCPs) != 1 || s.MCPs[0] != scopeSentryMCPName {
-		t.Fatalf("scopesentry skill mcps = %v, want [%q]", s.MCPs, scopeSentryMCPName)
 	}
 }
 
