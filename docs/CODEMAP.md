@@ -4,7 +4,7 @@
 > 方法：只读审阅（2026-12-30，工作树 `27fd9c85`），未构建、未运行测试、未联网；行号基于当前工作树。
 > 明细与证据见 [`docs/review-notes/`](review-notes/) 下的 10 份分组笔记（索引见文末第 8 节）。
 > 涉及安全边界的描述均为**现状记录**，不是改动建议——按 [AGENTS.md](../AGENTS.md) 与 [docs/PLAN-ctf-focus.md](PLAN-ctf-focus.md)，任何授权模型或安全边界改动须先提议、获所有者批准。
-> **执行状态（2026-12-31）**：本图描述的 `27fd9c85` 之后，P0/P1 与 P1b 已执行——`screenshots/`、`docker-compose.bench.yml`、`docs/examples/artex.service`、`docs/local-systemd-deployment.md`、`internal/clihelp`、`internal/vedascatalog`（含其残余 `testdata/product.yaml`）、6 个企业向 skills、`web/src/lib/mock` 与 4 个 scripts 已删或已移；**P1b：`web/src/i18n/` 空壳已移除**（`3affb2c6`，129 文件，`t()`/`intlLocale`/`direction` 全部内联，可见英文文案未变）。逐条状态与提交号见 [SLIMMING-PLAN §0.5](SLIMMING-PLAN.md)。本图的行号、行数与目录清单是**基线快照**，不随这些提交刷新。
+> **执行状态（2026-12-31）**：本图描述的 `27fd9c85` 之后，P0/P1、P1b 与 P2 已执行——`screenshots/`、`docker-compose.bench.yml`、`docs/examples/artex.service`、`docs/local-systemd-deployment.md`、`internal/clihelp`、`internal/vedascatalog`（含其残余 `testdata/product.yaml`）、6 个企业向 skills、`web/src/lib/mock` 与 4 个 scripts 已删或已移；**P1b：`web/src/i18n/` 空壳已移除**（`3affb2c6`，129 文件，`t()`/`intlLocale`/`direction` 全部内联，可见英文文案未变）；**P2：非 CTF 外围与 CVSS 已整块删除**（`92a83f70` 190 文件、`c8a96d10` web 三页、`2b039487` web 字段）——`chatbridge/`、`notify/`、`extension/`、`deploy/helm`、`cvss/` 与 ScopeSentry 同步（`server/sync_scopesentry.go` + `/api/sync/*` + 占位播种）**目录已不存在**，`/api/*` 约 354→338 条；保留：`findings.cvss_vector` 列与旧迁移（不加新迁移）、已配置的 ScopeSentry MCP 行、`chat_bridge*`/`notification*` 表、`sandbox/kube.go` 后端、`report/` 本体；`chatbridge/outbound.go`+`url_credential.go` 迁为 `internal/textsafe/`，notify 的掩码与发现状态辅助迁为 `server/secret_mask.go` 与 `db/finding_status.go`。逐条状态与提交号见 [SLIMMING-PLAN §0.5](SLIMMING-PLAN.md)。本图的行号、行数与目录清单是**基线快照**，不随这些提交刷新。
 
 ---
 

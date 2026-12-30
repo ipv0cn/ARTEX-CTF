@@ -1,7 +1,7 @@
 # ARTEX-CTF 瘦身方案（提案 v1，待所有者批准）
 
 > 日期：2026-12-30　依据：[docs/CODEMAP.md](CODEMAP.md) 与 [docs/review-notes/](review-notes/) 的 10 份分组审阅。
-> **状态：P0、P1 与 P1b 已执行（见 §0.5），P2 及以后仍是提案。** 按 [AGENTS.md](../AGENTS.md) 与 [docs/PLAN-ctf-focus.md](PLAN-ctf-focus.md)，P3 需所有者明确说"开始"才动；凡涉及授权模型或安全边界的改动单独列出（§6），不混入瘦身默认动作。
+> **状态：P0、P1、P1b 与 P2 已执行（见 §0.5），P3 及以后仍是提案。** 按 [AGENTS.md](../AGENTS.md) 与 [docs/PLAN-ctf-focus.md](PLAN-ctf-focus.md)，P3 需所有者明确说"开始"才动；凡涉及授权模型或安全边界的改动单独列出（§6），不混入瘦身默认动作。
 
 ---
 
@@ -26,11 +26,11 @@
 | **P0 基线** | ✅ 已完成 | `32fb6ca9`、`9a646386` | `docs/CODEMAP.md`、`docs/SLIMMING-PLAN.md`（本文件）、`docs/review-notes/`（10 份分组笔记 + `00-baseline.md`）；`docs/ARCHITECTURE.md` 包表补 5 行 + 路由数 ~270→~354；`docs/ctf-mode.md` 增加"分支住在哪"的代码索引表。**未新增测试**：`server/routes_test.go:22` 已断言 Public 路由恰 7 条（见 baseline §3）。工具种子精确清单待在具备 Go 的环境补齐。 |
 | **P1 清理（原称零风险）** | ✅ 已完成 | `458158b7`、`63b705e5`、`19e57dcb`、`d1938241`、`ce2f1165`、`3edd0136` | 逐项见下表。其中三项实为 breaking（CLI/VEDAS、企业技能、scripts），并非严格"零风险"；均已由所有者批准。 |
 | **P1b i18n 空壳清理** | ✅ 已完成 | `3affb2c6` | `web/src/i18n/` 已删（27 行 `t()` 直通 + `direction`/`intlLocale`）。129 个文件变更（128 改 + 1 删）：3,720 处字面量 `t()` 还原为原串、805 处带变量的改模板字符串、15 处动态调用改为其表达式、51 处 `intlLocale` 固定 `"en-US"`、`AppDirectionProvider` 固定 `ltr`；`web/src/scripts/generate-theme-presets.ts` 不再生成 `t("Default")`，`web/src/lib/preferences/theme.ts` 随之重新生成。可见英文文案无变化；`web/src` 已无 `@/i18n` import。 |
-| **P2 运营/企业外围移出** | ⛔ 未开始 | — | 等所有者批准范围与布局名。 |
+| **P2 运营/企业外围移出** | ✅ 已完成（**改为删除，未移出**） | `c8a96d10`（web 三页）、`2b039487`（web CVSS 字段）、`92a83f70`（后端+集成+清理，190 文件） | 所有者裁决：`chatbridge/`、`notify/`、`extension/`、`deploy/helm`、ScopeSentry 同步与 CVSS 评分**整块删除**，不建 `integrations/`——原提案的"移目录"方案作废。逐项落点见下方 P2 明细。 |
 | **P3 研究/实验件** | ⛔ 未开始 | — | 所有者说"开始"才动。 |
 | **P4 场景件归置** | ⛔ 未开始 | — | 同上；布局名未定。 |
 | **P5 `archivestore` 优化** | ⛔ 未开始 | — | 保留归档；需所有者单独点头。 |
-| §5 边界裁决项 1–11 | ⛔ 全部未动 | — | 无任何边界文件的行为改动进入上述提交。 |
+| §5 边界裁决项 1–11 | ⛔ 1–7、9–11 未动；**第 8 项已失效** | `92a83f70` | 无任何边界判定改动进入上述提交；第 8 项（插件 `redactHeaders` 默认关）随 `extension/` 删除失去对象。 |
 
 P1 明细（对应 §3 P1 的 1–7 条）：
 
@@ -45,7 +45,22 @@ P1 明细（对应 §3 P1 的 1–7 条）：
 | 7 删 web 演示 mock | ✅ | `ce2f1165` | `NEXT_PUBLIC_MOCK`、`web/src/lib/mock/`（约 8,020 行含测试）、api/auth/proxy/next.config 的 mock 分支、3 个 mock 专用 Playwright 脚本与 README/docs 指引；受影响单测改真实 handler/fetch 桩 |
 | 8 （可选）P1b i18n 空壳 | ✅ 已完成 | `3affb2c6` | 见上表 P1b 行；本次仅静态核对（提交存在、`web/src` 无 `@/i18n` import、无 `t("` 残留），**未由本审阅跑前端测试/构建** |
 
-**验证状态（诚实记录）**：执行期间已用 apt 安装 Go（1.26.12），并完成 `web` 依赖安装。独立 verifier 复核结论 **PASS-with-notes**（无真实回归）：`go build ./...`、`go vet ./...` 通过；`cmd/artex`、`db` 可见性测试、`server` 子集（含 Public 路由恰 7 条、shipped skills、MCP gate key）及 `intercept`/`traffic`/`sandbox`/`evidence`/`guard`/`landlock` 通过；`web` 单测 666/666、`tsc --noEmit`、`biome check`、`npm run build:static` 通过；`bash -n scripts/verify.sh`、`scripts/test-verify.sh` 通过；CI YAML 合法；残留 grep 清零。环境限制：无 PostgreSQL（`db`/handoff 的 DSN 测试 skip）、无 Docker；`agent` 的 `TestPyExec*WarnsOnce` 因宿主 Python 3.13 报环境性失败（该包/文件零改动，非回归）。CHANGELOG 的 Unreleased 已同步记录 P0/P1 条目。
+P2 明细（对应 §3 P2 的 1–6 条；代码由 r-ops / r-web 执行，本节只记录状态与落点，核对方式同上）：
+
+| §3 P2 条目 | 原提案 | 实际执行 | 提交 |
+|---|---|---|---|
+| 1 `notify/` | 移 `integrations/notify/` 或缩编为 webhook+email | **删除**：`notify/` 9 个通道（email/webhook/telegram/slack/teams/feishu/dingtalk/wecom/line）、`server/notifier.go`、`server/notify_*.go`、`db/notification*.go`、8 条 `/api/notify/*` 路由、`system/notify` 页。密钥掩码迁 `server/secret_mask.go`，投递侧发现状态辅助迁 `db/finding_status.go`（587 行） | `92a83f70`、`c8a96d10` |
+| 2 `chatbridge/` | 移 `integrations/chatbridge/` | **删除**：`chatbridge/`（Telegram 长轮询、任务命令、远程 Allow/Block 审批按钮）、`server/chatbridge_*.go`、`db/chat_bridges.go`、`db/chat_bridge_approvals.go`、3 条 `/api/chat-bridges*` 路由、`system/chat-bridge` 页、`docs/chat-bridge.md`。`outbound.go` 与 `url_credential.go`（含 3 个测试）**迁为 `internal/textsafe/`**，文本围栏与 URL 凭据掩码行为不变 | `92a83f70`、`c8a96d10` |
+| 3 `extension/` | 移 `integrations/browser-extension/` | **删除**：`extension/` 全部（含 4 个 `node --test` 用例）、CI 的 extension 路径过滤与测试步骤、`docs/browser-sessions.md`。`POST /api/traffic/ingest` 与 `/api/traffic/sessions*` **保留**（证据入库面不依赖插件） | `92a83f70` |
+| 4 `deploy/`（Helm） | 移 `docker/deploy/` 或删 | **删除** `deploy/helm`（chart + `values.schema.json` + `test/check.sh`/`e2e-k3d.sh`/`chartcheck` + fixtures）、CI 的 helm job 与路径过滤、`sandbox/kube_chart_test.go`、INSTALL/README/docs 引用。**`sandbox/kube.go` 后端保留**——其去留仍属 §5 第 5 项裁决，未随 P2 动 | `92a83f70` |
+| 5 `cvss/` | 移出 `plugins/` 或删 | **删除**：`cvss/` 包、`report_finding` 的 `cvss_vector` 入参、finding PATCH 的写入、DTO 的 `cvss_vector`/`cvss_score`/`cvss_rating`、报告与 CSV 的相应列、web 类型。**`findings.cvss_vector` 列与全部旧迁移保留，不新增迁移**：已写过的值留在库里但不再被读取或渲染；severity 仍是权威 | `92a83f70`、`2b039487` |
+| 6 ScopeSentry 同步 | 前端 `function/sync` 下线，`server/sync_scopesentry.go` 待确认 | **删除**：`server/sync_scopesentry.go`、5 条 `/api/sync/scopesentry/*` 路由、`function/sync` 页、`db/schema.sql` 中的空占位播种行。**已配置的 ScopeSentry MCP 行保留**，仍当作普通 HTTP MCP server 使用 | `92a83f70`、`c8a96d10` |
+
+> **P2 的数据库与契约立场**：不加迁移、不 drop 表；`chat_bridge*` 与 `notification*` 表连同历史数据留在库里，旧库可直接被新版本打开。`/api/*` 由约 354 条降至约 338 条（−16，全部属 notify/chat-bridges/sync）。
+>
+> **残余已清（`6c6ea20e`）**：`docker-compose.yml` 的 `ARTEX_NOTIFY_PRIVATE_ENDPOINTS` 透传已在 `92a83f70` 移除；`.env.example` 与 `SECURITY.md` 中的 `ARTEX_NOTIFY_*`/ScopeSentry/extension/Helm 残留、`sandbox/policy_management_test.go` 里的死环境变量已在 `6c6ea20e` 删除。§5 第 8 项因 `extension/` 已删而失效，但"服务端 ingest 默认脱敏"这个诉求本身仍成立（见 §5 注）。
+
+**验证状态（诚实记录）**：执行期间已用 apt 安装 Go（1.26.12），并完成 `web` 依赖安装。P0/P1 的独立 verifier 结论为 PASS-with-notes（无真实回归）。P1b/P2 的 web 验证：单测 640/640、`tsc --noEmit`、`biome check`、`npm run build:static` 通过；`bash -n scripts/verify.sh`、`scripts/test-verify.sh` 通过，CI YAML 合法，残留 grep 清零。P2 首次整体验证（HEAD `92a83f70`）报 **FAIL**：3 处编译错误（`server/server.go:3801` 未用 `from`、`db/finding_severity_case_test.go` 两处 `DeleteFinding` 返回值写法、`db/secrets_test.go` 未用 import），已由 `a968321c` 修复；Go 侧复验为延迟后台执行（不阻塞流程，回调后回填结果）。环境限制：无 PostgreSQL（`db`/handoff 的 DSN 测试 skip）、无 Docker；`agent` 的 `TestPyExec*WarnsOnce` 因宿主 Python 3.13 报环境性失败（该包/文件零改动，非回归）；`cmd/artex-egress-proxy` 一次超时（未改动目录，环境性）。CHANGELOG 的 Unreleased 已同步记录 P0/P1/P1b/P2 条目。
 
 ---
 
@@ -130,14 +145,14 @@ P1 明细（对应 §3 P1 的 1–7 条）：
 8. （可选 P1b）i18n 空壳清理：`web/src/i18n/index.ts` 的 27 行 `t()` 占位与全站 100+ import → 批量换字面量，删除 `AppDirectionProvider` 的 direction 依赖；纯机械 diff，单独提交、必过前端构建与导航测试。**✅ 已执行（`3affb2c6`）**：实际改动 129 个文件，`t()` 字面量/带参/动态三类分别还原为字符串、模板字符串与表达式，`intlLocale` 固定 `"en-US"`，direction 固定 `ltr`，theme 预设生成器同步；可见英文文案未变。
 - **验收**：`go build ./...`、`go test ./...`（受影响包）、`cd web && npm run build:static`、`scripts/verify.sh`；`grep` 无残留引用；前端页面导航不破。
 
-### P2 运营/企业外围移出（2–4 天，整目录移动 + 引用改写） — ⛔ 未开始
+### P2 运营/企业外围移出（2–4 天，整目录移动 + 引用改写） — ✅ 已执行（`92a83f70`、`c8a96d10`、`2b039487`；**方式改为删除**，见 §0.5 P2 明细）
 
-1. `notify/` → `integrations/notify/`（或缩编为 webhook + email 两通道）；同步 `server/notifier.go`、`server/notify_*.go`、10 处 import；前端 `system/notify` 页下线。
-2. `chatbridge/` → `integrations/chatbridge/`；同步 `server/chatbridge_*.go`、8 处 import；前端 `system/chat-bridge` 页下线。
-3. `extension/` → `integrations/browser-extension/`（PLAN P3）；联动 README、`docs/browser-sessions.md`、CI `ci.yml:602` 的 `node --test "extension/test/*.test.mjs"` 路径。
-4. `deploy/` → `docker/deploy/` 或删（Docker-only；联动 `ci.yml` 的 helm job 与路径过滤、`deploy/helm/test/check.sh`/`e2e-k3d.sh`）。K8s 后端 `sandbox/kube.go` 归 §6 边界裁决，暂不随 P2 删。
-5. `cvss/` → `plugins/` 或删（`report/` 若引用则同步改；`report` 本体保留）。
-6. 前端 `function/sync`（ScopeSentry）页面与对应文件一并下线，或明确标为可选（需确认 `server/sync_scopesentry.go` 去留；不涉及 egress 判定，不属红线）。
+1. `notify/` → `integrations/notify/`（或缩编为 webhook + email 两通道）；同步 `server/notifier.go`、`server/notify_*.go`、10 处 import；前端 `system/notify` 页下线。**✅ 按"删除"执行**（所有者选择整块删，不建 `integrations/`）。
+2. `chatbridge/` → `integrations/chatbridge/`；同步 `server/chatbridge_*.go`、8 处 import；前端 `system/chat-bridge` 页下线。**✅ 按"删除"执行**，仅 `outbound.go`/`url_credential.go` 迁为 `internal/textsafe/`。
+3. `extension/` → `integrations/browser-extension/`（PLAN P3）；联动 README、`docs/browser-sessions.md`、CI `ci.yml:602` 的 `node --test "extension/test/*.test.mjs"` 路径。**✅ 按"删除"执行**（`docs/browser-sessions.md` 一并删；ingest 路由保留）。
+4. `deploy/` → `docker/deploy/` 或删（Docker-only；联动 `ci.yml` 的 helm job 与路径过滤、`deploy/helm/test/check.sh`/`e2e-k3d.sh`）。K8s 后端 `sandbox/kube.go` 归 §6 边界裁决，暂不随 P2 删。**✅ 删除 chart 与测试；`sandbox/kube.go` 如期保留**（仍待 §5 第 5 项裁决）。
+5. `cvss/` → `plugins/` 或删（`report/` 若引用则同步改；`report` 本体保留）。**✅ 删除评分链路**；`report/` 本体保留，且**不加迁移**、`findings.cvss_vector` 列留库。
+6. 前端 `function/sync`（ScopeSentry）页面与对应文件一并下线，或明确标为可选（需确认 `server/sync_scopesentry.go` 去留；不涉及 egress 判定，不属红线）。**✅ 后端+路由+页+占位播种全删**；已配置的 MCP 行保留。
 - **验收**：`go list ./...` 无悬空；受影响浏览器构建通过；核心 API 契约不变；无任何边界文件 diff。
 - 预估移出约 94 文件、约 2.6 万行（含测试）。
 
@@ -209,7 +224,7 @@ P1 明细（对应 §3 P1 的 1–7 条）：
 | 5 | K8s 后端 | `sandbox/kube.go`+`kube_client.go`（约 2.7k 行）与 `deploy/helm` 和 Docker-only 定位冲突 | 移出/删除（属 sandbox 实现面） |
 | 6 | `ARTEX_CTF_STRICT` | 是 `ARTEX_GATE_CONSTANT_STRICT` 的别名（"更严格"），与 `TaskModeCTF` 同名异义 | 消歧或退役别名 |
 | 7 | `llm_records` 明文 | 开启后 prompt/工具结果明文入 PG（不在 `secretColumns`） | 加密或默认更短保留 |
-| 8 | 插件 `redactHeaders` 默认关 | 插件默认把明文 Cookie/Authorization 流量写 SQLite | 默认开启或服务端 ingest 默认脱敏 |
+| 8 | 插件 `redactHeaders` 默认关 | 插件默认把明文 Cookie/Authorization 流量写 SQLite | **已失效（`92a83f70`）**：`extension/` 整体删除，该开关与其本地 SQLite 不复存在。诉求的另一半——服务端 `POST /api/traffic/ingest` 默认脱敏——仍成立，若要推进按新条目重新提案（属边界改动，需批准） |
 | 9 | legacy token 分支 | `legacyTokenOK`/`auth.legacy_tokens_*` 仅为旧部署保留 | 直接删除整条分支（认证逻辑） |
 | 10 | `ARTEX_WORKER_KVM` | 默认 off；开启会把 `/dev/kvm` 交 worker（widen sandbox） | 明确不进入 CTF 默认配置/文档醒目提示 |
 | 11 | `stateful guard` 代码去留 | 约 1 万行；CTF 任务已由 `docs/ctf-mode.md:31` 关闭租约 | 仅"CTF 默认关"已具备；是否彻底删代码另行评估，不建议本轮动 |

@@ -108,7 +108,7 @@ Repeat the prebuild and validity check before restarting.
 | `config` | Resolve config file + env | `Path`, `Load`, `PostgresDSN`, `SkillDir`, `KeyDir`, `Redact`. Env wins over file |
 | `db` | All persistence | `DB`, `Manager`-independent stores; AES-256-GCM secret columns in `secrets.go` |
 | `agent` | LLM roles and tools | `goals`, `planner`, `worker`, `mainagent`, `retester`; `ToolSet` in `tools.go`; tool catalog in `toolcatalog.go` |
-| `server` | HTTP API + orchestration | `net/http` mux (~354 routes), `Manager`, `Engine`, JWT auth, SSE broadcaster |
+| `server` | HTTP API + orchestration | `net/http` mux (~338 routes after the P2 removals), `Manager`, `Engine`, JWT auth, SSE broadcaster |
 | `traffic` | Recording proxy | MITM proxy built on `go-mitmproxy`, replay, rewrite rules, body archive |
 | `evidence` | Evidence store | Persisted request/response snapshots used by findings |
 | `intercept` | Approval gate | Judge, argv grammar, target gate, pins, risk scoring (a `PreToolUse` hook) |
