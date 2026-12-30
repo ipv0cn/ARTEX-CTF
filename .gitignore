@@ -1,0 +1,45 @@
+# ARTEX → CTF Agent workspace
+# 本地配置、密钥、运行数据与构建产物一律不入库。
+
+# --- 本地配置与密钥 ---
+/.env
+/.env.*
+!/.env.example
+/config.json
+/config.local.json
+.pgpass.generated
+**/config.json
+**/jwt.key
+**/license.dat
+
+# --- 运行数据与构建产物 ---
+/build/
+/run/
+*.log
+*.pid
+*.tmp
+
+# --- Node / Python / Go 缓存与产物 ---
+**/node_modules/
+__pycache__/
+*.pyc
+
+# 构建产物二进制（注意：不能写 **/artex，会连带忽略 src/artex 目录）
+/build/artex
+/src/artex/artex
+**/*.exe
+
+# --- 上游只读发布包（大文件；upstream/README 与 SHA256SUMS 仍入库） ---
+/upstream/ARTEX-0.4.8-源码与武器知识库-20261211/
+/upstream/archive/
+
+# --- 工作副本中的还原证据与重复产物（上游保留即可） ---
+/src/artex/_reverse/
+/src/artex/screenshots/
+/src/artex/webui/
+/src/artex/web/node_modules/
+
+# --- 编辑器 / 系统 ---
+.DS_Store
+.idea/
+.vscode/

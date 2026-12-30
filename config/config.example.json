@@ -1,0 +1,17 @@
+{
+  "database": {
+    "dsn": "",
+    "host": "127.0.0.1",
+    "port": 5432,
+    "user": "artex",
+    "password": "CHANGE_ME",
+    "dbname": "artex_ctf",
+    "sslmode": "disable"
+  },
+  "skill_dir": "",
+  "knowledge_dir": "",
+  "license_key": "",
+  "callback_addr": "127.0.0.1:9000",
+  "tunnel_port_range": "20000-21000",
+  "task_proxy_port_range": "21100-21199"
+}
