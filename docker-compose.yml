@@ -168,11 +168,9 @@ services:
       ARTEX_HYPOTHESIS_LLM_PROFILES: ${ARTEX_HYPOTHESIS_LLM_PROFILES:-}
       ARTEX_POC_REPAIR_STEPS: ${ARTEX_POC_REPAIR_STEPS:-}
       # DNS-enrichment resolvers (empty = /etc/resolv.conf, off = disabled),
-      # per-call context-size telemetry (empty = on; 0/false/off/no disables),
       # paused-sandbox idle grace (empty = 30m) and RSI lessons mode
       # (empty/off default; shadow|inject). See .env.example.
       ARTEX_DNS_RESOLVERS: ${ARTEX_DNS_RESOLVERS:-}
-      ARTEX_CONTEXT_TELEMETRY: ${ARTEX_CONTEXT_TELEMETRY:-}
       ARTEX_PAUSED_SANDBOX_IDLE_WAIT: ${ARTEX_PAUSED_SANDBOX_IDLE_WAIT:-}
       ARTEX_RSI_LESSONS: ${ARTEX_RSI_LESSONS:-}
       # Tool projection: send workers and planners only the tools closest to their intent (empty = off), and how
