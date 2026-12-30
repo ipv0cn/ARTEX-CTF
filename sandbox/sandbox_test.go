@@ -470,8 +470,7 @@ func TestComposeSandboxConfigBoundary(t *testing.T) {
 }
 
 // Documented Compose overlays must merge and render, not merely parse as
-// standalone YAML. docker-compose.bench.yml is excluded: it references
-// gitignored local artifacts (Dockerfile.bench, bench/.env) absent in CI.
+// standalone YAML.
 func TestComposeDocumentedOverlaysRender(t *testing.T) {
 	cases := []struct {
 		name    string
