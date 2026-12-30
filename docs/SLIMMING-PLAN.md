@@ -1,0 +1,217 @@
+# ARTEX-CTF 瘦身方案（提案 v1，待所有者批准）
+
+> 日期：2026-12-30　依据：[docs/CODEMAP.md](CODEMAP.md) 与 [docs/review-notes/](review-notes/) 的 10 份分组审阅。
+> **状态：提案，未执行。** 按 [AGENTS.md](../AGENTS.md) 与 [docs/PLAN-ctf-focus.md](PLAN-ctf-focus.md)，P3 需所有者明确说"开始"才动；凡涉及授权模型或安全边界的改动单独列出（§6），不混入瘦身默认动作。
+
+---
+
+## 0. 结论先行
+
+1. **顺序**：P0 基线 → P1 零风险清理（死配置/文档/截图/演示/企业技能）→ P2 运营与企业外围整目录移出 → P3 研究/实验件与核心包内非 CTF 能力（先默认关再删）→ P4 场景件 P3 归置（移动为主）→ P5 `archivestore` 优化（P4 独立项，需单独点头）。
+2. **CTF 主链与全部安全边界不动**：agent 循环、双图、流量录制与证据链、intercept/target gate、sandbox/landlock/egress、认证与密钥、`wire/`、`oob/` 一律保留；**不为瘦身放宽任何边界，也不顺手删安全件**。
+3. **重要预期管理**：
+   - 真正减少源码量的主要在 P2/P3（合计约 2–4 万行含测试，占首轮统计源码约 90 万行的 2%–4%）；**P4 是目录归置，不减少代码总量**（约 6 万行只是搬到 `plugins/`）。
+   - 当前 CTF 任务已在 [`docs/ctf-mode.md`](ctf-mode.md) 中关掉覆盖率门、stateful guard 租约、重复请求预占、停滞告警、封禁暂停、gate_constant 等节奏类行为（[`agent/ctf_mode.go`](../agent/ctf_mode.go) + server 侧分支），因此 P3 删除这些常驻代码**不改变 CTF 现有行为**，收益是维护面与编译面。
+   - 若目标是要显著缩小体量，最大块是 `server/`（422 个测试文件、106,613 行，占 178,480 行中的 60%）与 `agent/`（299 个测试文件、92,541 行，占 164,372 行中的 56%）的测试组织，以及 `intercept/stateful_guard*`（约 1 万行）——这些要么是安全件，要么是边界默认值，需单独立项与裁决。
+4. **仓库物理体积**：工作树 49 MB（含 `.git` 98 MB），3073 个受版本控制文件。最大可移物理体积是 `screenshots/`（3.0 MB）、`codegraph/`（1.5 MB）、`docs/`（1.0 MB）、`scripts/`（0.8 MB）；候选目录合计约 7.4 MB（详见 §1）。
+
+---
+
+## 1. 量化基线
+
+| 指标 | 当前值 | 备注 |
+|---|---|---|
+| 受版本控制文件 | 3073 | `git ls-files` |
+| 工作树体积 | 49 MB（不含 `.git`；含 `.git` 约 98 MB） | `du -sh --exclude=.git .` |
+| 首轮统计源码行 | 约 90 万行（.go/.ts/.tsx/.js/.py/.sh 等，含测试） | 最大：server 178k、agent 165k、db 98k、traffic 94k、web 83k |
+| `/api/*` 路由 | 约 354 条运行时 pattern（345 个单次注册 + 1 个 3×3 循环；[`server/server.go:1278`](../server/server.go) `apiRoutes`） | 文档写 ~270，P0 已改为 ~354 |
+| 顶层目录 | 40+ | 见 CODEMAP §2 |
+
+候选目录体量（`du -sh` / 文件数 / 首轮行数为近似）：
+
+| 候选 | 文件 | 约行数 | 体积 | 处置 | 阶段 |
+|---|---:|---:|---:|---|---|
+| `screenshots/` | 13 | — | 3.0 MB | 移 `docs/images/` 或删（同步 README） | P1 |
+| `docker-compose.bench.yml` | 1 | — | — | **删**（引用 git-ignored 的 `Dockerfile.bench`/`bench/`） | P1 |
+| `docs/examples/artex.service`、`docs/local-systemd-deployment.md` | 2 | — | — | 删（P2 遗留） | P1 |
+| `internal/clihelp`（双语串） | 2 | — | — | 英文化或删（P2 尾巴） | P1 |
+| `internal/vedascatalog` | 2 | — | — | 删（企业漏洞目录，仅 `cmd/artex/main.go` 一处引用） | P1 |
+| `scripts/` 杂项 4 项 | — | — | — | `posture_check.py`、`assessment_waf_check.py`、`docker-memory-lab.sh`、`submission_review/` 移出或删 | P1 |
+| `skills/` 企业向 6 项 | 6 目录 | — | — | `ad-network-audit`、`cloud-k8s-audit`、`gsc-sast`、`scopesentry`、`ai-app-security`、`edr-bypass-re` 移出或删 | P1 |
+| `web/src/lib/mock/*` + `NEXT_PUBLIC_MOCK` | — | — | — | 删演示模式（会绕过登录），同步测试 | P1 |
+| `web/src/i18n/index.ts` + `t()` 调用点 | 100+ | — | — | 可选 P1b：替换为字面量、删空壳 | P1b |
+| `notify/` | 48 | 11.8k | 524 KB | 移 `integrations/notify`，或仅留 webhook+email | P2 |
+| `chatbridge/` | 13 | 3.1k | 140 KB | 移 `integrations/chatbridge` | P2 |
+| `extension/` | 8 | 3.6k 源码 + 5.2k 测试 | 360 KB | 移 `integrations/browser-extension` | P2/P4 |
+| `deploy/`（Helm） | 23 | 2.3k | 364 KB | Docker-only 下移 `docker/deploy/` 或删；联动 CI helm job | P2 |
+| `cvss/` | 2 | 351 | 20 KB | 移出或删（`report` 依赖须同步） | P2 |
+| `report/` | 13 | 3.6k | 164 KB | **保留**（md-zip/PoC 证据导出有用），仅降级/隐藏 report_state | — |
+| `jepa/` + `jepa_service/` | 26+19 | 5.6k+3.2k | 560 KB | 删（先解耦 `ShapeOf`）；连带 compose/Dockerfile/release 矩阵/env/docs/server/db | P3 |
+| 覆盖率与前沿套件（agent `coverage*.go`/`frontier_gate.go`/`discovery_gate.go`、server `coverage_frontier.go`、db coverage_*） | — | agent ~2.5k 实现 + 测试 | — | CTF 模式下已关/已摘工具；默认后删实现与测试 | P3 |
+| 影响 oracle（agent `impact_oracle.go` 624 + `impact_judges.go` 1,111 + `impact_race.go` + `negation_audit.go` 507） | — | ~2.2k 实现 | — | 简化或删（产品决策） | P3 |
+| 实验件（`dreamer*.go` 675、`noa*.go` 571、`tournament.go` 155、`toolrag.go` 225、puct、RSI lessons、triage/outcome 等 + server 对应） | — | ~5k+ | — | 先默认关，再移 `plugins/research` 或删 | P3 |
+| `intercept/stateful_guard*` | — | ~10k | — | **只在 CTF 模式已关**（文档:31）；是否删代码另议，默认不动 | 裁决/可选 |
+| `android/` + `cmd/artex-adb*` + `cmd/artex-android-surface` + `sandbox/adb_*.go`/`rea/` + skills + docs | 10 + 4 cmd | 7.5k | 276 KB | P3 → `plugins/android/`（非纯移动，见 §4 P4） | P4 |
+| `ghidra/` | 3 | 1.0k | 44 KB | P3 → `plugins/ghidra/` | P4 |
+| `binaryintel/` | 16 | 8.2k | 320 KB | P3 → `plugins/`（待议） | P4 |
+| `codegraph/` | 71 | 42.8k | 1.5 MB | P3 → `plugins/`（待议）；`codegraph/gitobj` + `diff*.go` 可评估删 | P4 |
+| `sourceintel/` | 29 | 16.1k | — | **不移动**；先把共享脱敏/遮罩拆 `internal/`（见 §4 P4 前置） | P4 前置 |
+| `egress-guard/` + `docker-compose.egress.yml` | 12 | 1.3k | 112 KB | 与 per-task 代理重叠；删/降级为文档 → **边界裁决** | §6 |
+| `sandbox/kube.go` + `kube_client.go` + `deploy/helm` | — | ~2.7k + 2.3k | — | Docker-only 定位下移出/删 → **边界裁决** | §6/P4 |
+| `archivestore/` | 6 | 1.6k（375 实现 + 1210 测试） | 76 KB | P4 保留；优化拆 S3 子包/构建 tag、去 aws-sdk 主链依赖 | P5（需点头） |
+| `hardening/` | 4 | 193 | 28 KB | 保留但默认不播种；仅留"读密钥/proc/DSN=deny"一条可选 | — |
+| `sidequestion/`、`telemetry/`、`knowledge/`、`enrich/`、`mcphttp/`、`openapi/` | — | — | — | 保留（`telemetry` 默认 off） | — |
+
+> 覆盖 300 个左右文件、约 7.4 MB 的候选目录；其中 P4 多数是**移动**，真正删除的是 P1/P2/P3 与 P4 的 `gitobj`/`diff*` 子集（预计约 2–4 万行含测试）。
+
+---
+
+## 2. 红线与总原则
+
+1. **安全边界不动**：scope、target gate、egress、sandbox/landlock、intercept 强规则、认证、密钥、证据链的判定与默认值一律不因瘦身而改；"CTF 方便"不是豁免理由。触及这些的（§6）只列提案，等所有者批准。
+2. **不删安全件**：`sandbox_shell.go`（4,637 行 shell AST 走查器）、`evidence/`、`wire/`、`oob/`、`sandbox/policy.go`、`landlock/`、runner 鉴权与 env 黑名单、kill switch 等最该保留。
+3. **先关后删、先解耦后搬**：实验件先用既有开关默认关并观察，再删代码；`ShapeOf`/`sourceintel` 共享函数等先解耦再移。
+4. **一次提交一个逻辑变更**（Conventional Commits）；纯移动单独提交，不与功能/文档混提；新变更记 CHANGELOG Unreleased。
+5. **每阶段可独立回退**；DB 表先保留不 drop（避免破坏旧库与归档恢复）；旧 env/旧配置不要静默改语义。
+6. **验收先行**：每阶段写清"改前基线 → 改后对比"，安全测试必须全过。
+
+---
+
+## 3. 分阶段路线
+
+### P0 基线（1 天，不改产品行为）
+
+- 记录基线：`git ls-files` 数、`du`、`go list ./...`、路由数（约 354）、工具种子清单（`agent/toolcatalog.go:89 BuiltinToolSeeds`）、`skills/` 列表、`go test ./...` 结果（按包）、`scripts/verify.sh` 结果。
+- 补文档：`docs/ARCHITECTURE.md` 的 Package map 补 `archivestore`、`cvss`、`telemetry`、`chatbridge`、`internal/*`；`docs/ctf-mode.md` 与代码实际分支对齐（agent 侧 `agent/ctf_mode.go`，server 侧 `server/ctf_mode.go` + engine/stagnation/conversations）。
+- 加保护性测试：断言 Public 路由集合恰为 7 条（`/api/auth/status|init|login|change-password|logout`、`/api/health`、`/api/ready`）；把"安全边界文件列表"记入验收清单，便于 diff 审计。
+- 产出"路由簇 → UI 页面 → 是否 CTF 需要"清单（以 02-server 笔记 §2/§4 为底稿），作为 P2/P4 前端下线的验收基线。
+
+### P1 零风险清理（1–2 天，纯删/移文档、死配置、演示件；不改运行逻辑）
+
+1. 删 `docker-compose.bench.yml`（引用 git-ignored 文件，fresh clone 无法运行）。
+2. `screenshots/` → `docs/images/` 或删（同步 README 引用；物理体积 -3.0 MB）。
+3. 删 `docs/examples/artex.service`、`docs/local-systemd-deployment.md`（P2 遗留）。
+4. `internal/clihelp` 英文化（或随双语串一起删，改 `cmd/artex/main.go` 引用）。
+5. 删 `internal/vedascatalog`（仅 `cmd/artex/main.go` 一处引用）；删 `scripts/posture_check.py`、`scripts/assessment_waf_check.py`、`scripts/docker-memory-lab.sh`、`scripts/submission_review/`（先 grep 确认无引用；`scripts/verify.sh` 的 shellcheck 清单同步）。
+6. `skills/` 移出/删 6 个企业向技能：`ad-network-audit`、`cloud-k8s-audit`、`gsc-sast`、`scopesentry`、`ai-app-security`、`edr-bypass-re`（纯数据目录；同步 docs 列表）。
+7. 删 `web/src/lib/mock/*` 与 `NEXT_PUBLIC_MOCK` 演示模式（`next.config.mjs:36` 等），清理相关测试；生产构建不再存在绕过登录的演示路径。
+8. （可选 P1b）i18n 空壳清理：`web/src/i18n/index.ts` 的 27 行 `t()` 占位与全站 100+ import → 批量换字面量，删除 `AppDirectionProvider` 的 direction 依赖；纯机械 diff，单独提交、必过前端构建与导航测试。
+- **验收**：`go build ./...`、`go test ./...`（受影响包）、`cd web && npm run build:static`、`scripts/verify.sh`；`grep` 无残留引用；前端页面导航不破。
+
+### P2 运营/企业外围移出（2–4 天，整目录移动 + 引用改写）
+
+1. `notify/` → `integrations/notify/`（或缩编为 webhook + email 两通道）；同步 `server/notifier.go`、`server/notify_*.go`、10 处 import；前端 `system/notify` 页下线。
+2. `chatbridge/` → `integrations/chatbridge/`；同步 `server/chatbridge_*.go`、8 处 import；前端 `system/chat-bridge` 页下线。
+3. `extension/` → `integrations/browser-extension/`（PLAN P3）；联动 README、`docs/browser-sessions.md`、CI `ci.yml:602` 的 `node --test "extension/test/*.test.mjs"` 路径。
+4. `deploy/` → `docker/deploy/` 或删（Docker-only；联动 `ci.yml` 的 helm job 与路径过滤、`deploy/helm/test/check.sh`/`e2e-k3d.sh`）。K8s 后端 `sandbox/kube.go` 归 §6 边界裁决，暂不随 P2 删。
+5. `cvss/` → `plugins/` 或删（`report/` 若引用则同步改；`report` 本体保留）。
+6. 前端 `function/sync`（ScopeSentry）页面与对应文件一并下线，或明确标为可选（需确认 `server/sync_scopesentry.go` 去留；不涉及 egress 判定，不属红线）。
+- **验收**：`go list ./...` 无悬空；受影响浏览器构建通过；核心 API 契约不变；无任何边界文件 diff。
+- 预估移出约 94 文件、约 2.6 万行（含测试）。
+
+### P3 研究/实验件与核心包内非 CTF 能力（3–5 天，先默认关再删）
+
+> 前置：`docs/ctf-mode.md` 表明 CTF 任务已经关掉下列多数节奏门；本阶段删的是**常驻实现与测试**，不改 CTF 现有行为。删任何一块前先建"`agent/*_test.go` → 功能簇"映射（agent 测试 299 文件、56% 行数，且测试名与实现名不同）。
+
+1. **JEPA 全套（先解耦再删）**：
+   - 先把 `jepa.ShapeOf`（及 `shape.go`/`sketch.go`/`cells.go`/`canon.go`）抽成独立内部包（或至少在 `traffic`/`wire`/`server` 改引用），被 `traffic/causal.go:294`、`traffic/bash_preempt.go:473`、`traffic/recon.go:289`、`wire/attack_v2.go:103`、`server/stagnation.go:271` 复用；
+   - 再删 `jepa/`、`jepa_service/`、`docker/Dockerfile.jepa`、`docker-compose.jepa.yml`、`server/jepa.go`（481L）、`db/jepa.go`、`release.yml:196` 的 jepa 镜像矩阵、`.env.example:153-175` 的 `ARTEX_JEPA_*`、`docs/jepa.md`、`/api/jepa/*` 路由与前端相关字段；DB 表先保留（或新迁移 drop，需另议）。
+2. **覆盖率/前沿套件**：`agent/coverage*.go`（1,282L）、`agent/frontier_gate.go`（989L）、`agent/discovery_gate.go`（281L）、`agent/tools_insert.go:625/:734` 工具、`server/coverage_frontier.go`、`db/coverage_*.go` 与两个 coverage 工具（`DropCoverageTools` 已按 mode 过滤）。先确认非 CTF 任务的默认行为可接受，再删实现与测试。
+3. **影响 oracle**：`agent/impact_oracle.go`(624)、`impact_judges.go`(1,111)、`impact_race.go`、`negation_audit.go`(507) → 降为 `goal_gate.go` 单条判定或删（产品决策项，需你确认）。
+4. **实验件**：`agent/dreamer*.go`(675)、`noa*.go`(571)、`tournament.go`(155)、`toolrag.go`(225)、`puct.go`、`db/lessons.go`+`rsi_*`、`server/dreamer*`/`puct`/`tournament`/`lessons`/`triage`/`task_outcome` → 先默认关（多已 opt-in/默认关）观察，再移 `plugins/research/` 或删。
+5. **`llm_context` 默认关闭**（非边界：仅尺寸遥测；代码保留；`llm_usage` 必留）。
+6. **噪声/节流类（`traffic/pace.go`、`stagnation.go`、`target_health.go`、`target_ban.go`、`bash_preempt.go`、`egress/`）**：CTF 模式已关其中多数；本轮**不删**，只在示例/默认配置文档里提供"CTF 档"说明。
+- **验收**：CTF e2e 任务（创建 → intent → 工具 → 流量 → finding → 证据绑定 → `prove_goal`）通过；`intercept/`、`guard/`、`sandbox/`、`landlock/`、`server` 认证相关测试全过；`git diff` 中不得出现边界判定文件的行为改动。
+- 预估删 1.5–2.5 万行（含测试），具体随"覆盖率/影响 oracle/实验件"取舍浮动。
+
+### P4 场景件 P3 归置（移动为主，3–5 天；需所有者先定布局名 `plugins/` vs `integrations/`）
+
+**前置解耦（纯结构、不改行为）**：
+- `sourceintel` 的共享函数先抽到 `internal/redact`（或 `internal/sourceutil`）：`RedactSecrets`、`Mask`、`BoundSnippet`、`LanguageOf`、`SkipDir` 被 `notify/`、`server/clean_room_replay.go`、`evidence/poc_bundle.go`、`openapi/`、`agent/probe_*.go`、`codegraph`、`binaryintel`、`agent/code_tools.go` 引用；否则移动 `codegraph`/`binaryintel` 会形成"插件依赖根"的反向布局。
+- 决定 `sourceintel` 去留：建议保留在根（它是共享库），或拆出共享函数后随 `codegraph` 一起进 `plugins/`。
+
+**移动清单（各为独立提交，纯移动 + import/路径改写）**：
+1. `ghidra/` → `plugins/ghidra/`（联动 `agent/tools_ghidra.go` import、docker-compose.ghidra.yml 的 context、docs）。
+2. `android/` → `plugins/android/`，一揽子：
+   - 目录本身 + `cmd/artex-adb`、`artex-adb-broker`、`artex-adb-relay`、`artex-android-surface`；
+   - `sandbox/adb_allow.go`、`sandbox/adbfilter.go`、`sandbox/adbproto.go`、`sandbox/rea/`（连同相关测试）；
+   - `skills/android-surface`、`skills/android-device`、`docs/android.md`、`Dockerfile.worker` 相关段；
+   - `agent/android_ingest_tool.go`、`binaryintel/strings.go` 的 `IsThirdPartySDKHost` 引用、`db/android_frontier.go` 与 coverage 的 `android_apk` profile。
+   - **保持 `agent/` 为扁平包、工具文件留作薄封装**，只改 import 路径——避免被迫做"agent 按簇拆子包"的大重构；若要把场景工具也迁出 agent，请单独立项。
+3. `binaryintel/` → `plugins/binaryintel/`；`codegraph/` → `plugins/codegraph/`（先完成前置解耦）；可评估删 `codegraph/gitobj`、`codegraph/diff*.go`（CTF 单题价值最低）。
+4. `extension/`、`notify/`、`chatbridge/`、`deploy/helm` 若 P2 未移，在此一并归位。
+5. 更新根 `Dockerfile` 暂留根（compose `build.context: .` 依赖，移动须同步 `sandbox/dockerfile_pins_test.go` 与 release/ci）；联动 `release.yml` 构建矩阵/上下文、`.github/workflows/ci.yml` 路径过滤、`scripts/verify.sh` shellcheck 清单、README/INSTALL/docs 互链、`.env.example` 注释。
+- **验收**：`go build ./...`、`go test ./...`（受影响包）、镜像构建、CTF e2e；`git diff` 只有路径/import/文档变更（无行为改动）；`docker-compose.yml` 可正常 `up`。
+- 预估搬迁约 120 文件 / 约 6 万行（不减少代码量）。
+
+### P5 `archivestore/` 优化（P4 独立项，需所有者明确点头）
+
+- 现状：`archivestore/s3.go` 375 行实现 + 1,210 行测试（测试:实现≈3:1）；默认 `ARTEX_ARCHIVE_STORAGE=local` 时本包零参与；实现严格（HTTPS-only、强制 SSE、上传后全量回读验 SHA-256、版本钉死）但带来 `aws-sdk-go-v2` 全家桶依赖与上传双倍流量。
+- **方案 A（推荐）**：把 S3 后端拆到子包 `archivestore/s3` 或 `-tags s3archive` 构建 tag，主链路移除 `aws-sdk-go-v2`（`go.mod` 5 条依赖）；`server/task_archive_remote*.go` 改在 tag 下编译或抽走后端接口；保留 local 归档、`task_archives` 表与 `cmd/artex-archive-check`（仅 S3 构建时编入）。
+- **方案 B（保守）**：保留 S3，只把回读校验改为可选（默认服务端 checksum），降低双倍流量；不动依赖。
+- 波及：`server/task_archive_remote*.go`（含测试）、12 个 `ARTEX_ARCHIVE_S3_*` compose/env 注释、`go.mod/go.sum`、`docs/task-archive-storage.md`、`cmd/artex-archive-check`、`CHANGELOG` Unreleased。
+- **不删归档功能**（P4 已定保留）；不删本地路径与表。
+
+---
+
+## 4. 联动与验收 checklist（每个阶段都过一遍）
+
+- **构建**：`go build ./...`；`cd web && npm run build:static`；必要时 `./build.sh`。
+- **测试**：`go test ./...`（至少受影响包）；`scripts/verify.sh`；前端单测；`extension` 的 `node --test`（若保留）。
+- **安全回归（必过、不得改期望）**：`intercept/`、`guard/`、`sandbox/`、`landlock/`、`server` 认证/路由/审批、`evidence/` 相关测试；`git diff` 审计"无边界默认值改动"（除 §6 获批项）。
+- **契约对比**：路由清单（约 354 条 → 删减项逐条列出）、工具种子清单、/api 与前端页面引用、compose 服务与镜像矩阵。
+- **引用清理**：`grep` 确认被删目录/符号的引用归零；docs 互链、README 截图链接、CI 路径过滤。
+- **发布联动**：`.github/workflows/release.yml` GHCR 矩阵、`.env.example`、`docker-compose*.yml`、`scripts/verify.sh` shellcheck 清单、`sandbox/dockerfile_pins_test.go`。
+- **文档联动**：`docs/ARCHITECTURE.md`、`docs/PLAN-ctf-focus.md`（勾选完成项）、`CHANGELOG.md` Unreleased。
+
+---
+
+## 5. 需所有者裁决的边界相关项（**不**随瘦身自动执行）
+
+| # | 事项 | 现状 | 提案（均需批准） |
+|---|---|---|---|
+| 1 | Turbo 自动升 scope | `db/turbo.go:265` 自动把新资产升为 `approved_by_operator=true`，仅被 never 列表拦 | CTF 默认关 Turbo，或只允许 public IP 自动升批准 |
+| 2 | Landlock 默认强度 | 默认 `enforce`：内核不支持时只警告并继续；`required` 才 fail closed（`sandbox/landlock_policy.go`） | 改默认 `required`（加强方向，仍需批准） |
+| 3 | target gate 默认 | 默认关闭（`guard/guard.go:199-202`），仅 `scope.Enabled()` 时生效 | 是否在 CTF 默认显式打开（每题一审批） |
+| 4 | `egress-guard/` + `docker-compose.egress.yml` | 主机级 netfilter 出口方案，与 per-task 代理语义重叠、更弱 | 删除或降级为文档/可选（属 egress 实现面） |
+| 5 | K8s 后端 | `sandbox/kube.go`+`kube_client.go`（约 2.7k 行）与 `deploy/helm` 和 Docker-only 定位冲突 | 移出/删除（属 sandbox 实现面） |
+| 6 | `ARTEX_CTF_STRICT` | 是 `ARTEX_GATE_CONSTANT_STRICT` 的别名（"更严格"），与 `TaskModeCTF` 同名异义 | 消歧或退役别名 |
+| 7 | `llm_records` 明文 | 开启后 prompt/工具结果明文入 PG（不在 `secretColumns`） | 加密或默认更短保留 |
+| 8 | 插件 `redactHeaders` 默认关 | 插件默认把明文 Cookie/Authorization 流量写 SQLite | 默认开启或服务端 ingest 默认脱敏 |
+| 9 | legacy token 分支 | `legacyTokenOK`/`auth.legacy_tokens_*` 仅为旧部署保留 | 直接删除整条分支（认证逻辑） |
+| 10 | `ARTEX_WORKER_KVM` | 默认 off；开启会把 `/dev/kvm` 交 worker（widen sandbox） | 明确不进入 CTF 默认配置/文档醒目提示 |
+| 11 | `stateful guard` 代码去留 | 约 1 万行；CTF 任务已由 `docs/ctf-mode.md:31` 关闭租约 | 仅"CTF 默认关"已具备；是否彻底删代码另行评估，不建议本轮动 |
+
+> 另外，`archivestore` 的 S3 精简（§3 P5）虽非授权模型改动，但波及依赖与发布，也需所有者点头后执行。
+
+---
+
+## 6. 不建议动 / 容易被误删的部分
+
+- **CTF 主链**：`agent/` 核心循环与工具、`db/` 双图与锚点、`traffic/` 录制、`evidence/`、`intercept/` target gate/argv、`guard/`、`sandbox/`、`landlock/`、`server/` 认证与审批、`wire/`、`oob/`、`web/` 核心页面。
+- **`agent/sandbox_shell.go`（4,637 行）**：手写 shell AST 走查器（heredoc/续行/brace/`env -S`/`find -exec`）兜 `rm -rf /`，是安全件，**不是可精简的场景代码**，建议保留并补 fuzz。
+- **`sourceintel`**：不能整体搬走（全局脱敏/遮罩依赖）。
+- **`report/`**：CTF 交题/writeup 仍可能需要 md-zip 导出；只降级其"企业报告态"字段，不删模块。
+- **`hardening/`、`telemetry/`、`sidequestion/`、`mcphttp/`、`openapi/`、`knowledge/`、`enrich/`**：成本低或默认关，保留；`enrich` 的 DNS 直出面板是独立出口边界，改前先评估。
+- **测试**：删实现时配套删测试前必须先建映射；不要用删除测试来"让构建通过"。
+
+---
+
+## 7. 风险与回退
+
+- 每个阶段/每个逻辑变更独立提交；单 commit 可 `git revert`。
+- DB：不 drop 表、不改旧迁移（checksum 受校验）；新增行为走新迁移。
+- 兼容：旧 env 变量/旧 compose overlay 删除时在 CHANGELOG 与 `.env.example` 注明；旧库 `archive_path`/`s3://` 数据保持可读。
+- 前端与后端联动下线（Notify/Chat Bridge/Sync/ScopeSentry 页面与后端路由同轮，避免 404 孤儿页面）。
+- 发布矩阵与 CI 是最大联动盲区（`release.yml` 的 5 镜像矩阵、`ci.yml` 的 helm/extension/node 步骤、`scripts/verify.sh` 的 shellcheck 清单）。
+- 文档漂移已在 CODEMAP §7 记录；每阶段结束更新 `docs/ARCHITECTURE.md` 与 `docs/PLAN-ctf-focus.md`。
+
+---
+
+## 8. 待你确认的事项（下一步）
+
+1. **执行范围**：是先做 P0+P1（零风险），还是 P1+P2 一起？P3 需你明确说"开始"；P4 需先定布局名（`plugins/` vs `integrations/`）。
+2. **布局命名**：`plugins/`、`plugins/<name>/`、`integrations/` 三者的边界（PLAN 开放问题 3）。
+3. **P3 取舍**：影响 oracle 与实验件是"移出到 plugins/research"还是"直接删"？`codegraph/gitobj`+`diff*.go` 是否删？
+4. **§5 边界裁决项**（1–11）请逐项拍板；未拍板的保持现状不动。
+5. **瘦身目标**：只收敛功能面，还是也要显著减少源码行数（后者需要动 `stateful_guard` 等约 1 万行与测试组织，风险与评审成本更高）。
