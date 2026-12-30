@@ -162,7 +162,7 @@ func recordCoverageSchema() map[string]any {
 		return map[string]any{"type": "array", "minItems": 1, "items": str("non-empty description of an actual check"), "description": desc}
 	}
 	wordlist := obj(map[string]any{
-		"wordlist":       map[string]any{"type": "string", "minLength": 1, "description": "Name or path of the curated wordlist actually tested"},
+		"wordlist":       map[string]any{"type": "string", "minLength": 1, "description": "Name or path of the real wordlist actually tested (e.g. /opt/wordlists/api.txt)"},
 		"entries_tested": map[string]any{"type": "integer", "minimum": MinDiscoveryWordlistEntries},
 		"discovered":     map[string]any{"type": "array", "items": str("discovered route"), "description": "Route strings, not a count; use [] when none were discovered"},
 	}, "wordlist", "entries_tested")

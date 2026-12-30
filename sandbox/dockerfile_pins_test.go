@@ -75,33 +75,36 @@ func TestDockerfileBaseImagesArePinnedByDigest(t *testing.T) {
 	}
 }
 
+// dockerfileArgs reads a Dockerfile and collects its `ARG NAME=value` defaults,
+// so two Dockerfiles can be compared pin for pin.
+func dockerfileArgs(t *testing.T, path string) (string, map[string]string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	args := map[string]string{}
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "ARG ") {
+			continue
+		}
+		kv := strings.TrimSpace(strings.TrimPrefix(trimmed, "ARG "))
+		k, v, ok := strings.Cut(kv, "=")
+		if ok {
+			args[strings.TrimSpace(k)] = strings.TrimSpace(v)
+		}
+	}
+	return text, args
+}
+
 // Dockerfile.worker must install the same pinned ffuf release and SHA-256
 // checksums as the main Dockerfile, verify sha256sum before extracting, and
 // place the binary on /usr/local/bin/ffuf alongside /opt/wordlists.
 func TestWorkerDockerfilePinsFfufMatchingMainDockerfile(t *testing.T) {
-	parseArgs := func(path string) (string, map[string]string) {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("read %s: %v", path, err)
-		}
-		text := strings.ReplaceAll(string(raw), "\r\n", "\n")
-		args := map[string]string{}
-		for _, line := range strings.Split(text, "\n") {
-			trimmed := strings.TrimSpace(line)
-			if !strings.HasPrefix(trimmed, "ARG ") {
-				continue
-			}
-			kv := strings.TrimSpace(strings.TrimPrefix(trimmed, "ARG "))
-			k, v, ok := strings.Cut(kv, "=")
-			if ok {
-				args[strings.TrimSpace(k)] = strings.TrimSpace(v)
-			}
-		}
-		return text, args
-	}
-
-	_, mainArgs := parseArgs(filepath.Join("..", "Dockerfile"))
-	workerText, workerArgs := parseArgs(filepath.Join("..", "docker", "Dockerfile.worker"))
+	_, mainArgs := dockerfileArgs(t, filepath.Join("..", "Dockerfile"))
+	workerText, workerArgs := dockerfileArgs(t, filepath.Join("..", "docker", "Dockerfile.worker"))
 
 	sha256Re := regexp.MustCompile(`^[0-9a-f]{64}$`)
 	for _, key := range []string{"FFUF_VERSION", "FFUF_SHA256_AMD64", "FFUF_SHA256_ARM64"} {
@@ -124,6 +127,76 @@ func TestWorkerDockerfilePinsFfufMatchingMainDockerfile(t *testing.T) {
 		if !strings.Contains(workerText, needle) {
 			t.Errorf("Dockerfile.worker missing expected %q", needle)
 		}
+	}
+}
+
+// The ffuf wordlists are fetched from SecLists at build time, in both images:
+// the panel runs ffuf itself and the sandbox worker runs the agent's Bash. A
+// version, commit or checksum that drifts between the two Dockerfiles would
+// ship two different wordlist sets, and a wordlist that is silently different
+// is worse than no wordlist: a scan reports a route space exhausted that was
+// never covered. Every SECLISTS_* pin has to match, and both images must copy
+// the lists to /opt/wordlists and point WORDLISTS_DIR there.
+func TestSecListsWordlistPinsMatchInBothImages(t *testing.T) {
+	mainText, mainArgs := dockerfileArgs(t, filepath.Join("..", "Dockerfile"))
+	workerText, workerArgs := dockerfileArgs(t, filepath.Join("..", "docker", "Dockerfile.worker"))
+
+	sha256Re := regexp.MustCompile(`^[0-9a-f]{64}$`)
+	commitRe := regexp.MustCompile(`^[0-9a-f]{40}$`)
+	for _, key := range []string{
+		"SECLISTS_VERSION",
+		"SECLISTS_COMMIT",
+		"SECLISTS_SHA256_COMMON",
+		"SECLISTS_SHA256_API",
+		"SECLISTS_SHA256_SUBDOMAINS",
+		"SECLISTS_SHA256_PARAMS",
+		"SECLISTS_SHA256_LICENSE",
+	} {
+		want, got := mainArgs[key], workerArgs[key]
+		if want == "" {
+			t.Fatalf("Dockerfile missing ARG %s", key)
+		}
+		if got == "" {
+			t.Fatalf("Dockerfile.worker missing ARG %s", key)
+		}
+		if got != want {
+			t.Errorf("Dockerfile.worker %s = %q, want %q (matching Dockerfile)", key, got, want)
+		}
+		if strings.HasSuffix(key, "_SHA256") || strings.Contains(key, "SHA256_") {
+			if !sha256Re.MatchString(got) {
+				t.Errorf("Dockerfile.worker %s = %q is not a 64-hex SHA-256 digest", key, got)
+			}
+		}
+		if key == "SECLISTS_COMMIT" && !commitRe.MatchString(got) {
+			t.Errorf("Dockerfile.worker %s = %q is not a 40-hex commit id", key, got)
+		}
+	}
+
+	for name, text := range map[string]string{"Dockerfile": mainText, "Dockerfile.worker": workerText} {
+		for _, needle := range []string{
+			"danielmiessler/SecLists",
+			"--filter=blob:none",
+			"--branch \"$SECLISTS_VERSION\"",
+			"rev-parse HEAD",
+			"sparse-checkout",
+			"sha256sum",
+			"sed 's|^api/||'",
+			"WORDLISTS_DIR=/opt/wordlists",
+			"FFUF_WORDLISTS_DIR=/opt/wordlists",
+		} {
+			if !strings.Contains(text, needle) {
+				t.Errorf("%s missing expected %q", name, needle)
+			}
+		}
+		if strings.Contains(text, "COPY wordlists/") {
+			t.Errorf("%s still copies a wordlists/ directory from the build context; the lists are fetched at build time", name)
+		}
+	}
+
+	// The lists are fetched into /opt/wordlists inside the image build, so the
+	// repository must not carry a wordlists/ directory again.
+	if _, err := os.Stat(filepath.Join("..", "wordlists")); !os.IsNotExist(err) {
+		t.Errorf("wordlists/ is back in the repository (err=%v); the lists are fetched at build time", err)
 	}
 }
 

@@ -224,7 +224,6 @@ if [ "$GO_ONLY" -eq 0 ] && [ "$WEB_ONLY" -eq 0 ]; then
       install.sh update.sh start.sh build.sh scripts/backup.sh scripts/test-backup-env.sh \
       scripts/rotate-secrets.sh \
       scripts/test-rotate-secrets.sh scripts/verify.sh \
-      wordlists/fetch-seclists.sh \
       scripts/reset-password.sh scripts/test-reset-password.sh scripts/extract-changelog-section.sh \
       scripts/test-extract-changelog-section.sh .github/scripts/bot.sh \
       scripts/test-bot-context.sh scripts/test-bot-mention.sh \

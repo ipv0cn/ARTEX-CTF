@@ -14,8 +14,8 @@ import (
 // so a trivial 1-entry run cannot satisfy criterion (a) of DiscoveryArtifact.
 const MinDiscoveryWordlistEntries = 50
 
-// DiscoveryWordlistRun captures criterion (a): at least one curated/real
-// wordlist run (such as skills/api-recon/wordlists/api.txt).
+// DiscoveryWordlistRun captures criterion (a): at least one real wordlist run
+// (such as /opt/wordlists/api.txt, or skills/api-recon/wordlists/api.txt locally).
 type DiscoveryWordlistRun struct {
 	Wordlist      string   `json:"wordlist"`
 	EntriesTested int      `json:"entries_tested"`

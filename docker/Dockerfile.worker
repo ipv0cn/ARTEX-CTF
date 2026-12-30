@@ -176,7 +176,56 @@ RUN set -eu; \
         *) echo "${bin} architecture mismatch: image is ${arch}, ELF machine is ${machine}" >&2; exit 1 ;; \
       esac; \
     done
-COPY wordlists/ /opt/wordlists/
+# ffuf wordlists, fetched from danielmiessler/SecLists (MIT) at build time: no
+# wordlist ships in the repository, and a runtime download would fail behind the
+# egress allowlist. SecLists publishes no release assets, so the lists are read out
+# of the repository with a shallow partial clone and a sparse checkout (about 1 MB
+# instead of the 3.6 GB the repository weighs in full). Tag, commit and the digest
+# of every file are pinned — the same values as the wordlists section of the main
+# Dockerfile, which sandbox/dockerfile_pins_test.go holds in sync — so a moved tag
+# or a replaced blob fails the build instead of silently changing the lists. The
+# SecLists LICENSE is baked next to them.
+ARG SECLISTS_VERSION=2026.2
+ARG SECLISTS_COMMIT=145f1f45ba7bc5fd6b3966d3a79bf95654deb20e
+ARG SECLISTS_SHA256_COMMON=47fb86ca6fb3f97e5491161581900d6d99851fb16764eacddf16aa85617c956a
+ARG SECLISTS_SHA256_API=7860e451bec345a022018a4f76c820d2e7e130df480e31b80dc35dda06762a46
+ARG SECLISTS_SHA256_SUBDOMAINS=e331367c140298cb179114fdeefa78f58f696219f0dec017a28bb79487cfcf19
+ARG SECLISTS_SHA256_PARAMS=91f7e457415ffd0e4278d13887804036b62240a135a022a6fd6e831a7151899f
+ARG SECLISTS_SHA256_LICENSE=3dbdc93d5f8829de0941744841730a09c106d0732e5ae0e98ca1d77be7ded66c
+RUN set -eux; \
+    git clone --quiet --depth 1 --filter=blob:none --sparse \
+      --branch "$SECLISTS_VERSION" \
+      https://github.com/danielmiessler/SecLists /tmp/seclists; \
+    commit="$(git -C /tmp/seclists rev-parse HEAD)"; \
+    if [ "$commit" != "$SECLISTS_COMMIT" ]; then echo "SecLists tag ${SECLISTS_VERSION} resolves to $commit, pinned $SECLISTS_COMMIT" >&2; exit 1; fi; \
+    git -C /tmp/seclists sparse-checkout set --no-cone \
+      /Discovery/Web-Content/common.txt \
+      /Discovery/Web-Content/api/api-endpoints.txt \
+      /Discovery/DNS/subdomains-top1million-5000.txt \
+      /Discovery/Web-Content/burp-parameter-names.txt \
+      /LICENSE; \
+    mkdir -p /opt/wordlists; \
+    check() { want="$1"; file="$2"; \
+      got="$(sha256sum "$file" | cut -d' ' -f1)"; \
+      if [ "$want" != "$got" ]; then echo "checksum mismatch for $file: want $want got $got" >&2; exit 1; fi; }; \
+    check "$SECLISTS_SHA256_COMMON" /tmp/seclists/Discovery/Web-Content/common.txt; \
+    check "$SECLISTS_SHA256_API" /tmp/seclists/Discovery/Web-Content/api/api-endpoints.txt; \
+    check "$SECLISTS_SHA256_SUBDOMAINS" /tmp/seclists/Discovery/DNS/subdomains-top1million-5000.txt; \
+    check "$SECLISTS_SHA256_PARAMS" /tmp/seclists/Discovery/Web-Content/burp-parameter-names.txt; \
+    check "$SECLISTS_SHA256_LICENSE" /tmp/seclists/LICENSE; \
+    install -m 0644 /tmp/seclists/Discovery/Web-Content/common.txt /opt/wordlists/common.txt; \
+    sed 's|^api/||' /tmp/seclists/Discovery/Web-Content/api/api-endpoints.txt \
+      | awk '!seen[$0]++' > /opt/wordlists/api.txt; \
+    install -m 0644 /tmp/seclists/Discovery/DNS/subdomains-top1million-5000.txt /opt/wordlists/subdomains.txt; \
+    install -m 0644 /tmp/seclists/Discovery/Web-Content/burp-parameter-names.txt /opt/wordlists/params.txt; \
+    install -m 0644 /tmp/seclists/LICENSE /opt/wordlists/LICENSE; \
+    printf 'SecLists %s (%s), MIT license, see LICENSE.\ncommon.txt <- Discovery/Web-Content/common.txt\napi.txt <- Discovery/Web-Content/api/api-endpoints.txt (leading api/ stripped, deduplicated)\nsubdomains.txt <- Discovery/DNS/subdomains-top1million-5000.txt\nparams.txt <- Discovery/Web-Content/burp-parameter-names.txt\n' \
+      "$SECLISTS_VERSION" "$SECLISTS_COMMIT" > /opt/wordlists/SOURCE; \
+    rm -rf /tmp/seclists; \
+    for f in common.txt api.txt subdomains.txt params.txt; do \
+      n="$(wc -l < /opt/wordlists/$f)"; echo "wordlist $f: $n entries"; \
+      test "$n" -gt 100; \
+    done
 RUN chmod -R a+rX /opt/wordlists
 
 # Panel's default skill dir, so ${SKILL_DIR} paths resolve for Bash run here.

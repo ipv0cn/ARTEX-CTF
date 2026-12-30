@@ -471,10 +471,10 @@ literal `$`. The `ARTEX_PG_*` variables take the password raw; quote it in a she
 
 The image includes a scanner toolchain (`nmap`, `nuclei`, `httpx`, `katana`, `ffuf`, `dalfox`,
 `sqlmap`, `ripgrep`, `curl`, `npm`, …), baked nuclei templates
-(`$NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates`), bundled ffuf wordlists
-(`$WORDLISTS_DIR=/opt/wordlists`: `common.txt`, `api.txt`, `subdomains.txt`,
-`params.txt` — see `wordlists/README.md`; bigger upstream sets via
-`wordlists/fetch-seclists.sh`) and built-in `/app/skills`. The prebuilt GHCR mode
+(`$NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates`), ffuf wordlists fetched from
+SecLists at build time (`$WORDLISTS_DIR=/opt/wordlists`: `common.txt`, `api.txt`,
+`subdomains.txt`, `params.txt`, with SecLists' MIT `LICENSE` beside them — the
+repository carries no wordlists itself) and built-in `/app/skills`. The prebuilt GHCR mode
 below uses the image's built-in skills unless you mount a host `skills/` directory.
 
 #### Compose stack from the prebuilt image

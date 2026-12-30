@@ -162,6 +162,63 @@ RUN set -eux; \
     echo "baked nuclei templates: $count"; \
     test "$count" -gt 10000
 
+# ---------------------------------------------------------------- wordlists ---
+# ffuf has no wordlist of its own: without `-w` it prints its usage and exits, and a
+# runtime download fails behind an egress allowlist. The four lists are therefore
+# fetched at build time from danielmiessler/SecLists (MIT), which publishes no
+# release assets, so the lists are read out of the repository through a shallow
+# partial clone with a sparse checkout: only the four blobs are transferred, about
+# 1 MB instead of the 3.6 GB the repository weighs in full.
+#
+# The tag and the commit it must resolve to are both pinned, as for the nuclei
+# templates, and each file is checked against a digest pinned here as well, so a
+# moved tag or a replaced blob fails the build rather than silently changing the
+# lists. The LICENSE of SecLists is baked next to them (/opt/wordlists/LICENSE).
+# Names: common.txt (content discovery), api.txt (API path segments, strips the
+# leading `api/` of the upstream file), subdomains.txt (vhost fuzz), params.txt
+# (parameter names). No network at runtime: the runtime stage copies the result.
+ARG SECLISTS_VERSION=2026.2
+ARG SECLISTS_COMMIT=145f1f45ba7bc5fd6b3966d3a79bf95654deb20e
+ARG SECLISTS_SHA256_COMMON=47fb86ca6fb3f97e5491161581900d6d99851fb16764eacddf16aa85617c956a
+ARG SECLISTS_SHA256_API=7860e451bec345a022018a4f76c820d2e7e130df480e31b80dc35dda06762a46
+ARG SECLISTS_SHA256_SUBDOMAINS=e331367c140298cb179114fdeefa78f58f696219f0dec017a28bb79487cfcf19
+ARG SECLISTS_SHA256_PARAMS=91f7e457415ffd0e4278d13887804036b62240a135a022a6fd6e831a7151899f
+ARG SECLISTS_SHA256_LICENSE=3dbdc93d5f8829de0941744841730a09c106d0732e5ae0e98ca1d77be7ded66c
+RUN set -eux; \
+    git clone --quiet --depth 1 --filter=blob:none --sparse \
+      --branch "$SECLISTS_VERSION" \
+      https://github.com/danielmiessler/SecLists /tmp/seclists; \
+    commit="$(git -C /tmp/seclists rev-parse HEAD)"; \
+    if [ "$commit" != "$SECLISTS_COMMIT" ]; then echo "SecLists tag ${SECLISTS_VERSION} resolves to $commit, pinned $SECLISTS_COMMIT" >&2; exit 1; fi; \
+    git -C /tmp/seclists sparse-checkout set --no-cone \
+      /Discovery/Web-Content/common.txt \
+      /Discovery/Web-Content/api/api-endpoints.txt \
+      /Discovery/DNS/subdomains-top1million-5000.txt \
+      /Discovery/Web-Content/burp-parameter-names.txt \
+      /LICENSE; \
+    mkdir -p /opt/wordlists; \
+    check() { want="$1"; file="$2"; \
+      got="$(sha256sum "$file" | cut -d' ' -f1)"; \
+      if [ "$want" != "$got" ]; then echo "checksum mismatch for $file: want $want got $got" >&2; exit 1; fi; }; \
+    check "$SECLISTS_SHA256_COMMON" /tmp/seclists/Discovery/Web-Content/common.txt; \
+    check "$SECLISTS_SHA256_API" /tmp/seclists/Discovery/Web-Content/api/api-endpoints.txt; \
+    check "$SECLISTS_SHA256_SUBDOMAINS" /tmp/seclists/Discovery/DNS/subdomains-top1million-5000.txt; \
+    check "$SECLISTS_SHA256_PARAMS" /tmp/seclists/Discovery/Web-Content/burp-parameter-names.txt; \
+    check "$SECLISTS_SHA256_LICENSE" /tmp/seclists/LICENSE; \
+    install -m 0644 /tmp/seclists/Discovery/Web-Content/common.txt /opt/wordlists/common.txt; \
+    sed 's|^api/||' /tmp/seclists/Discovery/Web-Content/api/api-endpoints.txt \
+      | awk '!seen[$0]++' > /opt/wordlists/api.txt; \
+    install -m 0644 /tmp/seclists/Discovery/DNS/subdomains-top1million-5000.txt /opt/wordlists/subdomains.txt; \
+    install -m 0644 /tmp/seclists/Discovery/Web-Content/burp-parameter-names.txt /opt/wordlists/params.txt; \
+    install -m 0644 /tmp/seclists/LICENSE /opt/wordlists/LICENSE; \
+    printf 'SecLists %s (%s), MIT license, see LICENSE.\ncommon.txt <- Discovery/Web-Content/common.txt\napi.txt <- Discovery/Web-Content/api/api-endpoints.txt (leading api/ stripped, deduplicated)\nsubdomains.txt <- Discovery/DNS/subdomains-top1million-5000.txt\nparams.txt <- Discovery/Web-Content/burp-parameter-names.txt\n' \
+      "$SECLISTS_VERSION" "$SECLISTS_COMMIT" > /opt/wordlists/SOURCE; \
+    rm -rf /tmp/seclists; \
+    for f in common.txt api.txt subdomains.txt params.txt; do \
+      n="$(wc -l < /opt/wordlists/$f)"; echo "wordlist $f: $n entries"; \
+      test "$n" -gt 100; \
+    done
+
 # ---------------------------------------------------------------- runtime ---
 FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 ARG TARGETARCH
@@ -206,10 +263,10 @@ RUN set -eux; \
 COPY --from=tools /out/ /usr/local/bin/
 COPY --from=tools /opt/sqlmap /opt/sqlmap
 COPY --from=tools /opt/nuclei-templates /opt/nuclei-templates
-# Bundled ffuf wordlists (curated, offline-first): the agent gets a working
-# -w path with no download at runtime, which would fail under an egress
-# allowlist. Same files as ./wordlists/ in the checkout and release zips.
-COPY wordlists/ /opt/wordlists/
+# ffuf wordlists, fetched from SecLists at build time (see the wordlists section of
+# the tools stage): the agent gets a working -w path with no download at runtime,
+# which would fail under an egress allowlist.
+COPY --from=tools /opt/wordlists/ /opt/wordlists/
 # Read by nuclei in preference to $HOME/nuclei-templates, so root and the executor
 # resolve the same set. The directory stays root-owned and world-readable; scans
 # never need to write to it. The second variable keeps the set frozen: without it a
@@ -230,11 +287,12 @@ RUN set -eux; \
     templates="$(nuclei -tl -silent -duc | wc -l)"; \
     echo "nuclei templates visible at build time: $templates"; \
     test "$templates" -gt 10000; \
-    echo "bundled wordlists:"; ls -l /opt/wordlists/; \
+    echo "baked wordlists:"; ls -l /opt/wordlists/; \
     test -f /opt/wordlists/common.txt; \
     test -f /opt/wordlists/api.txt; \
     test -f /opt/wordlists/subdomains.txt; \
     test -f /opt/wordlists/params.txt; \
+    test -f /opt/wordlists/LICENSE; \
     wc -l /opt/wordlists/*.txt
 
 # bbot recursive recon orchestrator (#117): blacklanternsecurity/bbot, AGPL-3.0
