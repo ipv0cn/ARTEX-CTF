@@ -29,7 +29,7 @@ func TestRecordFindingStoresCanonicalSeverity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = d.DeleteFinding(f.FindingID) })
+	t.Cleanup(func() { _, _ = d.DeleteFinding(f.FindingID) })
 
 	var severity string
 	if err := d.QueryRow(`SELECT severity FROM findings WHERE id=$1`, f.FindingID).Scan(&severity); err != nil {
@@ -46,7 +46,7 @@ func TestRecordFindingStoresCanonicalSeverity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = d.DeleteFinding(moderate.FindingID) })
+	t.Cleanup(func() { _, _ = d.DeleteFinding(moderate.FindingID) })
 	var moderateSeverity string
 	if err := d.QueryRow(`SELECT severity FROM findings WHERE id=$1`, moderate.FindingID).Scan(&moderateSeverity); err != nil {
 		t.Fatal(err)

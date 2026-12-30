@@ -3798,7 +3798,7 @@ func (s *Server) patchFinding(w http.ResponseWriter, r *http.Request) {
 	}
 	// Every field, the node mirror and the status side effects land in one transaction, so an error leaves
 	// nothing half-applied.
-	from, found, err := s.m.pg.PatchFinding(r.Context(), id, db.FindingPatch{
+	_, found, err := s.m.pg.PatchFinding(r.Context(), id, db.FindingPatch{
 		Status:      body.Status,
 		ReportState: body.ReportState,
 		Severity:    body.Severity,
