@@ -2,9 +2,9 @@
 #
 #   docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d --build
 #
-# or, with the published image:
+# or, with the published images (set the GHCR block in .env, then pull):
 #
-#   docker compose -f docker-compose.ghcr.yml -f docker-compose.desktop.yml up -d
+#   docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
 #
 # Why this exists: on a VM-backed Docker host the agent-isolation self-test
 # (the fail-closed privilege drop, PR #510) refuses to start when /app/data,

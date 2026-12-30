@@ -473,7 +473,7 @@ docker run -d --name artex \
 # → http://localhost:8787  (docker logs artex | grep "Setup token")
 ```
 
-Di `docker-compose.yml` dan `docker-compose.ghcr.yml`, `POSTGRES_PASSWORD` diteruskan ke ARTEX
+Di `docker-compose.yml`, `POSTGRES_PASSWORD` diteruskan ke ARTEX
 sebagai variabelnya sendiri. Server melakukan percent-encode ke connection URL, sehingga password
 boleh berisi `/`, `?`, `%`, `@`, `:` atau spasi. Di `.env`, kutip nilai yang berisi `#`, dan tulis
 `$$` untuk `$` literal. Variabel `ARTEX_PG_*` menerima password mentah; kutip di shell.
@@ -483,46 +483,46 @@ Image mencakup toolchain scanner (`nmap`, `nuclei`, `httpx`, `katana`, `ffuf`, `
 (`$NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates`), wordlist ffuf bawaan
 (`$WORDLISTS_DIR=/opt/wordlists`: `common.txt`, `api.txt`, `subdomains.txt`,
 `params.txt` — lihat `wordlists/README.md`; set upstream yang lebih besar via
-`wordlists/fetch-seclists.sh`) dan `/app/skills` bawaan. File Compose GHCR di bawah
-mempersist `./keys` dan `./data`; ia tidak me-mount direktori `skills/` host, sehingga skill
-bawaan image yang digunakan.
+`wordlists/fetch-seclists.sh`) dan `/app/skills` bawaan. Mode GHCR di bawah
+memakai skill bawaan image kecuali kamu me-mount direktori `skills/` host.
 
 #### Stack Compose dari image siap pakai
 
-`docker-compose.ghcr.yml` menjalankan stack ARTEX + PostgreSQL yang sama dari image rilis, tanpa
-build dari checkout. Ia mem-pin `0.7.2` kecuali ditimpa `ARTEX_IMAGE_TAG`. Unduh file dan
-`.env.example` untuk instalasi awal:
+`docker-compose.yml` menjalankan stack ARTEX + PostgreSQL yang sama dari image GHCR
+rilisan alih-alih membangunnya, dengan mengatur empat variabel image di `.env`. Mode ini
+tetap butuh checkout untuk file Compose-nya; yang dilewati hanya build image:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/docker-compose.ghcr.yml
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/.env.example
-cp .env.example .env            # set POSTGRES_PASSWORD, ARTEX_RUNNER_TOKEN (openssl rand -hex 32)
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-# --profile build-only also pulls artex-worker and artex-egress-proxy. The runner
+git clone https://github.com/BaaRai/ARTEX && cd ARTEX
+cp .env.example .env            # uncomment blok GHCR; set POSTGRES_PASSWORD,
+                                # ARTEX_RUNNER_TOKEN (openssl rand -hex 32)
+docker compose --profile build-only pull
+# --profile build-only pulls artex-worker and artex-egress-proxy too. The runner
 # starts them per task; without them the stack looks healthy but the first task fails.
-docker compose -f docker-compose.ghcr.yml up -d
-# → http://localhost:8787  (docker compose -f docker-compose.ghcr.yml logs artex | grep "Setup token")
+docker compose up -d
+# → http://localhost:8787  (docker compose logs artex | grep "Setup token")
 ```
 
-Sebelum upgrade image, gabungkan perubahan dari `docker-compose.ghcr.yml` rilis target ke salinan
-lokalmu. Pertahankan `.env` dan override lokalmu. Untuk Landlock, environment `artex-runner`
-membutuhkan `ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}`. Menarik image saja tidak mengubah file
-Compose lama. Log startup runner menampilkan mode yang dikonfigurasi.
+Blok GHCR pada `.env.example` mem-pin setiap image ke versi terbit, misalnya
+`ARTEX_IMAGE=ghcr.io/baarai/artex:0.7.2`. Untuk upgrade, ubah tag di `.env` ke versi
+target lalu pull ulang; keempat variabel harus menunjuk versi yang sama. Untuk Landlock,
+environment `artex-runner`
+membutuhkan `ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}` (sudah ada di file). Log startup runner menampilkan mode yang dikonfigurasi.
 [Hasil interaktif](../../docs/LANDLOCK.md#interactive-sessions) mencakup `landlock_warning` ketika worker
 melaporkan penegakan yang degradasi. Set `ARTEX_LANDLOCK=required` jika worker harus menolak
 berjalan tanpa Landlock.
 
 ```bash
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
+docker compose --profile build-only pull
 # --profile build-only also updates artex-worker and artex-egress-proxy, which the
 # runner starts per task; a plain pull leaves the old sandbox images in place.
-docker compose -f docker-compose.ghcr.yml up -d
+docker compose up -d
 ```
 
-`ARTEX_IMAGE_TAG` default-nya `0.7.2` di `docker-compose.ghcr.yml`; set ke tag yang sudah terbit
-(misalnya `ARTEX_IMAGE_TAG=0.7.2`) untuk pin eksplisit, atau `latest` untuk mengikuti yang terbaru.
-Untuk skill kustom, salin ke direktori host dan tambahkan `- ./skills:/app/skills` ke volume
-`artex`, yang menimpa `/app/skills` bawaan.
+Untuk memakai skill kustom di mode ini, salin ke direktori host dan tambahkan `- ./skills:/app/skills` ke volume
+`artex`, yang menimpa `/app/skills` bawaan, serta `- ./skills:/app/skills:ro` ke volume
+`artex-runner`, agar perintah sandbox membaca skill yang sama. Komentar kembali keempat
+variabel image untuk kembali ke build lokal `artex:local`.
 
 #### Docker Desktop di Windows dan macOS
 
@@ -560,22 +560,22 @@ Lalu jalankan stack:
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
-# or, from the prebuilt image (use -f docker-compose.ghcr.yml in the migration commands above too):
-docker compose -f docker-compose.ghcr.yml -f docker-compose.desktop.yml up -d
 ```
 
-Gunakan pasangan `-f` yang sama untuk setiap perintah `docker compose` berikutnya (`logs`,
-`up -d artex`, `down`, `cp`): `-f docker-compose.yml -f docker-compose.desktop.yml` untuk build
-lokal, atau `-f docker-compose.ghcr.yml -f docker-compose.desktop.yml` saat menjalankan image GHCR
-siap pakai. Named volume bertahan lintas rebuild, tetapi `data` dan `keys` tidak lagi bisa dijelajahi
+Untuk memakai image GHCR siap pakai, uncomment blok GHCR di `.env` dan jalankan
+`docker compose -f docker-compose.yml -f docker-compose.desktop.yml pull` sebagai ganti
+build; perintah `up -d` dan migrasi di atas tetap sama. Gunakan pasangan
+`-f docker-compose.yml -f docker-compose.desktop.yml` yang sama untuk setiap perintah
+`docker compose` berikutnya (`logs`, `up -d artex`, `down`, `cp`), di kedua mode.
+Named volume bertahan lintas rebuild, tetapi `data` dan `keys` tidak lagi bisa dijelajahi
 langsung di path proyek — periksa atau backup dengan
 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data` (dan
-hal yang sama untuk `/app/keys`, mengganti dengan `-f docker-compose.ghcr.yml` untuk GHCR).
-`/app/skills` diisi dari skill bawaan image saat volume pertama kali dibuat; dengan checkout lokal
-kamu bisa menyegarkannya dengan
+hal yang sama untuk `/app/keys`).
+`/app/skills` diisi dari skill bawaan image saat volume pertama kali dibuat; segarkan setelah
+image berubah dengan
 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/. artex:/app/skills`,
-sementara instalasi GHCR tanpa checkout bisa menghentikan stack (`down`) dan menghapus volume
-`skills` agar start berikutnya mengisi ulang skill bawaan dari image baru, atau me-mount direktori
+atau hentikan stack (`down`) dan hapus volume
+`skills` agar start berikutnya mengisi ulang skill bawaan dari image, atau me-mount direktori
 host berisi skill kustom. **Instalasi Linux native di filesystem Linux tidak memerlukan overlay
 ini** — di sana bind mount host menegakkan ownership dan mode POSIX, sehingga
 `docker-compose.yml` default sudah lolos self-test dan tetap menyimpan `./data`, `./keys` dan
@@ -1018,8 +1018,8 @@ scripts/backup.sh --keep 7             # db only, keep 7
 
 > **Dengan `docker-compose.desktop.yml` (named volume):** `--with-data` mengarsipkan direktori host `./data`,
 > bukan volume `data` yang dikelola Docker. Backup named volume langsung via
-> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data`
-> (gunakan `-f docker-compose.ghcr.yml -f docker-compose.desktop.yml` untuk GHCR), atau arsipkan dengan
+> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data`,
+> atau arsipkan dengan
 > `docker run --rm -v <project>_data:/from:ro -v "$PWD/backups":/to alpine tar -czf /to/artex-data.tar.gz -C /from .`
 > (di mana `<project>_data` adalah volume `data` proyek Compose — periksa nama volume dengan
 > `docker compose -f docker-compose.yml -f docker-compose.desktop.yml config --volumes` dan
@@ -1061,10 +1061,10 @@ Contoh cron harian (03:20, crontab operator):
 > `keys` dan `skills` adalah named volume, bukan direktori host. `data` dan `keys` terbawa lintas
 > upgrade dengan cara yang sama, tetapi volume `skills` hanya diisi dari image saat pertama kali
 > dibuat, sehingga skill bawaan yang diperbarui di image lebih baru tidak sampai ke volume yang sudah ada. Setelah
-> upgrade, segarkan dari checkout lokal dengan `docker compose -f docker-compose.yml -f
-> docker-compose.desktop.yml cp ./skills/. artex:/app/skills`, atau — untuk instalasi GHCR tanpa
-> checkout — hentikan stack dulu (`docker compose -f docker-compose.ghcr.yml -f
-> docker-compose.desktop.yml down`, atau `-f docker-compose.yml` untuk build lokal) sebelum menghapus
+> upgrade, segarkan dengan `docker compose -f docker-compose.yml -f
+> docker-compose.desktop.yml cp ./skills/. artex:/app/skills`, atau hentikan stack dulu
+> (`docker compose -f docker-compose.yml -f
+> docker-compose.desktop.yml down`) sebelum menghapus
 > volume (`docker volume rm <project>_skills`, periksa nama volume proyek via `docker compose ... config --volumes` / `docker volume ls`) agar start berikutnya mengisi ulang skill bawaan dari
 > image baru (alternatifnya, bind-mount direktori host berisi skill kustom).
 
@@ -1117,11 +1117,12 @@ sama seperti yang dilakukan `./update.sh`; tanpanya, pull yang mengubah `docker/
 
 Jika menjalankan container `ghcr.io/baarai/artex` siap pakai secara langsung, tarik tag baru (`docker pull
 ghcr.io/baarai/artex:latest` atau `:v<version>` yang dipin) dan buat ulang container dengan mount
-`/app/data` dan `/app/keys` yang sama. Jika memakai stack Compose siap pakai, update-nya:
+`/app/data` dan `/app/keys` yang sama. Jika memakai stack Compose dalam mode GHCR (keempat
+variabel `ARTEX_*_IMAGE` di `.env` aktif), update-nya:
 
 ```bash
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-docker compose -f docker-compose.ghcr.yml up -d
+docker compose --profile build-only pull
+docker compose up -d
 ```
 
 #### Opsi 3: binary siap pakai
@@ -1351,12 +1352,12 @@ Baris `.env` seperti `ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)` akan membuat
 karakter-karakter itu sendiri sebagai token, sama di setiap instalasi. Panel dan
 `artex-runner` menolak start dengan token yang berisi `$(` atau `${`.
 
-Dari image yang sudah terbit:
+Dari image yang sudah terbit (uncomment blok GHCR di `.env`):
 
 ```bash
 # ARTEX_RUNNER_TOKEN must be set in .env.
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-docker compose -f docker-compose.ghcr.yml up -d
+docker compose --profile build-only pull
+docker compose up -d
 ```
 
 `docker-compose.sandbox.yml` tetap ada sebagai overlay kompatibilitas untuk perintah

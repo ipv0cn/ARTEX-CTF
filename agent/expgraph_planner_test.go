@@ -1370,7 +1370,7 @@ func TestExpgraphSwitch(t *testing.T) {
 			t.Errorf("%q: enabled=%v", value, !on)
 		}
 	}
-	for _, file := range []string{"docker-compose.yml", "docker-compose.ghcr.yml"} {
+	for _, file := range []string{"docker-compose.yml"} {
 		raw, err := os.ReadFile("../" + file)
 		if err != nil {
 			t.Fatal(err)

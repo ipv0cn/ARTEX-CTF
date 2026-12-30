@@ -335,37 +335,37 @@ docker run -d --name artex \
 # → http://localhost:8787  (docker logs artex | grep "Setup token")
 ```
 
-在 `docker-compose.yml` 和 `docker-compose.ghcr.yml` 中，`POSTGRES_PASSWORD` 作为独立变量传给 ARTEX。服务器会对密码进行百分号编码后再写入连接 URL，因此密码可以包含 `/`、`?`、`%`、`@`、`:` 或空格。在 `.env` 中，含 `#` 的值应加引号，字面字符 `$` 应写成 `$$`。`ARTEX_PG_*` 变量接收原始密码，在 shell 中请用引号括起来。
+在 `docker-compose.yml` 中，`POSTGRES_PASSWORD` 作为独立变量传给 ARTEX。服务器会对密码进行百分号编码后再写入连接 URL，因此密码可以包含 `/`、`?`、`%`、`@`、`:` 或空格。在 `.env` 中，含 `#` 的值应加引号，字面字符 `$` 应写成 `$$`。`ARTEX_PG_*` 变量接收原始密码，在 shell 中请用引号括起来。
 
-镜像包含扫描工具链（`nmap`、`nuclei`、`httpx`、`katana`、`ffuf`、`dalfox`、`sqlmap`、`ripgrep`、`curl`、`npm` 等）、内置 nuclei 模板（`$NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates`）、ffuf 字典（`$WORDLISTS_DIR=/opt/wordlists` 下的 `common.txt`、`api.txt`、`subdomains.txt` 和 `params.txt`，说明见 `wordlists/README.md`，更大的上游字典集见 `wordlists/fetch-seclists.sh`），以及 `/app/skills` 中的内置技能。下面的 GHCR Compose 文件会持久化 `./keys` 和 `./data`，不挂载宿主机上的 `skills/` 目录，默认使用镜像自带的技能。
+镜像包含扫描工具链（`nmap`、`nuclei`、`httpx`、`katana`、`ffuf`、`dalfox`、`sqlmap`、`ripgrep`、`curl`、`npm` 等）、内置 nuclei 模板（`$NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates`）、ffuf 字典（`$WORDLISTS_DIR=/opt/wordlists` 下的 `common.txt`、`api.txt`、`subdomains.txt` 和 `params.txt`，说明见 `wordlists/README.md`，更大的上游字典集见 `wordlists/fetch-seclists.sh`），以及 `/app/skills` 中的内置技能。下面的 GHCR 模式默认使用镜像自带的技能，除非你挂载宿主机上的 `skills/` 目录。
 
 #### 使用预构建镜像部署 Compose 服务
 
-`docker-compose.ghcr.yml` 使用已发布的镜像运行同一套 ARTEX 和 PostgreSQL 服务，无须在本地构建。未通过 `ARTEX_IMAGE_TAG` 覆盖时，版本固定为 `0.7.2`。首次安装请下载该文件和 `.env.example`。
+`docker-compose.yml` 通过在 `.env` 中设置四个镜像变量，改用已发布的 GHCR 镜像运行同一套 ARTEX 和 PostgreSQL 服务，而不从本地构建。此模式仍需仓库副本来提供 Compose 文件，只是跳过镜像构建：
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/docker-compose.ghcr.yml
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/.env.example
-cp .env.example .env            # 设置 POSTGRES_PASSWORD 和 ARTEX_RUNNER_TOKEN（用 openssl rand -hex 32 生成）
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
+git clone https://github.com/BaaRai/ARTEX && cd ARTEX
+cp .env.example .env            # 取消 GHCR 段的注释；设置 POSTGRES_PASSWORD 和
+                                # ARTEX_RUNNER_TOKEN（用 openssl rand -hex 32 生成）
+docker compose --profile build-only pull
 # --profile build-only 还会拉取 artex-worker 和 artex-egress-proxy。
 # 运行器按任务启动这两个容器。缺少镜像时服务看似正常，但首个任务会失败。
-docker compose -f docker-compose.ghcr.yml up -d
-# → http://localhost:8787  (docker compose -f docker-compose.ghcr.yml logs artex | grep "Setup token")
+docker compose up -d
+# → http://localhost:8787  (docker compose logs artex | grep "Setup token")
 ```
 
-升级镜像前，请将目标版本的 `docker-compose.ghcr.yml` 变更合入本地副本，保留自己的 `.env` 和本地覆盖配置。要使用 Landlock，`artex-runner` 的环境配置中需要包含 `ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}`。仅拉取镜像不会更新旧 Compose 文件。运行器的启动日志会显示配置的模式。如果执行器报告限制已降级，[交互式会话结果](../../docs/LANDLOCK.md#interactive-sessions)中会包含 `landlock_warning`。若要求在没有 Landlock 时拒绝执行，请设置 `ARTEX_LANDLOCK=required`。
+`.env.example` 的 GHCR 段把每个镜像固定到已发布版本，例如 `ARTEX_IMAGE=ghcr.io/baarai/artex:0.7.2`。升级时，把 `.env` 里的标签改成目标版本再重新 pull；四个变量必须指向同一版本。要使用 Landlock，`artex-runner` 的环境配置中需要包含 `ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}`（文件里已有）。运行器的启动日志会显示配置的模式。如果执行器报告限制已降级，[交互式会话结果](../../docs/LANDLOCK.md#interactive-sessions)中会包含 `landlock_warning`。若要求在没有 Landlock 时拒绝执行，请设置 `ARTEX_LANDLOCK=required`。
 
 更改模式后，每个任务的执行器会在下次执行命令时被替换。如果要立即生效，请在升级期间停止并移除受影响的执行器，否则其后台进程和交互式会话会继续沿用旧策略。详见 [Landlock 升级步骤](../../docs/LANDLOCK.md#upgrading)。
 
 ```bash
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
+docker compose --profile build-only pull
 # --profile build-only 会一并更新按任务启动的 artex-worker 和 artex-egress-proxy。
 # 普通的 pull 命令会保留旧的沙箱镜像。
-docker compose -f docker-compose.ghcr.yml up -d
+docker compose up -d
 ```
 
-`docker-compose.ghcr.yml` 中的 `ARTEX_IMAGE_TAG` 默认为 `0.7.2`。可显式指定已发布的标签（例如 `ARTEX_IMAGE_TAG=0.7.2`）固定版本，或设为 `latest` 跟随最新版本。如果需要自定义技能，请将其复制到宿主机目录，在 `artex` 的卷配置中添加 `- ./skills:/app/skills` 覆盖内置的 `/app/skills`，并在 `artex-runner` 的卷配置中添加 `- ./skills:/app/skills:ro`，以便沙箱命令读取相同的技能。
+要在此模式下使用自定义技能，请将其复制到宿主机目录，在 `artex` 的卷配置中添加 `- ./skills:/app/skills` 覆盖内置的 `/app/skills`，并在 `artex-runner` 的卷配置中添加 `- ./skills:/app/skills:ro`，以便沙箱命令读取相同的技能。把四个镜像变量重新注释掉即可回到本地 `artex:local` 构建。
 
 #### 在 Windows 和 macOS 上使用 Docker Desktop
 
@@ -390,13 +390,11 @@ docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./data/. a
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
-# 或使用预构建镜像（上面的迁移命令也要改用 -f docker-compose.ghcr.yml）
-docker compose -f docker-compose.ghcr.yml -f docker-compose.desktop.yml up -d
 ```
 
-后续每条 `docker compose` 命令（`logs`、`up -d artex`、`down`、`cp`）都应使用相同的两个 `-f` 参数。本地构建使用 `-f docker-compose.yml -f docker-compose.desktop.yml`，GHCR 预构建镜像使用 `-f docker-compose.ghcr.yml -f docker-compose.desktop.yml`。
+要改用预构建的 GHCR 镜像，请在 `.env` 中取消 GHCR 段的注释，并用 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml pull` 取代上面的构建命令；上述 `up -d` 与迁移命令则保持不变。后续每条 `docker compose` 命令（`logs`、`up -d artex`、`down`、`cp`）在两种模式下都应使用相同的 `-f docker-compose.yml -f docker-compose.desktop.yml` 参数组合。
 
-重建容器后命名卷仍会保留，但不能直接从项目目录浏览 `data` 和 `keys`。可通过 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data` 复制出来查看或备份。`/app/keys` 同理，使用 GHCR 时请将第一个参数改为 `-f docker-compose.ghcr.yml`。
+重建容器后命名卷仍会保留，但不能直接从项目目录浏览 `data` 和 `keys`。可通过 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data` 复制出来查看或备份，`/app/keys` 同理。
 
 首次创建卷时，会用镜像的内置技能初始化 `/app/skills`。本地有仓库副本时，可以运行 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/. artex:/app/skills` 更新。仅使用 GHCR 镜像时，可以停止服务（`down`）并移除 `skills` 卷，下次启动时会从新镜像重新载入内置技能。也可绑定挂载宿主机上的自定义技能目录。
 
@@ -731,7 +729,7 @@ scripts/backup.sh --keep 7             # 只备份数据库，保留 7 份
 ```
 
 > **使用 `docker-compose.desktop.yml` 命名卷时**，`--with-data` 只归档宿主机上的 `./data` 目录，不包括由 Docker 管理的 `data` 卷。
-> 可运行 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data` 直接备份命名卷（使用 GHCR 时改用 `-f docker-compose.ghcr.yml -f docker-compose.desktop.yml`），
+> 可运行 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data` 直接备份命名卷，
 > 或用 `docker run --rm -v <project>_data:/from:ro -v "$PWD/backups":/to alpine tar -czf /to/artex-data.tar.gz -C /from .` 将其打包。
 > `<project>_data` 是 Compose 项目的 `data` 卷。通过 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml config --volumes` 和 `docker volume ls` 查看卷名。也请用同样的方法备份项目的 `keys` 卷。
 
@@ -758,7 +756,7 @@ gunzip -c backups/artex-db-<timestamp>.sql.gz | docker compose exec -T postgres 
 
 > **在 Windows/macOS 上使用 [Docker Desktop 叠加配置](#在-windows-和-macos-上使用-docker-desktop)时**，`data`、`keys`、`skills` 都是命名卷。`data` 和 `keys` 会在升级时保留。`skills` 卷只在首次创建时从镜像初始化，已有卷不会自动获得新镜像中更新的内置技能。
 >
-> 升级后，如果本地有仓库副本，可用 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/. artex:/app/skills` 更新技能。如果仅使用 GHCR 镜像，请先执行 `docker compose -f docker-compose.ghcr.yml -f docker-compose.desktop.yml down` 停止服务（本地构建改用 `-f docker-compose.yml`）。通过 `docker compose ... config --volumes` 和 `docker volume ls` 确认项目的卷名后，执行 `docker volume rm <project>_skills` 移除该卷。下次启动时会从新镜像重新载入内置技能。也可以绑定挂载宿主机上的自定义技能目录。
+> 升级后可用 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/. artex:/app/skills` 更新技能。或先执行 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml down` 停止服务。通过 `docker compose ... config --volumes` 和 `docker volume ls` 确认项目的卷名后，执行 `docker volume rm <project>_skills` 移除该卷。下次启动时会从新镜像重新载入内置技能。也可以绑定挂载宿主机上的自定义技能目录。
 
 **更新提示（默认关闭）**。启动 ARTEX 时设置 `ARTEX_UPDATE_CHECK=1`，系统就会通过 GitHub 公开的 Releases API 查询最新标签。每 24 小时最多查询一次，结果缓存在内存中。检查失败时，在此期间不会重试。发现新版本后，网页会显示一条可关闭的提示，附有 Releases 链接。请求仅发送 `User-Agent: artex-update-check`。未设置此变量时，ARTEX 不会请求更新信息，也不会显示提示。
 
@@ -800,11 +798,11 @@ docker image prune -f            # 可选
 
 带 `--profile build-only` 的构建命令会像 `./update.sh` 一样，将每个任务使用的沙箱镜像更新到与仓库一致的版本。如果拉取的改动涉及 `docker/Dockerfile.worker` 或 `docker/Dockerfile.egress-proxy`，缺少这一步就会继续使用旧镜像（#900）。
 
-如果直接运行预构建的 `ghcr.io/baarai/artex` 容器，请拉取新标签（`docker pull ghcr.io/baarai/artex:latest` 或指定版本的 `:v<version>`），然后使用相同的 `/app/data` 和 `/app/keys` 挂载重新创建容器。使用预构建镜像的 Compose 部署可执行以下更新命令。
+如果直接运行预构建的 `ghcr.io/baarai/artex` 容器，请拉取新标签（`docker pull ghcr.io/baarai/artex:latest` 或指定版本的 `:v<version>`），然后使用相同的 `/app/data` 和 `/app/keys` 挂载重新创建容器。如果 Compose 部署启用了 `.env` 中的 GHCR 段（四个 `ARTEX_*_IMAGE` 变量），更新命令为：
 
 ```bash
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-docker compose -f docker-compose.ghcr.yml up -d
+docker compose --profile build-only pull
+docker compose up -d
 ```
 
 #### 方式三：预编译程序
@@ -992,12 +990,12 @@ docker compose up -d
 
 如果在 `.env` 中写入 `ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)`，Compose 会将这些字符原样用作令牌，导致所有安装实例使用同一个值。令牌中含有 `$(` 或 `${` 时，面板和 `artex-runner` 都会拒绝启动。
 
-使用已发布的镜像时，请先在 `.env` 中设置令牌，然后运行以下命令。
+使用已发布的镜像时，请先在 `.env` 中取消 GHCR 段的注释并设置令牌，然后运行以下命令。
 
 ```bash
 # 必须先在 .env 中设置 ARTEX_RUNNER_TOKEN。
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-docker compose -f docker-compose.ghcr.yml up -d
+docker compose --profile build-only pull
+docker compose up -d
 ```
 
 `docker-compose.sandbox.yml` 仅为兼容已有命令而保留，现在无须再叠加使用。

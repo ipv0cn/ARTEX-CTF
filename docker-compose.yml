@@ -1,3 +1,15 @@
+# ARTEX + PostgreSQL + the sandbox images. Two deployment modes share this one
+# file, selected in .env (see the GHCR block of .env.example):
+#
+#   Local build (default) — docker compose build, or up -d --build, from this
+#   checkout; images are artex:local and friends.
+#   Prebuilt images — set ARTEX_IMAGE, ARTEX_RUNNER_IMAGE, ARTEX_WORKER_IMAGE
+#   and ARTEX_EGRESS_PROXY_IMAGE to their ghcr.io/baarai/... values, then
+#   `docker compose --profile build-only pull && docker compose up -d`.
+#   `pull` must include the build-only profile: the runner starts the worker
+#   and the egress proxy per task, and a plain pull skips them, so the first
+#   task would fail with "No such image".
+#
 # Log rotation for the long-running services: Docker's default json-file driver
 # keeps container logs without a size limit, so a chatty task can fill the disk
 # (on Docker Desktop, a full VM disk turns the whole VM read-only).
@@ -54,7 +66,7 @@ services:
         ARTEX_REVISION: ${ARTEX_REVISION:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    image: artex:local
+    image: ${ARTEX_IMAGE:-artex:local}
     # Agent processes run as an unprivileged executor (-exec-uid): no setuid program
     # or file capability may raise them back to root.
     security_opt:
@@ -238,7 +250,7 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.runner
-    image: artex-runner:local
+    image: ${ARTEX_RUNNER_IMAGE:-artex-runner:local}
     # The runner dials the engine socket (it is the one service that holds it)
     # and chowns each task's workspace and audit directories to the worker
     # (sandbox/docker.go), so it keeps CHOWN only, as the Helm runner does,
@@ -329,14 +341,14 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.worker
-    image: artex-worker:local
+    image: ${ARTEX_WORKER_IMAGE:-artex-worker:local}
     profiles: ["build-only"]
 
   artex-egress-proxy:
     build:
       context: .
       dockerfile: docker/Dockerfile.egress-proxy
-    image: artex-egress-proxy:local
+    image: ${ARTEX_EGRESS_PROXY_IMAGE:-artex-egress-proxy:local}
     profiles: ["build-only"]
 
 networks:

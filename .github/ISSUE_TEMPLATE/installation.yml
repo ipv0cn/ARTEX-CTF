@@ -36,7 +36,7 @@ body:
       options:
         - ./install.sh
         - docker compose up -d --build
-        - docker-compose.ghcr.yml
+        - docker compose with the GHCR images from .env.example
         - Prebuilt release binary
         - Built from source
         - Other, explained below

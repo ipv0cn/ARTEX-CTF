@@ -435,10 +435,10 @@ func TestGoModVersionMatchesDockerfiles(t *testing.T) {
 	}
 }
 
-// Release tag pushes must verify that docker-compose.ghcr.yml defaults match
+// Release tag pushes must verify that the .env.example GHCR image pins match
 // the pushed version tag (while allowing workflow_dispatch dry runs), and
-// docker-compose.ghcr.yml must pin a concrete semver default rather than latest.
-func TestReleaseWorkflowVerifiesGHCRComposeTagPin(t *testing.T) {
+// .env.example must pin a concrete semver rather than latest.
+func TestReleaseWorkflowVerifiesEnvExampleImagePins(t *testing.T) {
 	rawWorkflow, err := os.ReadFile(filepath.Join("..", ".github", "workflows", "release.yml"))
 	if err != nil {
 		t.Fatalf("read release.yml: %v", err)
@@ -461,7 +461,7 @@ func TestReleaseWorkflowVerifiesGHCRComposeTagPin(t *testing.T) {
 	foundCheck := false
 	for _, job := range wf.Jobs {
 		for _, step := range job.Steps {
-			if !strings.Contains(step.Run, "docker-compose.ghcr.yml") || !strings.Contains(step.Run, "ARTEX_IMAGE_TAG:-") {
+			if !strings.Contains(step.Run, ".env.example") || !strings.Contains(step.Run, "ghcr.io/baarai/artex") {
 				continue
 			}
 			foundCheck = true
@@ -474,43 +474,42 @@ func TestReleaseWorkflowVerifiesGHCRComposeTagPin(t *testing.T) {
 		}
 	}
 	if !foundCheck {
-		t.Error("release.yml is missing a step that verifies docker-compose.ghcr.yml ARTEX_IMAGE_TAG defaults match the release tag")
+		t.Error("release.yml is missing a step that verifies the .env.example GHCR image pins match the release tag")
 	}
 
-	rawCompose, err := os.ReadFile(filepath.Join("..", "docker-compose.ghcr.yml"))
+	rawEnv, err := os.ReadFile(filepath.Join("..", ".env.example"))
 	if err != nil {
-		t.Fatalf("read docker-compose.ghcr.yml: %v", err)
+		t.Fatalf("read .env.example: %v", err)
 	}
-	composeText := strings.ReplaceAll(string(rawCompose), "\r\n", "\n")
-	tagDefaultRe := regexp.MustCompile(`ARTEX_IMAGE_TAG:-([^}]+)`)
+	envText := strings.ReplaceAll(string(rawEnv), "\r\n", "\n")
+	pinRe := regexp.MustCompile(`ghcr\.io/baarai/artex[a-z-]*:([0-9][^ \n"']*)`)
 	semverRe := regexp.MustCompile(`^\d+\.\d+\.\d+$`)
-	matches := tagDefaultRe.FindAllStringSubmatch(composeText, -1)
-	if len(matches) < 6 {
-		t.Fatalf("docker-compose.ghcr.yml has %d ARTEX_IMAGE_TAG defaults, want at least 6", len(matches))
+	matches := pinRe.FindAllStringSubmatch(envText, -1)
+	if len(matches) < 4 {
+		t.Fatalf(".env.example has %d GHCR image pins, want at least 4", len(matches))
 	}
 	pinned := ""
 	for _, m := range matches {
 		ver := m[1]
 		if ver == "latest" || !semverRe.MatchString(ver) {
-			t.Errorf("docker-compose.ghcr.yml pins ARTEX_IMAGE_TAG:-%s, want a concrete X.Y.Z semver default", ver)
+			t.Errorf(".env.example pins a GHCR image to %s, want a concrete X.Y.Z version", ver)
 			continue
 		}
 		if pinned == "" {
 			pinned = ver
 		} else if ver != pinned {
-			t.Errorf("docker-compose.ghcr.yml has mixed ARTEX_IMAGE_TAG defaults: %q vs %q", pinned, ver)
+			t.Errorf(".env.example has mixed GHCR image pins: %q vs %q", pinned, ver)
 		}
 	}
-	for i, line := range strings.Split(composeText, "\n") {
+	for i, line := range strings.Split(envText, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "#") || !strings.Contains(trimmed, "ghcr.io/baarai/artex") {
+		// The jepa sidecar floats to the panel's tag by design; only the four
+		// core stack images must be pinned, so skip it here.
+		if !strings.Contains(trimmed, "ghcr.io/baarai/artex") || strings.Contains(trimmed, "artex-jepa") {
 			continue
 		}
 		if strings.Contains(trimmed, ":latest") {
-			t.Errorf("docker-compose.ghcr.yml:%d uses floating :latest tag: %s", i+1, trimmed)
-		}
-		if pinned != "" && !strings.Contains(trimmed, "ARTEX_IMAGE_TAG:-"+pinned) {
-			t.Errorf("docker-compose.ghcr.yml:%d does not pin ARTEX_IMAGE_TAG:-%s: %s", i+1, pinned, trimmed)
+			t.Errorf(".env.example:%d uses a floating :latest GHCR image: %s", i+1, trimmed)
 		}
 	}
 }

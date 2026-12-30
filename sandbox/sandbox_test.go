@@ -359,6 +359,7 @@ type composeProject struct {
 		Networks    map[string]any    `json:"networks"`
 		Volumes     []map[string]any  `json:"volumes"`
 		Environment map[string]string `json:"environment"`
+		Image       string            `json:"image"`
 	} `json:"services"`
 }
 
@@ -476,20 +477,21 @@ func TestComposeDocumentedOverlaysRender(t *testing.T) {
 		name    string
 		files   []string
 		service string
+		envs    []string
 	}{
-		{"base", []string{"../docker-compose.yml"}, "artex"},
-		{"desktop", []string{"../docker-compose.yml", "../docker-compose.desktop.yml"}, "artex"},
-		{"ghcr-desktop", []string{"../docker-compose.ghcr.yml", "../docker-compose.desktop.yml"}, "artex"},
-		{"orbstack", []string{"../docker-compose.yml", "../docker-compose.desktop.yml", "../docker-compose.orbstack.yml"}, "artex-data-init"},
-		{"egress", []string{"../docker-compose.yml", "../docker-compose.egress.yml"}, "egress-guard"},
-		{"ghidra", []string{"../docker-compose.yml", "../docker-compose.ghidra.yml"}, "ghidra"},
-		{"jepa", []string{"../docker-compose.yml", "../docker-compose.jepa.yml"}, "jepa"},
-		{"ghcr-jepa", []string{"../docker-compose.ghcr.yml", "../docker-compose.jepa.yml"}, "jepa"},
-		{"selinux", []string{"../docker-compose.yml", "../docker-compose.selinux.yml"}, "artex"},
+		{"base", []string{"../docker-compose.yml"}, "artex", nil},
+		{"desktop", []string{"../docker-compose.yml", "../docker-compose.desktop.yml"}, "artex", nil},
+		{"prebuilt", []string{"../docker-compose.yml"}, "artex", ghcrImageEnvs()},
+		{"orbstack", []string{"../docker-compose.yml", "../docker-compose.desktop.yml", "../docker-compose.orbstack.yml"}, "artex-data-init", nil},
+		{"egress", []string{"../docker-compose.yml", "../docker-compose.egress.yml"}, "egress-guard", nil},
+		{"ghidra", []string{"../docker-compose.yml", "../docker-compose.ghidra.yml"}, "ghidra", nil},
+		{"jepa", []string{"../docker-compose.yml", "../docker-compose.jepa.yml"}, "jepa", nil},
+		{"prebuilt-jepa", []string{"../docker-compose.yml", "../docker-compose.jepa.yml"}, "jepa", ghcrImageEnvs()},
+		{"selinux", []string{"../docker-compose.yml", "../docker-compose.selinux.yml"}, "artex", nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := renderComposeFiles(t, tc.files)
+			cfg := renderComposeFiles(t, tc.files, tc.envs...)
 			if _, ok := cfg.Services[tc.service]; !ok {
 				t.Fatalf("rendered compose has no %q service", tc.service)
 			}
@@ -497,16 +499,68 @@ func TestComposeDocumentedOverlaysRender(t *testing.T) {
 	}
 }
 
-func TestGHCRComposeLandlockSettings(t *testing.T) {
-	cfg := renderComposeFiles(t, []string{"../docker-compose.ghcr.yml"}, "ARTEX_LANDLOCK=required")
+// The GHCR mode of docker-compose.yml: the four image variables switch the
+// stack from the local build to the published images. The pin itself lives in
+// .env.example and is verified by dockerfile_pins_test.go; these are the same
+// images a release of any version would point at.
+func ghcrImageEnvs() []string {
+	return []string{
+		"ARTEX_IMAGE=ghcr.io/baarai/artex:0.0.0-test",
+		"ARTEX_RUNNER_IMAGE=ghcr.io/baarai/artex-runner:0.0.0-test",
+		"ARTEX_WORKER_IMAGE=ghcr.io/baarai/artex-worker:0.0.0-test",
+		"ARTEX_EGRESS_PROXY_IMAGE=ghcr.io/baarai/artex-egress-proxy:0.0.0-test",
+	}
+}
+
+// With the image variables set, every service must render the published image
+// instead of the local one, and the runner's worker/proxy defaults must follow.
+// The worker and proxy sit behind the build-only profile, so it has to be on for
+// `docker compose config` to render them at all.
+func TestComposePrebuiltImageMode(t *testing.T) {
+	cfg := renderComposeFiles(t, []string{"../docker-compose.yml"}, append(ghcrImageEnvs(), "COMPOSE_PROFILES=build-only")...)
+	for _, name := range []string{"artex", "artex-runner", "artex-worker", "artex-egress-proxy"} {
+		svc, ok := cfg.Services[name]
+		if !ok {
+			t.Fatalf("rendered compose has no %q service", name)
+		}
+		if !strings.HasPrefix(svc.Image, "ghcr.io/baarai/") {
+			t.Errorf("service %s image = %q, want a ghcr.io/baarai image", name, svc.Image)
+		}
+	}
+	runner := cfg.Services["artex-runner"]
+	if got := runner.Environment["ARTEX_WORKER_IMAGE"]; got != "ghcr.io/baarai/artex-worker:0.0.0-test" {
+		t.Errorf("runner ARTEX_WORKER_IMAGE = %q, want the published worker image", got)
+	}
+	if got := runner.Environment["ARTEX_EGRESS_PROXY_IMAGE"]; got != "ghcr.io/baarai/artex-egress-proxy:0.0.0-test" {
+		t.Errorf("runner ARTEX_EGRESS_PROXY_IMAGE = %q, want the published proxy image", got)
+	}
+}
+
+// Without the variables, the same file must still render the local images.
+func TestComposeLocalImageMode(t *testing.T) {
+	cfg := renderComposeFiles(t, []string{"../docker-compose.yml"}, "COMPOSE_PROFILES=build-only")
+	for name, want := range map[string]string{
+		"artex":              "artex:local",
+		"artex-runner":       "artex-runner:local",
+		"artex-worker":       "artex-worker:local",
+		"artex-egress-proxy": "artex-egress-proxy:local",
+	} {
+		if got := cfg.Services[name].Image; got != want {
+			t.Errorf("service %s image = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestPrebuiltComposeLandlockSettings(t *testing.T) {
+	cfg := renderComposeFiles(t, []string{"../docker-compose.yml"}, append(ghcrImageEnvs(), "ARTEX_LANDLOCK=required")...)
 	if got := cfg.Services["artex-runner"].Environment["ARTEX_LANDLOCK"]; got != "required" {
-		t.Fatalf("GHCR runner mode = %q, want required", got)
+		t.Fatalf("prebuilt runner mode = %q, want required", got)
 	}
 }
 
 // The compatibility overlay can mask a missing key in the base file.
 func TestComposeLandlockSettings(t *testing.T) {
-	for _, file := range []string{"docker-compose.yml", "docker-compose.ghcr.yml", "docker-compose.sandbox.yml"} {
+	for _, file := range []string{"docker-compose.yml", "docker-compose.sandbox.yml"} {
 		raw, err := os.ReadFile("../" + file)
 		if err != nil {
 			t.Fatal(err)
@@ -532,7 +586,7 @@ func TestComposeCostBudgetEnvForwarding(t *testing.T) {
 		"ARTEX_INTENT_BUDGET_USD",
 		"ARTEX_BUDGET_CACHE_FACTOR",
 	}
-	for _, file := range []string{"docker-compose.yml", "docker-compose.ghcr.yml"} {
+	for _, file := range []string{"docker-compose.yml"} {
 		raw, err := os.ReadFile("../" + file)
 		if err != nil {
 			t.Fatal(err)
@@ -554,7 +608,7 @@ func TestComposeCostBudgetEnvForwarding(t *testing.T) {
 }
 
 func TestComposeCDPHarvestEnvForwarding(t *testing.T) {
-	for _, file := range []string{"docker-compose.yml", "docker-compose.ghcr.yml"} {
+	for _, file := range []string{"docker-compose.yml"} {
 		raw, err := os.ReadFile("../" + file)
 		if err != nil {
 			t.Fatal(err)

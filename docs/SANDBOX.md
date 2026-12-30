@@ -104,9 +104,8 @@ See the [Landlock guide](LANDLOCK.md) for the worker filesystem policy and its s
 
 ## Running with the sandbox
 
-The runner, worker and proxy are part of `docker-compose.yml` and
-`docker-compose.ghcr.yml`. `install.sh` and `update.sh` generate
-`ARTEX_RUNNER_TOKEN` and build the three images:
+The runner, worker and proxy are part of `docker-compose.yml`. `install.sh` and
+`update.sh` generate `ARTEX_RUNNER_TOKEN` and build the three images:
 
 ```bash
 ./install.sh   # first install
@@ -123,11 +122,12 @@ docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose up -d
 ```
 
-From the published images:
+From the published images: uncomment the GHCR block in `.env` (the four
+`ARTEX_*_IMAGE` variables point at `ghcr.io/baarai/...`), then
 
 ```bash
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-docker compose -f docker-compose.ghcr.yml up -d
+docker compose --profile build-only pull
+docker compose up -d
 ```
 
 `docker-compose.sandbox.yml` is kept as a compatibility overlay; it is no longer
@@ -674,8 +674,8 @@ ARTEX_EGRESS_UPSTREAM_PROXY=socks5://user:p%40ssword@10.0.0.5:1080
 
 - **The runner and the `artex-egress-proxy` image must both know the setting; 0.7.2 and older do not.**
   An older runner ignores it, and tasks connect directly: check that the start line in the log of the
-  runner has `upstream_proxy=true`. `docker-compose.ghcr.yml` pins 0.7.2, so set `ARTEX_IMAGE_TAG` to a
-  newer release there. An older egress proxy image cannot connect directly, because the runner adds the
+  runner has `upstream_proxy=true`. The GHCR block of `.env.example` pins 0.7.2, so set the four
+  `ARTEX_*_IMAGE` variables to a newer release. An older egress proxy image cannot connect directly, because the runner adds the
   entry `needs-upstream-proxy` to its `ARTEX_SCOPE_CIDRS`. If the log of `artex-egress-<id>` says
   `invalid scope IP "needs-upstream-proxy"`, rebuild or pull that image: the egress proxy ended, and the
   commands of the task have no network.

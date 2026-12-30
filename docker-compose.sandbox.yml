@@ -1,10 +1,9 @@
 # ARTEX sandbox compatibility overlay.
 #
 # Since 0.7.1 the runner, worker and egress proxy are part of
-# docker-compose.yml and docker-compose.ghcr.yml, so a plain
-# `docker compose up -d` runs the sandbox. This file is kept so existing
-# `-f docker-compose.yml -f docker-compose.sandbox.yml` commands keep working;
-# it is no longer required.
+# docker-compose.yml, so a plain `docker compose up -d` runs the sandbox. This
+# file is kept so existing `-f docker-compose.yml -f docker-compose.sandbox.yml`
+# commands keep working; it is no longer required.
 #
 # Security boundary:
 # - artex (panel): holds DB credentials, keys, LLM keys; never mounts docker.sock;
@@ -36,7 +35,7 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.runner
-    image: artex-runner:local
+    image: ${ARTEX_RUNNER_IMAGE:-artex-runner:local}
     networks:
       - runner-net
     volumes:
@@ -105,14 +104,14 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.worker
-    image: artex-worker:local
+    image: ${ARTEX_WORKER_IMAGE:-artex-worker:local}
     profiles: ["build-only"]
 
   artex-egress-proxy:
     build:
       context: .
       dockerfile: docker/Dockerfile.egress-proxy
-    image: artex-egress-proxy:local
+    image: ${ARTEX_EGRESS_PROXY_IMAGE:-artex-egress-proxy:local}
     profiles: ["build-only"]
 
 networks:

@@ -471,7 +471,7 @@ docker run -d --name artex \
 # → http://localhost:8787  (docker logs artex | grep "Setup token")
 ```
 
-In `docker-compose.yml` und `docker-compose.ghcr.yml` wird `POSTGRES_PASSWORD` als eigene Variable an ARTEX übergeben.
+In `docker-compose.yml` wird `POSTGRES_PASSWORD` als eigene Variable an ARTEX übergeben.
 Der Server prozent-kodiert es in die Verbindungs-URL, sodass ein Passwort `/`, `?`, `%`, `@`, `:` oder Leerzeichen enthalten darf.
 In `.env` setze einen Wert mit `#` in Anführungszeichen und schreibe `$$` für ein
 wörtliches `$`. Die `ARTEX_PG_*`-Variablen übernehmen das Passwort roh; setze es in einer Shell in Anführungszeichen.
@@ -481,31 +481,31 @@ Das Image enthält eine Scanner-Toolchain (`nmap`, `nuclei`, `httpx`, `katana`, 
 (`$NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates`), gebündelte ffuf-Wortlisten
 (`$WORDLISTS_DIR=/opt/wordlists`: `common.txt`, `api.txt`, `subdomains.txt`,
 `params.txt` – siehe `wordlists/README.md`; größere Upstream-Sets über
-`wordlists/fetch-seclists.sh`) und eingebaute `/app/skills`. Die GHCR-Compose-Datei unten
-persistiert `./keys` und `./data`; sie bindet kein Host-Verzeichnis `skills/` ein, daher werden die
-eingebauten Skills des Images verwendet.
+`wordlists/fetch-seclists.sh`) und eingebaute `/app/skills`. Der GHCR-Modus unten
+verwendet die eingebauten Skills des Images, sofern du kein Host-Verzeichnis `skills/` einbindest.
 
-#### Compose-Stack aus dem vorgefertigten Image
+#### Compose-Stack aus den vorgefertigten Images
 
-`docker-compose.ghcr.yml` betreibt denselben ARTEX-+-PostgreSQL-Stack aus dem veröffentlichten Image, ohne
-Build aus dem Checkout. Es pinnt `0.7.2`, sofern `ARTEX_IMAGE_TAG` nichts anderes vorgibt. Lade die Datei und
-`.env.example` für die Erstinstallation herunter:
+`docker-compose.yml` betreibt denselben ARTEX-+-PostgreSQL-Stack aus den veröffentlichten
+GHCR-Images statt aus einem lokalen Build, indem du vier Image-Variablen in `.env` setzt.
+Dieser Modus braucht weiterhin den Checkout für die Compose-Datei; er überspringt nur den Image-Build:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/docker-compose.ghcr.yml
-curl -fsSLO https://raw.githubusercontent.com/BaaRai/ARTEX/main/.env.example
-cp .env.example .env            # set POSTGRES_PASSWORD, ARTEX_RUNNER_TOKEN (openssl rand -hex 32)
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-# --profile build-only also pulls artex-worker and artex-egress-proxy. The runner
+git clone https://github.com/BaaRai/ARTEX && cd ARTEX
+cp .env.example .env            # GHCR-Block einkommentieren; POSTGRES_PASSWORD,
+                                # ARTEX_RUNNER_TOKEN setzen (openssl rand -hex 32)
+docker compose --profile build-only pull
+# --profile build-only pulls artex-worker and artex-egress-proxy too. The runner
 # starts them per task; without them the stack looks healthy but the first task fails.
-docker compose -f docker-compose.ghcr.yml up -d
-# → http://localhost:8787  (docker compose -f docker-compose.ghcr.yml logs artex | grep "Setup token")
+docker compose up -d
+# → http://localhost:8787  (docker compose logs artex | grep "Setup token")
 ```
 
-Führe vor einem Image-Upgrade die Änderungen aus der `docker-compose.ghcr.yml` der Zielversion in deine lokale Kopie
-zusammen. Behalte deine `.env` und lokalen Overrides bei. Für Landlock braucht die Umgebung von `artex-runner`
-`ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}`. Nur das Pullen von Images lässt
-ältere Compose-Dateien unverändert. Das Startlog des Runners zeigt den konfigurierten
+Der GHCR-Block von `.env.example` pinnt jedes Image auf eine veröffentlichte Version,
+zum Beispiel `ARTEX_IMAGE=ghcr.io/baarai/artex:0.7.2`. Für ein Upgrade ändere den Tag in
+`.env` auf die Zielversion und pull erneut; alle vier Variablen müssen auf dieselbe Version
+zeigen. Für Landlock braucht die Umgebung von `artex-runner`
+`ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}` (bereits in der Datei). Das Startlog des Runners zeigt den konfigurierten
 Modus. [Interaktive Ergebnisse](../../docs/LANDLOCK.md#interactive-sessions) enthalten
 `landlock_warning`, wenn der Worker eine eingeschränkte Durchsetzung meldet. Setze
 `ARTEX_LANDLOCK=required`, wenn Worker den Start ohne Landlock verweigern sollen.
@@ -516,17 +516,16 @@ Upgrades. Andernfalls behalten ihre Hintergrundprozesse und interaktiven Sitzung
 Siehe die [Landlock-Upgrade-Schritte](../../docs/LANDLOCK.md#upgrading).
 
 ```bash
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
+docker compose --profile build-only pull
 # --profile build-only also updates artex-worker and artex-egress-proxy, which the
 # runner starts per task; a plain pull leaves the old sandbox images in place.
-docker compose -f docker-compose.ghcr.yml up -d
+docker compose up -d
 ```
 
-`ARTEX_IMAGE_TAG` ist in `docker-compose.ghcr.yml` standardmäßig `0.7.2`; setze es auf einen veröffentlichten Tag (zum
-Beispiel `ARTEX_IMAGE_TAG=0.7.2`), um explizit zu pinnen, oder auf `latest`, um mitzuschwimmen. Um
-eigene Skills zu verwenden, kopiere sie in ein Host-Verzeichnis und füge `- ./skills:/app/skills` zu den `artex`-
+Um eigene Skills in diesem Modus zu verwenden, kopiere sie in ein Host-Verzeichnis und füge `- ./skills:/app/skills` zu den `artex`-
 Volumes hinzu, was die eingebauten `/app/skills` überschreibt, sowie `- ./skills:/app/skills:ro` zu den
-`artex-runner`-Volumes, damit sandboxed Befehle dieselben Skills lesen.
+`artex-runner`-Volumes, damit sandboxed Befehle dieselben Skills lesen. Kommentiere die vier
+Image-Variablen wieder aus, um zum lokalen Build (`artex:local` und verwandte) zurückzukehren.
 
 #### Docker Desktop unter Windows und macOS
 
@@ -562,22 +561,23 @@ Starte dann den Stack:
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
-# or, from the prebuilt image (use -f docker-compose.ghcr.yml in the migration commands above too):
-docker compose -f docker-compose.ghcr.yml -f docker-compose.desktop.yml up -d
 ```
 
-Verwende bei jedem späteren `docker compose`-Befehl (`logs`, `up -d artex`, `down`,
-`cp`) dasselbe `-f`-Paar: `-f docker-compose.yml -f docker-compose.desktop.yml` für lokale Builds oder
-`-f docker-compose.ghcr.yml -f docker-compose.desktop.yml` beim Betrieb des vorgefertigten GHCR-Images. Die
+Um stattdessen die vorgefertigten GHCR-Images zu verwenden, kommentiere den GHCR-Block in
+`.env` ein und ziehe die Images mit `docker compose -f docker-compose.yml -f
+docker-compose.desktop.yml pull` statt sie zu bauen; die `up -d`- und Migrationsbefehle oben
+bleiben gleich. Verwende bei jedem späteren `docker compose`-Befehl (`logs`, `up -d artex`, `down`,
+`cp`) in beiden Modi dasselbe Paar `-f docker-compose.yml -f docker-compose.desktop.yml`. Die
 Named Volumes bleiben über Rebuilds hinweg erhalten, aber `data` und `keys` sind unter dem Projektpfad nicht mehr
 direkt einsehbar – prüfe oder sichere sie mit
 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data` (und
-dasselbe für `/app/keys`, wobei du bei GHCR `-f docker-compose.ghcr.yml` einsetzt). `/app/skills` wird beim ersten
-Anlegen des Volumes aus den eingebauten Skills des Images befüllt; mit einem lokalen Checkout kannst du es mit
-`docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/. artex:/app/skills` aktualisieren,
-während reine GHCR-Installationen ohne Checkout entweder den Stack stoppen (`down`) und das Volume `skills`
-entfernen können, damit der nächste Start die eingebauten Skills aus dem neuen Image neu einspielt, oder ein Host-
-Verzeichnis mit eigenen Skills bind-mounten. **Native Linux-Installationen auf einem Linux-Dateisystem brauchen dieses Overlay nicht**
+dasselbe für `/app/keys`). `/app/skills` wird beim ersten
+Anlegen des Volumes aus den eingebauten Skills des Images befüllt; aktualisiere es nach einer
+Image-Änderung mit
+`docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/. artex:/app/skills`,
+oder stoppe den Stack (`down`) und entferne das Volume `skills`,
+damit der nächste Start die eingebauten Skills aus dem Image neu einspielt. Um eigene Skills
+zu verwenden, binde ein Host-Verzeichnis damit ein. **Native Linux-Installationen auf einem Linux-Dateisystem brauchen dieses Overlay nicht**
 – dort setzen Host-Bind-Mounts POSIX-Eigentümer und -Modi durch, sodass die Standard-`docker-compose.yml`
 den Self-Test bereits besteht und `./data`, `./keys` und `./skills` auf dem Host bleiben. (Hinweis: Docker
 Engine in WSL2 mit dem Repository unter `/mnt/c` stößt auf dieselbe `0777`-Bind-Mount-Einschränkung wie
@@ -1079,8 +1079,8 @@ scripts/backup.sh --keep 7             # db only, keep 7
 
 > **Mit `docker-compose.desktop.yml` (Named Volumes):** `--with-data` archiviert das Host-Verzeichnis `./data`,
 > nicht das Docker-verwaltete Volume `data`. Sichere das Named Volume direkt über
-> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data`
-> (für GHCR `-f docker-compose.ghcr.yml -f docker-compose.desktop.yml` verwenden), oder archiviere es mit
+> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data`,
+> oder archiviere es mit
 > `docker run --rm -v <project>_data:/from:ro -v "$PWD/backups":/to alpine tar -czf /to/artex-data.tar.gz -C /from .`
 > (wobei `<project>_data` das `data`-Volume des Compose-Projekts ist – prüfe die Volume-Namen mit
 > `docker compose -f docker-compose.yml -f docker-compose.desktop.yml config --volumes` und
@@ -1122,10 +1122,10 @@ Beispiel für einen täglichen Cron-Job (03:20, Crontab des Bedieners):
 > `keys` und `skills` Named Volumes statt Host-Verzeichnisse. `data` und `keys` bleiben über
 > Upgrades hinweg erhalten, aber das Volume `skills` wird nur beim ersten Anlegen aus dem Image befüllt, sodass aktualisierte
 > eingebaute Skills eines neueren Images ein bestehendes Volume nicht erreichen. Aktualisiere es nach dem
-> Upgrade entweder aus einem lokalen Checkout mit `docker compose -f docker-compose.yml -f
-> docker-compose.desktop.yml cp ./skills/. artex:/app/skills`, oder – bei GHCR-Installationen ohne
-> Checkout – stoppe zuerst den Stack (`docker compose -f docker-compose.ghcr.yml -f
-> docker-compose.desktop.yml down`, oder `-f docker-compose.yml` für lokale Builds), bevor du das
+> Upgrade entweder mit `docker compose -f docker-compose.yml -f
+> docker-compose.desktop.yml cp ./skills/. artex:/app/skills`, oder stoppe zuerst den Stack
+> (`docker compose -f docker-compose.yml -f
+> docker-compose.desktop.yml down`), bevor du das
 > Volume entfernst (`docker volume rm <project>_skills`, prüfe den Volume-Namen des Projekts mit `docker compose ... config --volumes` / `docker volume ls`), damit der nächste Start die eingebauten Skills aus dem neuen
 > Image neu einspielt (alternativ ein Host-Verzeichnis mit eigenen Skills bind-mounten).
 
@@ -1178,11 +1178,12 @@ wie es auch `./update.sh` tut; ohne ihn würde ein Pull, der `docker/Dockerfile.
 
 Wenn du den vorgefertigten Container `ghcr.io/baarai/artex` direkt betreibst, ziehe den neuen Tag (`docker pull
 ghcr.io/baarai/artex:latest` oder ein gepinntes `:v<version>`) und erstelle den Container mit denselben
-`/app/data`- und `/app/keys`-Mounts neu. Wenn du den vorgefertigten Compose-Stack betreibst, lautet das Update:
+`/app/data`- und `/app/keys`-Mounts neu. Wenn du den Compose-Stack im GHCR-Modus betreibst (die
+vier `ARTEX_*_IMAGE`-Variablen in `.env`), lautet das Update:
 
 ```bash
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-docker compose -f docker-compose.ghcr.yml up -d
+docker compose --profile build-only pull
+docker compose up -d
 ```
 
 #### Option 3: vorgefertigte Binaries
@@ -1410,12 +1411,12 @@ Eine `.env`-Zeile wie `ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)` würde genau 
 Zeichen zum Token machen, bei jeder Installation gleich. Panel und
 `artex-runner` verweigern den Start mit einem Token, das `$(` oder `${` enthält.
 
-Aus den veröffentlichten Images:
+Aus den veröffentlichten Images (GHCR-Block in `.env` einkommentieren):
 
 ```bash
 # ARTEX_RUNNER_TOKEN must be set in .env.
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-docker compose -f docker-compose.ghcr.yml up -d
+docker compose --profile build-only pull
+docker compose up -d
 ```
 
 `docker-compose.sandbox.yml` bleibt als Kompatibilitäts-Overlay für bestehende

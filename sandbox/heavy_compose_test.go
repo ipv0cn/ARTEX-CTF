@@ -8,7 +8,7 @@ import (
 )
 
 func TestComposeHeavyMemoryAndConcurrencyWiring(t *testing.T) {
-	for _, file := range []string{"docker-compose.yml", "docker-compose.ghcr.yml", "docker-compose.sandbox.yml"} {
+	for _, file := range []string{"docker-compose.yml", "docker-compose.sandbox.yml"} {
 		t.Run(file, func(t *testing.T) {
 			raw, err := os.ReadFile("../" + file)
 			if err != nil {

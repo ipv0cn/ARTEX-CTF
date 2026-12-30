@@ -343,8 +343,9 @@ processes and interactive tmux sessions were started under the old policy.
 1. Update `artex-worker`, `artex-runner` and `artex-egress-proxy` together as
    described in [SANDBOX.md](SANDBOX.md). For releases with #1506, update
    the panel (`artex`) in the same rollout.
-   For GHCR installations, merge the release's `docker-compose.ghcr.yml`
-   into your local copy so the runner receives `ARTEX_LANDLOCK` from `.env`.
+   For installs in the GHCR mode of `docker-compose.yml`, merge the release's
+   Compose changes into your local copy so the runner receives `ARTEX_LANDLOCK`
+   from `.env`.
    Pulling new images alone leaves the old Compose settings in place.
    On Kubernetes, upgrade the Helm release in the same
    step: the chart's admission policy allows the worker's `artex.landlock`
