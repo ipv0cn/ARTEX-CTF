@@ -344,19 +344,6 @@ worker remains confined to the intent it claimed.
   or untested, with linked intents, facts and findings per node.
 - **Company-scoped asset graph**: shared across tasks, deduplicated by the program, with
   domain → subdomain → service → endpoint containment.
-- **ScopeSentry sync**: pull asset data from a
-  [ScopeSentry](https://github.com/Autumn-27/ScopeSentry) instance by project or task, merged by
-  company scope into the asset graph for agents to explore.
-
-  <details>
-  <summary>Syncing from ScopeSentry</summary>
-
-  - On the **Asset Sync** page, enter the ScopeSentry address and API key;
-  - Choose the targets and asset types by **project** or **task** (domains / subdomains / IPs /
-    ports / sites / endpoints…);
-  - Import: rows are merged by company asset scope and become part of the asset graph.
-
-  </details>
 - **Task categories, templates, relations and archives** for repeatable engagements.
 
 ### Platform
@@ -891,7 +878,7 @@ panel ask the optional `artex-jepa` sidecar to score the traffic a task's record
 from secret-free structural descriptions. It never widens scope or forbids a request, and a slow or
 dead sidecar never blocks a task. The model starts untrained: record transitions with
 `ARTEX_JEPA_RECORD=true` and train it first, or download a published checkpoint. Start it with
-the `docker-compose.jepa.yml` overlay (or `jepa.enabled` in Helm); see [docs/jepa.md](docs/jepa.md).
+the `docker-compose.jepa.yml` overlay; see [docs/jepa.md](docs/jepa.md).
 
 **Common flags**: `./start.sh -addr :8787 -proxy :8788` (`-addr` frontend/API, `-proxy` traffic
 recording proxy).
@@ -1123,8 +1110,7 @@ gunzip -c backups/artex-db-<timestamp>.sql.gz | docker compose exec -T postgres 
   sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-Stored secrets (LLM API keys, proxies and gateway custom headers, MCP env, task credentials, notification channel config,
-the chat bot token,
+Stored secrets (LLM API keys, proxies and gateway custom headers, MCP env, task credentials,
 Brave/Tavily search keys, web search and global proxies, the execution spec of custom tools, the
 capture-proxy rewrite rules) are
 encrypted in the database with the key in `keys/secret.key` (generated at first start, mode 0600,
@@ -1318,8 +1304,7 @@ Please report vulnerabilities privately through GitHub Security Advisories; see
 
 Operational security properties:
 
-- **Secrets at rest**: LLM keys/proxies/gateway headers, MCP environment, task credentials, notification config,
-  the chat bot token,
+- **Secrets at rest**: LLM keys/proxies/gateway headers, MCP environment, task credentials,
   search keys, proxies, custom-tool execution specs, capture-proxy rewrite rules and traffic
   evidence snapshots are encrypted
   with AES-256-GCM using `keys/secret.key` (or `ARTEX_SECRET_KEY`). ARTEX refuses to start when

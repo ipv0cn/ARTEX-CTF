@@ -17,7 +17,6 @@ import (
 // These addresses are synthetic fixtures. No test dials a management network.
 func TestManagementNetworksOverrideTaskScope(t *testing.T) {
 	t.Setenv("ARTEX_LLM_PRIVATE_ENDPOINTS", "100.64.0.42:443")
-	t.Setenv("ARTEX_NOTIFY_PRIVATE_ENDPOINTS", "100.64.0.42:443")
 	for _, cidrs := range [][]string{
 		{"0.0.0.0/0", "::/0"},
 		{"100.64.0.42/32", "fd7a:115c:a1e0::42/128"},
