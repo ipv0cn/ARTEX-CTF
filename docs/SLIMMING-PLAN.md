@@ -1,7 +1,7 @@
 # ARTEX-CTF 瘦身方案（提案 v1，待所有者批准）
 
 > 日期：2026-12-30　依据：[docs/CODEMAP.md](CODEMAP.md) 与 [docs/review-notes/](review-notes/) 的 10 份分组审阅。
-> **状态：P0、P1、P1b 与 P2 已执行（见 §0.5），P3 及以后仍是提案。** 按 [AGENTS.md](../AGENTS.md) 与 [docs/PLAN-ctf-focus.md](PLAN-ctf-focus.md)，P3 需所有者明确说"开始"才动；凡涉及授权模型或安全边界的改动单独列出（§6），不混入瘦身默认动作。
+> **状态：P0、P1、P1b、P2 已执行，P3 部分执行（JEPA、LLM 录制/上下文遥测已清除）（见 §0.5），P4 及以后仍是提案。** 按 [AGENTS.md](../AGENTS.md) 与 [docs/PLAN-ctf-focus.md](PLAN-ctf-focus.md)，P3 需所有者明确说"开始"才动；凡涉及授权模型或安全边界的改动单独列出（§6），不混入瘦身默认动作。
 
 ---
 
@@ -27,7 +27,7 @@
 | **P1 清理（原称零风险）** | ✅ 已完成 | `458158b7`、`63b705e5`、`19e57dcb`、`d1938241`、`ce2f1165`、`3edd0136` | 逐项见下表。其中三项实为 breaking（CLI/VEDAS、企业技能、scripts），并非严格"零风险"；均已由所有者批准。 |
 | **P1b i18n 空壳清理** | ✅ 已完成 | `3affb2c6` | `web/src/i18n/` 已删（27 行 `t()` 直通 + `direction`/`intlLocale`）。129 个文件变更（128 改 + 1 删）：3,720 处字面量 `t()` 还原为原串、805 处带变量的改模板字符串、15 处动态调用改为其表达式、51 处 `intlLocale` 固定 `"en-US"`、`AppDirectionProvider` 固定 `ltr`；`web/src/scripts/generate-theme-presets.ts` 不再生成 `t("Default")`，`web/src/lib/preferences/theme.ts` 随之重新生成。可见英文文案无变化；`web/src` 已无 `@/i18n` import。 |
 | **P2 运营/企业外围移出** | ✅ 已完成（**改为删除，未移出**） | `c8a96d10`（web 三页）、`2b039487`（web CVSS 字段）、`92a83f70`（后端+集成+清理，190 文件） | 所有者裁决：`chatbridge/`、`notify/`、`extension/`、`deploy/helm`、ScopeSentry 同步与 CVSS 评分**整块删除**，不建 `integrations/`——原提案的"移目录"方案作废。逐项落点见下方 P2 明细。 |
-| **P3 研究/实验件** | ⛔ 未开始 | — | 所有者说"开始"才动。 |
+| **P3 研究/实验件** | 🟡 **部分执行**（JEPA、LLM 录制/上下文遥测已清除） | `dc1ba1a0`（JEPA，80 文件/约 11.9k 行）、`bd84c51b`（LLM 录制+`llm_context`，47 文件/约 3.9k 行）、修复 `4a3e833e`、`647e6d60` | 其余 P3 项（覆盖率/前沿、影响 oracle、dreamer/noa/tournament/toolrag/puct/lessons、噪声节流档）仍待定，未动。 |
 | **P4 场景件归置** | ⛔ 未开始 | — | 同上；布局名未定。 |
 | **P5 `archivestore` 优化** | ⛔ 未开始 | — | 保留归档；需所有者单独点头。 |
 | §5 边界裁决项 1–11 | ⛔ 1–7、9–11 未动；**第 8 项已失效** | `92a83f70` | 无任何边界判定改动进入上述提交；第 8 项（插件 `redactHeaders` 默认关）随 `extension/` 删除失去对象。 |
@@ -60,7 +60,15 @@ P2 明细（对应 §3 P2 的 1–6 条；代码由 r-ops / r-web 执行，本�
 >
 > **残余已清（`6c6ea20e`）**：`docker-compose.yml` 的 `ARTEX_NOTIFY_PRIVATE_ENDPOINTS` 透传已在 `92a83f70` 移除；`.env.example` 与 `SECURITY.md` 中的 `ARTEX_NOTIFY_*`/ScopeSentry/extension/Helm 残留、`sandbox/policy_management_test.go` 里的死环境变量已在 `6c6ea20e` 删除。§5 第 8 项因 `extension/` 已删而失效，但"服务端 ingest 默认脱敏"这个诉求本身仍成立（见 §5 注）。
 
-**验证状态（诚实记录）**：执行期间已用 apt 安装 Go（1.26.12），并完成 `web` 依赖安装。P0/P1 的独立 verifier 结论为 PASS-with-notes（无真实回归）。P1b/P2 的 web 验证：单测 640/640、`tsc --noEmit`、`biome check`、`npm run build:static` 通过；`bash -n scripts/verify.sh`、`scripts/test-verify.sh` 通过，CI YAML 合法，残留 grep 清零。P2 首次整体验证（HEAD `92a83f70`）报 **FAIL**：3 处编译错误（`server/server.go:3801` 未用 `from`、`db/finding_severity_case_test.go` 两处 `DeleteFinding` 返回值写法、`db/secrets_test.go` 未用 import），已由 `a968321c` 修复；随后 `server/browser_proxy_test.go` 的 `findingCols`/假数据列数未随 `findingSelectCols` 更新（`b230dc62`、`0c69c034`、`88195a1c`），最终按 `GetFindingContext`=22+1(`report`)=23 列对齐并复验：`TestBrowserPolicyDBReadsHonorCancellationAndUnblockProxyClose` 与 `TestBrowserProxyTargetGateDBOpsHonorCancellationAndUnblockClose` 均 **PASS**（`ok ... 0.698s`）。`go build ./...`、`go vet ./...` 通过；提交/安全边界/grep/web/逻辑复核 PASS（`go test ./server` 全量在无 PG 环境仍有 6 个 `*AsRoot` 自检环境性失败，属 go-build 测试二进制 exec 权限问题）。环境限制：无 PostgreSQL（`db`/handoff 的 DSN 测试 skip）、无 Docker；`agent` 的 `TestPyExec*WarnsOnce` 因宿主 Python 3.13 报环境性失败（该包/文件零改动，非回归）；`cmd/artex-egress-proxy` 一次超时（未改动目录，环境性）。CHANGELOG 的 Unreleased 已同步记录 P0/P1/P1b/P2 条目。
+P3 明细（本节只记状态；代码由执行方完成，本审阅只做静态核对）：
+
+| §3 P3 条目 | 提案 | 实际执行 | 提交 |
+|---|---|---|---|
+| 1 JEPA 全套 | 先抽 `ShapeOf` 再删 | **已删**：`jepa/`、`jepa_service/`、`server/jepa.go`、`GET /api/jepa/status`、`GET /api/tasks/{id}/jepa`、`docker/Dockerfile.jepa`、`docker-compose.jepa.yml`、release 镜像矩阵、`.env.example` 的 `ARTEX_JEPA_*`、docs 与 web 卡片；`ShapeOf`/skeleton 抽为 **`internal/httpfingerprint`**，`traffic/recon.go:289`、`traffic/bash_preempt.go:473` 引用改写、判定行为不变。**保留** `0039_jepa_world_model.sql` 与其表，不加迁移 | `dc1ba1a0` |
+| 5 LLM 录制与上下文遥测 | 仅把 `llm_context` 默认关闭 | **删除（比提案更彻底）**：`llm_record` 设置项、`GET/DELETE /api/llm/records*`（4 条读 + 1 条删）、**LLM Recording** 页、`server/llm_context.go` 与 `GET /api/llm/context/summary`、`llmrec` 的原始报文捕获与其 OTLP span；`llmrec` 仅剩计量 wrapper。**保留**：`llm_usage` 账本、`/api/tokens/daily`、`/api/tokens/conversations`、`/api/tokens/usage`、`telemetry/`（`execute_tool {tool}` span）、`llm_records`/`llm_context` 表与迁移；按模型用量迁 `GET /api/tokens/by-model`；旧归档仍流式带 `database/llm_records.ndjson`（`server/task_archives.go:392`、`db/task_archives.go:687`） | `bd84c51b` |
+| 2/3/4/6 覆盖率·影响 oracle·实验件·噪声档 | 待定/先默认关 | **未动** | — |
+
+**验证状态（诚实记录）**：执行期间已用 apt 安装 Go（1.26.12），并完成 `web` 依赖安装。P0/P1 的独立 verifier 结论为 PASS-with-notes（无真实回归）。P1b/P2 的 web 验证：单测 640/640、`tsc --noEmit`、`biome check`、`npm run build:static` 通过；`bash -n scripts/verify.sh`、`scripts/test-verify.sh` 通过，CI YAML 合法，残留 grep 清零。P2 首次整体验证（HEAD `92a83f70`）报 **FAIL**：3 处编译错误（`server/server.go:3801` 未用 `from`、`db/finding_severity_case_test.go` 两处 `DeleteFinding` 返回值写法、`db/secrets_test.go` 未用 import），已由 `a968321c` 修复；随后 `server/browser_proxy_test.go` 的 `findingCols`/假数据列数未随 `findingSelectCols` 更新（`b230dc62`、`0c69c034`、`88195a1c`），最终按 `GetFindingContext`=22+1(`report`)=23 列对齐并复验：`TestBrowserPolicyDBReadsHonorCancellationAndUnblockProxyClose` 与 `TestBrowserProxyTargetGateDBOpsHonorCancellationAndUnblockClose` 均 **PASS**（`ok ... 0.698s`）。`go build ./...`、`go vet ./...` 通过；提交/安全边界/grep/web/逻辑复核 PASS（`go test ./server` 全量在无 PG 环境仍有 6 个 `*AsRoot` 自检环境性失败，属 go-build 测试二进制 exec 权限问题）。环境限制：无 PostgreSQL（`db`/handoff 的 DSN 测试 skip）、无 Docker；`agent` 的 `TestPyExec*WarnsOnce` 因宿主 Python 3.13 报环境性失败（该包/文件零改动，非回归）；`cmd/artex-egress-proxy` 一次超时（未改动目录，环境性）。P3（JEPA + LLM 录制清除）的独立 verifier 最终 **PASS**：`go build ./...`、`go vet ./...` 通过，`server` 包可编译，`agent` 的 Bedrock 连接测试通过，web 单测 630/630、`tsc --noEmit`、`biome check`、`npm run build:static` 通过；过程中发现并修复两处回归——`4a3e833e`（清除后恢复构建与 Bedrock 连接状态显示）、`647e6d60`（`puct` 测试残留未用 `strconv` import）。环境限制同前：无 PostgreSQL、无 Docker；`agent` 的 `TestPyExec*WarnsOnce` 因宿主 Python 3.13 属环境性失败；`*AsRoot` 自检在无特权执行环境失败（非回归）。CHANGELOG 的 Unreleased 已同步记录 P0/P1/P1b/P2/P3 条目。
 
 ---
 
@@ -156,17 +164,17 @@ P2 明细（对应 §3 P2 的 1–6 条；代码由 r-ops / r-web 执行，本�
 - **验收**：`go list ./...` 无悬空；受影响浏览器构建通过；核心 API 契约不变；无任何边界文件 diff。
 - 预估移出约 94 文件、约 2.6 万行（含测试）。
 
-### P3 研究/实验件与核心包内非 CTF 能力（3–5 天，先默认关再删） — ⛔ 未开始
+### P3 研究/实验件与核心包内非 CTF 能力（3–5 天，先默认关再删） — 🟡 部分执行：**JEPA、LLM 录制/上下文遥测已清除**（`dc1ba1a0`、`bd84c51b`），2/3/4/6 项未动
 
 > 前置：`docs/ctf-mode.md` 表明 CTF 任务已经关掉下列多数节奏门；本阶段删的是**常驻实现与测试**，不改 CTF 现有行为。删任何一块前先建"`agent/*_test.go` → 功能簇"映射（agent 测试 299 文件、56% 行数，且测试名与实现名不同）。
 
-1. **JEPA 全套（先解耦再删）**：
+1. **JEPA 全套（先解耦再删）** — ✅ 已执行（`dc1ba1a0`，见 §0.5 P3 明细）：
    - 先把 `jepa.ShapeOf`（及 `shape.go`/`sketch.go`/`cells.go`/`canon.go`）抽成独立内部包（或至少在 `traffic`/`wire`/`server` 改引用），被 `traffic/causal.go:294`、`traffic/bash_preempt.go:473`、`traffic/recon.go:289`、`wire/attack_v2.go:103`、`server/stagnation.go:271` 复用；
    - 再删 `jepa/`、`jepa_service/`、`docker/Dockerfile.jepa`、`docker-compose.jepa.yml`、`server/jepa.go`（481L）、`db/jepa.go`、`release.yml:196` 的 jepa 镜像矩阵、`.env.example:153-175` 的 `ARTEX_JEPA_*`、`docs/jepa.md`、`/api/jepa/*` 路由与前端相关字段；DB 表先保留（或新迁移 drop，需另议）。
 2. **覆盖率/前沿套件**：`agent/coverage*.go`（1,282L）、`agent/frontier_gate.go`（989L）、`agent/discovery_gate.go`（281L）、`agent/tools_insert.go:625/:734` 工具、`server/coverage_frontier.go`、`db/coverage_*.go` 与两个 coverage 工具（`DropCoverageTools` 已按 mode 过滤）。先确认非 CTF 任务的默认行为可接受，再删实现与测试。
 3. **影响 oracle**：`agent/impact_oracle.go`(624)、`impact_judges.go`(1,111)、`impact_race.go`、`negation_audit.go`(507) → 降为 `goal_gate.go` 单条判定或删（产品决策项，需你确认）。
 4. **实验件**：`agent/dreamer*.go`(675)、`noa*.go`(571)、`tournament.go`(155)、`toolrag.go`(225)、`puct.go`、`db/lessons.go`+`rsi_*`、`server/dreamer*`/`puct`/`tournament`/`lessons`/`triage`/`task_outcome` → 先默认关（多已 opt-in/默认关）观察，再移 `plugins/research/` 或删。
-5. **`llm_context` 默认关闭**（非边界：仅尺寸遥测；代码保留；`llm_usage` 必留）。
+5. **`llm_context` 默认关闭**（非边界：仅尺寸遥测；代码保留；`llm_usage` 必留）。— ✅ 已执行且超出提案范围（`bd84c51b`）：连 `llm_records` 原始录制一并删除，`llm_context` 实现移除，`llm_usage` 与 `/api/tokens/*` 保留。
 6. **噪声/节流类（`traffic/pace.go`、`stagnation.go`、`target_health.go`、`target_ban.go`、`bash_preempt.go`、`egress/`）**：CTF 模式已关其中多数；本轮**不删**，只在示例/默认配置文档里提供"CTF 档"说明。
 - **验收**：CTF e2e 任务（创建 → intent → 工具 → 流量 → finding → 证据绑定 → `prove_goal`）通过；`intercept/`、`guard/`、`sandbox/`、`landlock/`、`server` 认证相关测试全过；`git diff` 中不得出现边界判定文件的行为改动。
 - 预估删 1.5–2.5 万行（含测试），具体随"覆盖率/影响 oracle/实验件"取舍浮动。
