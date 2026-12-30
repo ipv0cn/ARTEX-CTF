@@ -113,30 +113,30 @@ the ordered `llm_profile_ids`. Omitting `llm_rotate` on an update preserves its 
 
 | Tasks | Findings |
 | :---: | :---: |
-| ![Tasks](screenshots/tasks.png) | ![Findings](screenshots/findings.png) |
+| ![Tasks](docs/images/tasks.png) | ![Findings](docs/images/findings.png) |
 
 | Task execution: sessions and tool calls | Exploration graph |
 | :---: | :---: |
-| ![Execution](screenshots/sessions.png) | ![Exploration graph](screenshots/graph.png) |
+| ![Execution](docs/images/sessions.png) | ![Exploration graph](docs/images/graph.png) |
 
 | Asset coverage graph | Traffic recording |
 | :---: | :---: |
-| ![Asset coverage graph](screenshots/assets_test.png) | ![Traffic](screenshots/traffic.png) |
+| ![Asset coverage graph](docs/images/assets_test.png) | ![Traffic](docs/images/traffic.png) |
 
 | Human-in-the-loop chat | Interception approvals |
 | :---: | :---: |
-| ![Chat](screenshots/chat.png) | ![Interception](screenshots/intercept.png) |
+| ![Chat](docs/images/chat.png) | ![Interception](docs/images/intercept.png) |
 
 <details>
 <summary>More screenshots (assets, agents, LLM, logs)</summary>
 
 | Assets | Agent management |
 | :---: | :---: |
-| ![Assets](screenshots/assets.png) | ![Agent](screenshots/agents.png) |
+| ![Assets](docs/images/assets.png) | ![Agent](docs/images/agents.png) |
 
 | LLM configuration | Backend logs |
 | :---: | :---: |
-| ![LLM](screenshots/llm.png) | ![Logs](screenshots/logs.png) |
+| ![LLM](docs/images/llm.png) | ![Logs](docs/images/logs.png) |
 
 </details>
 
