@@ -4,6 +4,7 @@
 > 方法：只读审阅（2026-12-30，工作树 `27fd9c85`），未构建、未运行测试、未联网；行号基于当前工作树。
 > 明细与证据见 [`docs/review-notes/`](review-notes/) 下的 10 份分组笔记（索引见文末第 8 节）。
 > 涉及安全边界的描述均为**现状记录**，不是改动建议——按 [AGENTS.md](../AGENTS.md) 与 [docs/PLAN-ctf-focus.md](PLAN-ctf-focus.md)，任何授权模型或安全边界改动须先提议、获所有者批准。
+> **执行状态（2026-12-31）**：本图描述的 `27fd9c85` 之后，P0/P1 已执行——`screenshots/`、`docker-compose.bench.yml`、`docs/examples/artex.service`、`docs/local-systemd-deployment.md`、`internal/clihelp`、`internal/vedascatalog`（残余 `testdata/product.yaml`）、6 个企业向 skills、`web/src/lib/mock` 与 4 个 scripts 已删或已移；逐条状态与提交号见 [SLIMMING-PLAN §0.5](SLIMMING-PLAN.md)。本图的行号、行数与目录清单是**基线快照**，不随这些提交刷新。
 
 ---
 

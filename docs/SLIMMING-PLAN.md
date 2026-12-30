@@ -1,7 +1,7 @@
 # ARTEX-CTF 瘦身方案（提案 v1，待所有者批准）
 
 > 日期：2026-12-30　依据：[docs/CODEMAP.md](CODEMAP.md) 与 [docs/review-notes/](review-notes/) 的 10 份分组审阅。
-> **状态：提案，未执行。** 按 [AGENTS.md](../AGENTS.md) 与 [docs/PLAN-ctf-focus.md](PLAN-ctf-focus.md)，P3 需所有者明确说"开始"才动；凡涉及授权模型或安全边界的改动单独列出（§6），不混入瘦身默认动作。
+> **状态：P0 与 P1 已执行（见 §0.5），P1b 未做，P2 及以后仍是提案。** 按 [AGENTS.md](../AGENTS.md) 与 [docs/PLAN-ctf-focus.md](PLAN-ctf-focus.md)，P3 需所有者明确说"开始"才动；凡涉及授权模型或安全边界的改动单独列出（§6），不混入瘦身默认动作。
 
 ---
 
@@ -14,6 +14,38 @@
    - 当前 CTF 任务已在 [`docs/ctf-mode.md`](ctf-mode.md) 中关掉覆盖率门、stateful guard 租约、重复请求预占、停滞告警、封禁暂停、gate_constant 等节奏类行为（[`agent/ctf_mode.go`](../agent/ctf_mode.go) + server 侧分支），因此 P3 删除这些常驻代码**不改变 CTF 现有行为**，收益是维护面与编译面。
    - 若目标是要显著缩小体量，最大块是 `server/`（422 个测试文件、106,613 行，占 178,480 行中的 60%）与 `agent/`（299 个测试文件、92,541 行，占 164,372 行中的 56%）的测试组织，以及 `intercept/stateful_guard*`（约 1 万行）——这些要么是安全件，要么是边界默认值，需单独立项与裁决。
 4. **仓库物理体积**：工作树 49 MB（含 `.git` 98 MB），3073 个受版本控制文件。最大可移物理体积是 `screenshots/`（3.0 MB）、`codegraph/`（1.5 MB）、`docs/`（1.0 MB）、`scripts/`（0.8 MB）；候选目录合计约 7.4 MB（详见 §1）。
+
+---
+
+## 0.5 执行状态（更新于 2026-12-31）
+
+> 本节只记录"做到哪一步"，不改动下文的技术判断与红线。提交号以 `git log` 为准（基线提交 `27fd9c85` 之后）。
+
+| 阶段 | 状态 | 提交 | 说明 |
+|---|---|---|---|
+| **P0 基线** | ✅ 已完成 | `32fb6ca9`、`9a646386` | `docs/CODEMAP.md`、`docs/SLIMMING-PLAN.md`（本文件）、`docs/review-notes/`（10 份分组笔记 + `00-baseline.md`）；`docs/ARCHITECTURE.md` 包表补 5 行 + 路由数 ~270→~354；`docs/ctf-mode.md` 增加"分支住在哪"的代码索引表。**未新增测试**：`server/routes_test.go:22` 已断言 Public 路由恰 7 条（见 baseline §3）。工具种子精确清单待在具备 Go 的环境补齐。 |
+| **P1 清理（原称零风险）** | ✅ 已完成（除 P1b） | `458158b7`、`63b705e5`、`19e57dcb`、`d1938241`、`ce2f1165`、`3edd0136` | 逐项见下表。其中三项实为 breaking（CLI/VEDAS、企业技能、scripts），并非严格"零风险"；均已由所有者批准。 |
+| **P1b i18n 空壳清理** | ⏸ **未做** | — | `web/src/i18n/index.ts`（27 行 `t()` 直通）与全站 import 仍在；需单独提交 + 前端构建与导航测试通过。 |
+| **P2 运营/企业外围移出** | ⛔ 未开始 | — | 等所有者批准范围与布局名。 |
+| **P3 研究/实验件** | ⛔ 未开始 | — | 所有者说"开始"才动。 |
+| **P4 场景件归置** | ⛔ 未开始 | — | 同上；布局名未定。 |
+| **P5 `archivestore` 优化** | ⛔ 未开始 | — | 保留归档；需所有者单独点头。 |
+| §5 边界裁决项 1–11 | ⛔ 全部未动 | — | 无任何边界文件的行为改动进入上述提交。 |
+
+P1 明细（对应 §3 P1 的 1–7 条）：
+
+| §3 P1 条目 | 状态 | 提交 | 落点 |
+|---|---|---|---|
+| 1 删 `docker-compose.bench.yml` | ✅ | `63b705e5` | 已删；`sandbox/sandbox_test.go` 的排除注释同步删除 |
+| 2 `screenshots/` → `docs/images/` | ✅ | `458158b7` | 12 张图 + README 链接；已失效的 `!screenshots/**` CI 路径过滤随后一并清除 |
+| 3 删 `docs/examples/artex.service`、`docs/local-systemd-deployment.md` | ✅ | `63b705e5` | 已删 |
+| 4 `internal/clihelp` | ✅ 直接删除 | `19e57dcb` | **breaking**：`ARTEX_CLI_LOCALE` 不再读取，CLI 帮助/横幅英文 only；`docker/Dockerfile.worker` 不再 COPY 该包 |
+| 5 删 `internal/vedascatalog` + 4 个 scripts | ✅ | `19e57dcb`、`3edd0136` | **breaking**：`-vedas-*` 五个标志与 `docs/vedas-catalog.md` 移除；`posture_check.py`/`assessment_waf_check.py`/`docker-memory-lab.sh`/`submission_review/` 及其测试、examples、CI 步骤与 `scripts/verify.sh` 条目一并删；`server/native_http_handoff_test.go` 改为 Go 内联断言。孤儿 fixture `internal/vedascatalog/testdata/product.yaml` 随后一并删除。 |
+| 6 删 6 个企业向 skills | ✅ | `d1938241` | **breaking**：`skills/` 现 17 个目录；`db/db.go` 可见性映射与 `db/skill_visibility_test.go`、`server/shipped_skills_test.go` 同步。ScopeSentry 的**数据源 MCP 行**仍由 `db/schema.sql` 播种，面板 `/api/sync/scopesentry/*` 仍在（属 P2 议题） |
+| 7 删 web 演示 mock | ✅ | `ce2f1165` | `NEXT_PUBLIC_MOCK`、`web/src/lib/mock/`（约 8,020 行含测试）、api/auth/proxy/next.config 的 mock 分支、3 个 mock 专用 Playwright 脚本与 README/docs 指引；受影响单测改真实 handler/fetch 桩 |
+| 8 （可选）P1b i18n 空壳 | ⏸ 未做 | — | 见上表 |
+
+**验证状态（诚实记录）**：执行期间已用 apt 安装 Go（1.26.12），并完成 `web` 依赖安装。独立 verifier 复核结论 **PASS-with-notes**（无真实回归）：`go build ./...`、`go vet ./...` 通过；`cmd/artex`、`db` 可见性测试、`server` 子集（含 Public 路由恰 7 条、shipped skills、MCP gate key）及 `intercept`/`traffic`/`sandbox`/`evidence`/`guard`/`landlock` 通过；`web` 单测 666/666、`tsc --noEmit`、`biome check`、`npm run build:static` 通过；`bash -n scripts/verify.sh`、`scripts/test-verify.sh` 通过；CI YAML 合法；残留 grep 清零。环境限制：无 PostgreSQL（`db`/handoff 的 DSN 测试 skip）、无 Docker；`agent` 的 `TestPyExec*WarnsOnce` 因宿主 Python 3.13 报环境性失败（该包/文件零改动，非回归）。CHANGELOG 的 Unreleased 已同步记录 P0/P1 条目。
 
 ---
 
@@ -79,14 +111,14 @@
 
 ## 3. 分阶段路线
 
-### P0 基线（1 天，不改产品行为）
+### P0 基线（1 天，不改产品行为） — ✅ 已执行（`32fb6ca9`、`9a646386`）
 
 - 记录基线：`git ls-files` 数、`du`、`go list ./...`、路由数（约 354）、工具种子清单（`agent/toolcatalog.go:89 BuiltinToolSeeds`）、`skills/` 列表、`go test ./...` 结果（按包）、`scripts/verify.sh` 结果。
 - 补文档：`docs/ARCHITECTURE.md` 的 Package map 补 `archivestore`、`cvss`、`telemetry`、`chatbridge`、`internal/*`；`docs/ctf-mode.md` 与代码实际分支对齐（agent 侧 `agent/ctf_mode.go`，server 侧 `server/ctf_mode.go` + engine/stagnation/conversations）。
 - 加保护性测试：断言 Public 路由集合恰为 7 条（`/api/auth/status|init|login|change-password|logout`、`/api/health`、`/api/ready`）；把"安全边界文件列表"记入验收清单，便于 diff 审计。
 - 产出"路由簇 → UI 页面 → 是否 CTF 需要"清单（以 02-server 笔记 §2/§4 为底稿），作为 P2/P4 前端下线的验收基线。
 
-### P1 零风险清理（1–2 天，纯删/移文档、死配置、演示件；不改运行逻辑）
+### P1 零风险清理（1–2 天，纯删/移文档、死配置、演示件；不改运行逻辑） — ✅ 已执行（`458158b7`、`63b705e5`、`19e57dcb`、`d1938241`、`ce2f1165`、`3edd0136`），仅 P1b 未做
 
 1. 删 `docker-compose.bench.yml`（引用 git-ignored 文件，fresh clone 无法运行）。
 2. `screenshots/` → `docs/images/` 或删（同步 README 引用；物理体积 -3.0 MB）。
@@ -98,7 +130,7 @@
 8. （可选 P1b）i18n 空壳清理：`web/src/i18n/index.ts` 的 27 行 `t()` 占位与全站 100+ import → 批量换字面量，删除 `AppDirectionProvider` 的 direction 依赖；纯机械 diff，单独提交、必过前端构建与导航测试。
 - **验收**：`go build ./...`、`go test ./...`（受影响包）、`cd web && npm run build:static`、`scripts/verify.sh`；`grep` 无残留引用；前端页面导航不破。
 
-### P2 运营/企业外围移出（2–4 天，整目录移动 + 引用改写）
+### P2 运营/企业外围移出（2–4 天，整目录移动 + 引用改写） — ⛔ 未开始
 
 1. `notify/` → `integrations/notify/`（或缩编为 webhook + email 两通道）；同步 `server/notifier.go`、`server/notify_*.go`、10 处 import；前端 `system/notify` 页下线。
 2. `chatbridge/` → `integrations/chatbridge/`；同步 `server/chatbridge_*.go`、8 处 import；前端 `system/chat-bridge` 页下线。
@@ -109,7 +141,7 @@
 - **验收**：`go list ./...` 无悬空；受影响浏览器构建通过；核心 API 契约不变；无任何边界文件 diff。
 - 预估移出约 94 文件、约 2.6 万行（含测试）。
 
-### P3 研究/实验件与核心包内非 CTF 能力（3–5 天，先默认关再删）
+### P3 研究/实验件与核心包内非 CTF 能力（3–5 天，先默认关再删） — ⛔ 未开始
 
 > 前置：`docs/ctf-mode.md` 表明 CTF 任务已经关掉下列多数节奏门；本阶段删的是**常驻实现与测试**，不改 CTF 现有行为。删任何一块前先建"`agent/*_test.go` → 功能簇"映射（agent 测试 299 文件、56% 行数，且测试名与实现名不同）。
 
@@ -124,7 +156,7 @@
 - **验收**：CTF e2e 任务（创建 → intent → 工具 → 流量 → finding → 证据绑定 → `prove_goal`）通过；`intercept/`、`guard/`、`sandbox/`、`landlock/`、`server` 认证相关测试全过；`git diff` 中不得出现边界判定文件的行为改动。
 - 预估删 1.5–2.5 万行（含测试），具体随"覆盖率/影响 oracle/实验件"取舍浮动。
 
-### P4 场景件 P3 归置（移动为主，3–5 天；需所有者先定布局名 `plugins/` vs `integrations/`）
+### P4 场景件 P3 归置（移动为主，3–5 天；需所有者先定布局名 `plugins/` vs `integrations/`） — ⛔ 未开始
 
 **前置解耦（纯结构、不改行为）**：
 - `sourceintel` 的共享函数先抽到 `internal/redact`（或 `internal/sourceutil`）：`RedactSecrets`、`Mask`、`BoundSnippet`、`LanguageOf`、`SkipDir` 被 `notify/`、`server/clean_room_replay.go`、`evidence/poc_bundle.go`、`openapi/`、`agent/probe_*.go`、`codegraph`、`binaryintel`、`agent/code_tools.go` 引用；否则移动 `codegraph`/`binaryintel` 会形成"插件依赖根"的反向布局。
@@ -144,7 +176,7 @@
 - **验收**：`go build ./...`、`go test ./...`（受影响包）、镜像构建、CTF e2e；`git diff` 只有路径/import/文档变更（无行为改动）；`docker-compose.yml` 可正常 `up`。
 - 预估搬迁约 120 文件 / 约 6 万行（不减少代码量）。
 
-### P5 `archivestore/` 优化（P4 独立项，需所有者明确点头）
+### P5 `archivestore/` 优化（P4 独立项，需所有者明确点头） — ⛔ 未开始
 
 - 现状：`archivestore/s3.go` 375 行实现 + 1,210 行测试（测试:实现≈3:1）；默认 `ARTEX_ARCHIVE_STORAGE=local` 时本包零参与；实现严格（HTTPS-only、强制 SSE、上传后全量回读验 SHA-256、版本钉死）但带来 `aws-sdk-go-v2` 全家桶依赖与上传双倍流量。
 - **方案 A（推荐）**：把 S3 后端拆到子包 `archivestore/s3` 或 `-tags s3archive` 构建 tag，主链路移除 `aws-sdk-go-v2`（`go.mod` 5 条依赖）；`server/task_archive_remote*.go` 改在 tag 下编译或抽走后端接口；保留 local 归档、`task_archives` 表与 `cmd/artex-archive-check`（仅 S3 构建时编入）。
