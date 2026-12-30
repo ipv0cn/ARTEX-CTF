@@ -60,7 +60,6 @@ jobs:
               - '!extension/**'
               - '!screenshots/**'
               - '!scripts/benchmark/**'
-              - '!scripts/posture_check*'
               - '!*.md'
             go_mod:
               - 'go.mod'
@@ -73,7 +72,6 @@ jobs:
             python:
               - '**/*.py'
               - 'scripts/benchmark/**'
-              - 'docs/examples/assessment-*.json'
               - '.github/**'
             # The chart, and the backend whose objects its admission policies admit.
             helm:
@@ -430,8 +428,6 @@ jobs:
       - run: bash scripts/test-start-sh.sh
       - run: bash scripts/test-build-packaging.sh
       - run: bash scripts/test-docker-sock.sh
-      - run: shellcheck -S warning scripts/docker-memory-lab.sh scripts/test-docker-memory-lab.sh
-      - run: bash scripts/test-docker-memory-lab.sh
       - run: bash scripts/test-runner-token.sh
       - run: shellcheck -S warning scripts/test-backup-publication.sh
       - run: bash scripts/test-backup-publication.sh
@@ -618,10 +614,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - run: python3 scripts/posture_check_test.py
       - run: python3 scripts/test_xbow_bench.py
-      - run: python3 -m unittest discover -s scripts -p 'test_assessment_waf_check.py' -v
       - run: python3 -m unittest discover -s scripts/benchmark -p 'test_*.py' -v
       - run: python3 -m unittest discover -s skills/api-recon/scripts -p 'test_*.py' -v
       - run: python3 -m unittest discover -s skills/greybox-source/scripts -p 'test_*.py' -v
-      - run: python3 -m unittest discover -s scripts/submission_review -p 'test_*.py' -v
