@@ -962,7 +962,7 @@ func (s *Server) applyLLM(cfg agent.Config) error {
 		if err != nil {
 			return err
 		}
-		prov = llmrec.Wrap(prov, s.m.PG(), cfg.Model, profName, cfg.ThinkingType, cfg.ReasoningEffort, s.m.LLMRecordEnabled).WithFormat(cfg.Format)
+		prov = llmrec.Wrap(prov, s.m.PG(), cfg.Model, profName, cfg.ThinkingType, cfg.ReasoningEffort, nil)
 		prov = bindSideProvider(prov, cfg, 0, profName)
 		// Wait outside both recorders so a cancelled waiter never starts a call.
 		prov = s.llmLimits.Wrap(0, prov)
@@ -1170,7 +1170,7 @@ func (s *Server) prepareProfileProvider(p *db.LLMProfile, cfg agent.Config) *pro
 		log.Printf("[engine] build provider for LLM profile %d failed: %v", p.ID, err)
 		return nil
 	}
-	prov = llmrec.Wrap(prov, s.m.PG(), cfg.Model, p.Name, cfg.ThinkingType, cfg.ReasoningEffort, s.m.LLMRecordEnabled).WithFormat(cfg.Format)
+	prov = llmrec.Wrap(prov, s.m.PG(), cfg.Model, p.Name, cfg.ThinkingType, cfg.ReasoningEffort, nil)
 	prov = bindSideProvider(prov, cfg, p.ID, p.Name)
 	// Wait outside both recorders so a cancelled waiter never starts a call.
 	prov = s.llmLimits.Wrap(p.ID, prov)
@@ -1421,7 +1421,8 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/exploration/tokens", perm.Authenticated, s.tokenStats)
 	s.handle(mux, "GET /api/tokens/daily", perm.Authenticated, s.tokenDailyStats)
 	s.handle(mux, "GET /api/tokens/conversations", perm.Authenticated, s.conversationTokens)
-	s.handle(mux, "GET /api/tokens/usage", perm.Authenticated, s.pgUsageStats) // global llm_usage aggregation (new dashboard view)
+	s.handle(mux, "GET /api/tokens/usage", perm.Authenticated, s.pgUsageStats)      // global llm_usage aggregation (new dashboard view)
+	s.handle(mux, "GET /api/tokens/by-model", perm.Authenticated, s.pgTokenByModel) // this task's token usage by model (llm_usage ledger)
 
 	s.handle(mux, "GET /api/audit", perm.Authenticated, s.getAudit)
 	s.handle(mux, "POST /api/gc", perm.Authenticated, s.gc)
@@ -1444,12 +1445,6 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/traffic/export/har", perm.Authenticated, s.exportTrafficHAR)
 	s.handle(mux, "GET /api/commands", perm.Authenticated, s.pgListCommands)
 	s.handle(mux, "GET /api/commands/stats", perm.Authenticated, s.pgToolStats) // aggregate call counts per tool
-	s.handle(mux, "GET /api/llm/records", perm.Authenticated, s.pgListLLMRecords)
-	s.handle(mux, "GET /api/llm/context/summary", perm.Authenticated, s.pgLLMContextSummary)
-	s.handle(mux, "DELETE /api/llm/records", perm.Authenticated, s.pgDeleteLLMRecords)
-	s.handle(mux, "GET /api/llm/records/tasks", perm.Authenticated, s.pgLLMTasks)
-	s.handle(mux, "GET /api/llm/records/by-model", perm.Authenticated, s.pgTokenByModel) // aggregate this task's token usage by model
-	s.handle(mux, "GET /api/llm/records/{id}", perm.Authenticated, s.pgGetLLMRecord)
 	s.handle(mux, "GET /api/settings/dnslog", perm.Authenticated, s.getDNSLog)
 	s.handle(mux, "PUT /api/settings/dnslog", perm.Authenticated, s.putDNSLog)
 	s.handle(mux, "POST /api/settings/dnslog/test", perm.Authenticated, s.testDNSLog)
@@ -5198,7 +5193,6 @@ func (s *Server) settingsPayloadContext(ctx context.Context) map[string]any {
 		"agent_traffic_binding":            boolSettingOrFailClosed(s.m.pg, settingAgentTrafficBinding, defaultAgentTrafficBinding),
 		"triage_profile_id":                s.triageProfileID(),
 		"triage_min_confidence":            s.triageMinConfidence(),
-		"llm_record":                       s.m.LLMRecordEnabled(),
 		"web_search_enabled":               on,
 		"web_search_backend":               backend,
 		"brave_key_set":                    strings.TrimSpace(braveKey) != "",
@@ -5254,8 +5248,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		TrafficCapture      *bool `json:"traffic_capture"`
 		AgentTrafficBinding *bool `json:"agent_traffic_binding"`
 		// Traffic retention window in days; 0 keeps recorded traffic forever.
-		TrafficRetentionDays *int  `json:"traffic_retention_days"`
-		LLMRecord            *bool `json:"llm_record"` // LLM recording switch (default off); takes effect immediately, no agent rebuild needed
+		TrafficRetentionDays *int `json:"traffic_retention_days"`
 		// Web search. WebSearchEnabled/Backend toggle the tool + backend; BraveKey/TavilyKey/KeenableKey
 		// are optional — omit (null) to leave a stored key untouched, send "" to clear. The Keenable
 		// key is optional even when its backend is selected: empty uses the keyless public endpoint.
@@ -5430,7 +5423,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	update := settingsUpdate{
 		values: values, concurrencyOn: req.ConcurrencyEnabled, concurrencyLimit: req.ConcurrencyLimit,
-		llmRecord: req.LLMRecord, trafficCapture: req.TrafficCapture, globalProxy: req.GlobalProxy,
+		trafficCapture: req.TrafficCapture, globalProxy: req.GlobalProxy,
 		webSearchOn: req.WebSearchEnabled, webSearchBackend: req.WebSearchBackend, webSearchProxy: req.WebSearchProxy,
 		braveKey: req.BraveKey, tavilyKey: req.TavilyKey, keenableKey: req.KeenableKey,
 	}

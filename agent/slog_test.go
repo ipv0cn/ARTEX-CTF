@@ -6,8 +6,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/Autumn-27/artex/llmrec"
 )
 
 type recordCaptureHandler struct {
@@ -42,10 +40,8 @@ func TestSlogPreservesTagsAndLevels(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	noaWarn("sess-1")("fallback triggered")
-	_, capt := llmrec.NewCapture(context.Background())
-	logTestConnection(Config{Format: FormatBedrockGateway}, capt)
 
-	var sawNoa, sawLLMTest bool
+	var sawNoa bool
 	for _, r := range handler.snapshot() {
 		if r.Level == slog.LevelWarn && strings.HasPrefix(r.Message, "[noa]") {
 			r.Attrs(func(a slog.Attr) bool {
@@ -56,14 +52,8 @@ func TestSlogPreservesTagsAndLevels(t *testing.T) {
 				return true
 			})
 		}
-		if r.Level == slog.LevelWarn && strings.HasPrefix(r.Message, "[llm-test]") {
-			sawLLMTest = true
-		}
 	}
 	if !sawNoa {
 		t.Fatalf("expected WARN [noa] record with session=sess-1; got %d records", len(handler.snapshot()))
-	}
-	if !sawLLMTest {
-		t.Fatalf("expected WARN [llm-test] record; got %d records", len(handler.snapshot()))
 	}
 }

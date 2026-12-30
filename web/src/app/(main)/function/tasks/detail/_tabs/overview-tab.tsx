@@ -1035,7 +1035,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
           </CardContent>
         </Card>
       )}
-      {/* LLM token usage: grouped by model, data from llm_records (requires LLM recording enabled). */}
+      {/* LLM token usage: grouped by model, data from the always-on llm_usage metering ledger. */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">

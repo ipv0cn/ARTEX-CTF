@@ -40,7 +40,7 @@ func (t *stopTracker) get() string {
 type stopTrackerKey struct{}
 
 // WithStopTracker attaches a fresh stop tracker to ctx and subscribes it to the
-// LLM recorder's stop sink, so every model call made under the returned context
+// llmrec's stop sink, so every model call made under the returned context
 // updates it. captureRunSession installs one per run; a nested run gets its own.
 func WithStopTracker(ctx context.Context) context.Context {
 	t := &stopTracker{}

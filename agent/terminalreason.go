@@ -45,7 +45,7 @@ var reasonHint = map[harness.TerminalReason]string{
 }
 
 // refusalHint explains a turn the provider declined (see IsRefusalStop).
-const refusalHint = "the provider's safety system declined this request, so the model produced no output; the intent was not completed, and resending the same request unchanged is expected to be refused again. With LLM Recording on, the raw response carries the provider's stop details"
+const refusalHint = "the provider's safety system declined this request, so the model produced no output; the intent was not completed, and resending the same request unchanged is expected to be refused again"
 
 // terminalText renders a terminal event with no final text into a compact summary
 // and a Markdown detail block.

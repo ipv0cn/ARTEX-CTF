@@ -639,9 +639,6 @@ func TestTaskDeleteKeepsPinsAndApprovalRows(t *testing.T) {
 // id and its snapshot.
 func archiveTargetTask(t *testing.T, d *DB, taskID int64) (int64, *TaskArchiveSnapshot, *bytes.Buffer) {
 	t.Helper()
-	if err := d.EnsureLLMRecordsTable(); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.EnsureLLMUsageTable(); err != nil {
 		t.Fatal(err)
 	}

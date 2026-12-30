@@ -81,9 +81,6 @@ func TestExtendPausedTaskAddsOnlyTheExtension(t *testing.T) {
 func TestArchiveRestoreKeepsPausedBudget(t *testing.T) {
 	s, _, _ := trafficEvidenceServer(t)
 	d := s.m.pg
-	if err := d.EnsureLLMRecordsTable(); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.EnsureLLMUsageTable(); err != nil {
 		t.Fatal(err)
 	}

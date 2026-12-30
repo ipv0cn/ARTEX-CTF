@@ -5,8 +5,9 @@ import (
 	"strings"
 )
 
-// LLMContext is one context-size telemetry row, written on every model call while
-// telemetry is on (the default; ARTEX_CONTEXT_TELEMETRY=0|false|off|no turns it off).
+// LLMContext is one context-size telemetry row of the retained llm_context table.
+// The writer was removed with LLM context telemetry; existing rows stay readable
+// for historical inspection.
 // It records only byte sizes, counts, token usage,
 // and call metadata — never any prompt, tool, or message content.
 type LLMContext struct {

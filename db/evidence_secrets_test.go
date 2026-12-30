@@ -174,9 +174,6 @@ func TestEvidenceHeadsArchiveRoundTrip(t *testing.T) {
 		SkipPGUnavailable(t, err)
 	}
 	t.Cleanup(func() { d.Close() })
-	if err = d.EnsureLLMRecordsTable(); err != nil {
-		t.Fatal(err)
-	}
 	if err = d.EnsureLLMUsageTable(); err != nil {
 		t.Fatal(err)
 	}

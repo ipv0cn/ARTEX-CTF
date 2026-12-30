@@ -366,23 +366,21 @@ func (t *Task) setLLMState(profileID, activeID *int64, profileIDs []int64, revis
 // DeleteTaskOptions controls cleanup of data stored outside the task's own
 // exploration graph. All options default to false for backward compatibility.
 type DeleteTaskOptions struct {
-	DeleteAssets     bool `json:"delete_assets"`
-	DeleteTraffic    bool `json:"delete_traffic"`
-	DeleteFiles      bool `json:"delete_files"`
-	DeleteFindings   bool `json:"delete_findings"`
-	DeleteLLMRecords bool `json:"delete_llm_records"`
+	DeleteAssets   bool `json:"delete_assets"`
+	DeleteTraffic  bool `json:"delete_traffic"`
+	DeleteFiles    bool `json:"delete_files"`
+	DeleteFindings bool `json:"delete_findings"`
 }
 
 // DeleteTaskResult makes destructive cleanup auditable to API callers.
 type DeleteTaskResult struct {
-	Deleted           string `json:"deleted"`
-	AssetsDeleted     int64  `json:"assets_deleted"`
-	AssetsDetached    int64  `json:"assets_detached"`
-	TrafficDeleted    int64  `json:"traffic_deleted"`
-	FilesDeleted      bool   `json:"files_deleted"`
-	FindingsDeleted   int64  `json:"findings_deleted"`
-	LLMRecordsDeleted int64  `json:"llm_records_deleted"`
-	CleanupWarning    string `json:"cleanup_warning,omitempty"`
+	Deleted         string `json:"deleted"`
+	AssetsDeleted   int64  `json:"assets_deleted"`
+	AssetsDetached  int64  `json:"assets_detached"`
+	TrafficDeleted  int64  `json:"traffic_deleted"`
+	FilesDeleted    bool   `json:"files_deleted"`
+	FindingsDeleted int64  `json:"findings_deleted"`
+	CleanupWarning  string `json:"cleanup_warning,omitempty"`
 }
 
 // Manager owns the PostgreSQL data source (asset graph + every task's exploration
@@ -446,7 +444,6 @@ type Manager struct {
 	tasks         map[string]*Task
 	active        string
 	trafficOn     bool // traffic capture switch (defaultTrafficCapture; settings.traffic_capture)
-	llmRecOn      bool // LLM recording switch (off by default; settings.llm_record)
 	// Web search switch and source (off by default; settings.web_search_*). brave-free needs braveKey; tavily needs tavilyKey;
 	// keenable works keyless or with keenableKey.
 	// webSearchProxy is a separate egress proxy (http/https/socks5), unrelated to the MITM proxy that records traffic.
@@ -505,7 +502,6 @@ const (
 	// only routes the search backend) and the per-profile LLM proxy.
 	settingGlobalProxy = pgdb.GlobalProxySetting
 	settingWorkers     = "workers"
-	settingLLMRecord   = "llm_record"
 	// LLM failover (round-robin). Off by default — when on, an agent on the "globally
 	// active profile" switches to the next profile automatically when the current one is
 	// unavailable (out of credit/dead key/rate limit/service error).
@@ -680,9 +676,6 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 		return nil, fmt.Errorf("recover finding retests: %w", err)
 	}
 	egress.SetProfile(startupNoiseProfile(pg))
-	if err := pg.EnsureLLMRecordsTable(); err != nil {
-		log.Printf("[llmrec] create table: %v", err)
-	}
 	if err := pg.EnsureLLMUsageTable(); err != nil {
 		log.Printf("[llmusage] create table: %v", err)
 	}
@@ -800,8 +793,6 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 		m.traffic.SetPolicyStart(m.constraintPolicyStart)
 	}
 	m.initOOB()
-	// LLM recording switch (off by default). The recorder reads this flag on every call.
-	m.llmRecOn = pg.GetBool(settingLLMRecord, false)
 	// Load persisted web-search config (default: off, ddgs).
 	m.webSearchOn = pg.GetBool(settingWebSearchOn, false)
 	if v, ok, _ := pg.GetSetting(settingWebSearchBackend); ok && v != "" {
@@ -860,15 +851,6 @@ func (m *Manager) constraintPolicyStart(taskID string) pgdb.ConstraintPolicySnap
 // is saved even when that step failed.
 func (m *Manager) SetTrafficEnabled(on bool) (browserSync string, err error) {
 	return m.saveSettings(context.Background(), settingsUpdate{trafficCapture: &on})
-}
-
-// LLMRecordEnabled reports whether LLM request/response recording is on
-// (off by default; settings.llm_record). The recorder consults this per call, so the
-// toggle takes effect immediately without rebuilding agents.
-func (m *Manager) LLMRecordEnabled() bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.llmRecOn
 }
 
 // NoaCompactionEnabled reports whether the experimental noa context-compression
@@ -970,7 +952,6 @@ type settingsUpdate struct {
 	concurrencyOn    *bool
 	concurrencyLimit *int
 	noise            *egress.Profile
-	llmRecord        *bool
 	trafficCapture   *bool
 	globalProxy      *string // validated by the caller, see SetGlobalProxy
 	webSearchOn      *bool
@@ -996,7 +977,7 @@ func (m *Manager) saveSettings(ctx context.Context, u settingsUpdate) (browserSy
 		values[settingNoiseProfile] = u.noise.Name
 	}
 	for key, v := range map[string]*bool{
-		settingLLMRecord: u.llmRecord, settingTrafficCapture: u.trafficCapture, settingWebSearchOn: u.webSearchOn,
+		settingTrafficCapture: u.trafficCapture, settingWebSearchOn: u.webSearchOn,
 		settingConcurrencyOn: u.concurrencyOn,
 	} {
 		if v != nil {
@@ -1043,7 +1024,6 @@ func (m *Manager) saveSettings(ctx context.Context, u settingsUpdate) (browserSy
 		egress.SetProfile(*u.noise)
 	}
 	m.mu.Lock()
-	setIfPresent(&m.llmRecOn, u.llmRecord)
 	setIfPresent(&m.trafficOn, u.trafficCapture)
 	if u.trafficCapture != nil && m.traffic != nil {
 		m.traffic.BashLoopGuard().SetCaptureEnabled(*u.trafficCapture)
@@ -2481,7 +2461,7 @@ func (m *Manager) DeleteTask(id string, opts DeleteTaskOptions) (DeleteTaskResul
 	}
 
 	dbResult, err := m.pg.DeleteTaskCascadePrepared(
-		n, opts.DeleteAssets, opts.DeleteFindings, opts.DeleteLLMRecords, prepare,
+		n, opts.DeleteAssets, opts.DeleteFindings, prepare,
 	)
 	if err != nil {
 		return result, rollbackTaskDelete(err, trafficStage, fileStage)
@@ -2489,7 +2469,6 @@ func (m *Manager) DeleteTask(id string, opts DeleteTaskOptions) (DeleteTaskResul
 	result.AssetsDeleted = dbResult.AssetsDeleted
 	result.AssetsDetached = dbResult.AssetsDetached
 	result.FindingsDeleted = dbResult.FindingsDeleted
-	result.LLMRecordsDeleted = dbResult.LLMRecordsDeleted
 
 	// PostgreSQL is now authoritative: finalize the staged external deletion and
 	// forget the live task even if a final purge reports an error. Such errors are

@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"io"
 	"iter"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -25,7 +24,6 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/llmpolicy"
-	"github.com/Autumn-27/artex/llmrec"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/compaction"
 	"github.com/Autumn-27/norma/llm"
@@ -479,8 +477,7 @@ func (c Config) NewProvider() (llm.Provider, error) {
 	}
 	openAIReasoningNone := c.Format == llm.FormatOpenAI && strings.EqualFold(strings.TrimSpace(c.ReasoningEffort), DefaultOpenAIReasoningEffort)
 	if wireFormat == llm.FormatOpenAI {
-		// Keep the compatibility layer outside quotaAwareTransport so the LLM
-		// recorder still captures the provider's raw response body.
+		// Keep the compatibility layer outside quotaAwareTransport.
 		client.Transport = openAIContentCompatTransport{base: client.Transport}
 		if openAIReasoningNone {
 			client.Transport = openAIReasoningEffortNoneTransport{base: client.Transport}
@@ -613,8 +610,8 @@ func mergeExtraBody(req *http.Request, extra map[string]json.RawMessage) (*http.
 	return copy, nil
 }
 
-// extraBodyTransport merges profile fields before the inner transport records
-// or sends a Responses request. The inner transport is already configured.
+// extraBodyTransport merges profile fields before the inner transport sends a
+// Responses request. The inner transport is already configured.
 type extraBodyTransport struct {
 	base      http.RoundTripper
 	extraBody map[string]json.RawMessage
@@ -659,21 +656,10 @@ func (t quotaAwareTransport) RoundTrip(req *http.Request) (*http.Response, error
 	if t.userAgent != "" {
 		req.Header.Set("User-Agent", t.userAgent)
 	}
-	// When LLM recording is on, the Recorder puts a Capture on the context so the
-	// raw wire bodies can be persisted. This is the only layer that still sees
-	// them: norma builds the request body internally and decodes the SSE response
-	// before either reaches the recorder.
-	capt := llmrec.CaptureFrom(req.Context())
-	capt.SetRequest(requestBodySnapshot(req))
-
 	resp, err := t.base.RoundTrip(req)
 	if err != nil || resp == nil {
 		return resp, err
 	}
-	// Tee rather than read: a 200 is an SSE stream that must keep streaming. The
-	// 429 branch below reads through this wrapper, so its body lands in the
-	// capture before being replaced.
-	resp.Body = capt.TeeResponse(resp.StatusCode, resp.Body)
 
 	if resp.StatusCode != http.StatusTooManyRequests {
 		return resp, nil
@@ -789,54 +775,6 @@ func ValidateUserAgent(raw string) (string, error) {
 	return ua, nil
 }
 
-// logTestConnection prints the raw HTTP status code(s) and response body of a
-// connection test to the server log, so "click test" leaves a diagnosable trail of
-// exactly what the gateway returned — 401 bodies, quota text, empty frames — not
-// just the collapsed ok/err the UI shows. Bodies are clipped to keep a chatty
-// SSE stream from flooding the log.
-func logTestConnection(c Config, capt *llmrec.Capture) {
-	attempts := capt.Attempts()
-	if c.Format == FormatBedrockGateway {
-		if len(attempts) == 0 {
-			slog.Warn("[llm-test] bedrock-gateway: no HTTP request was sent")
-			return
-		}
-		for i, a := range attempts {
-			slog.Info("[llm-test] bedrock-gateway attempt", "attempt", i+1, "attempts", len(attempts), "status", a.Status)
-		}
-		return
-	}
-	if len(attempts) == 0 {
-		slog.Warn("[llm-test] no HTTP request was ever sent (config resolution or connection setup failed)",
-			"provider", c.Provider(), "model", c.Model, "base_url", c.BaseURL)
-		return
-	}
-	for i, a := range attempts {
-		slog.Info("[llm-test] connection attempt",
-			"provider", c.Provider(), "model", c.Model, "base_url", c.BaseURL,
-			"attempt", i+1, "attempts", len(attempts), "status", a.Status, "response_body", clipBody(a.Body))
-	}
-}
-
-// clipBody trims a wire body for logging. 4K is plenty to show an error JSON or
-// the head of an SSE stream while bounding a runaway response.
-func clipBody(s string) string {
-	s = strings.TrimSpace(s)
-	// One log record per attempt. A body that contains a newline would
-	// otherwise look like a second log line.
-	s = strings.ReplaceAll(s, "\r\n", " ")
-	s = strings.ReplaceAll(s, "\n", " ")
-	s = strings.ReplaceAll(s, "\r", " ")
-	if s == "" {
-		return "(empty)"
-	}
-	const max = 4096
-	if len(s) > max {
-		return s[:max] + fmt.Sprintf("…(truncated, %d bytes total)", len(s))
-	}
-	return s
-}
-
 // TestConnection makes a minimal real completion to verify the provider/model/
 // endpoint/key actually work. Returns the round-trip latency and the model's
 // reply text.
@@ -847,12 +785,6 @@ func TestConnection(ctx context.Context, c Config) (time.Duration, string, error
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	// Capture the raw wire messages: what a connection test most needs to see is
-	// exactly what the gateway returned (status code + response body), which is gone
-	// once norma decodes the response into StreamEvents. quotaAwareTransport finds
-	// this Capture on the context and fills in each HTTP attempt's status and body.
-	ctx, capt := llmrec.NewCapture(ctx)
-	defer logTestConnection(c, capt)
 	// A connection test is a one-shot path that bypasses agentcore's session loop, so
 	// nobody attaches a session id to the context. For endpoints configured with a
 	// SessionHeaderKey (e.g. opencode zen mandates the x-opencode-session header and
@@ -887,10 +819,6 @@ func TestConnection(ctx context.Context, c Config) (time.Duration, string, error
 	lat := time.Since(start)
 	if err != nil {
 		if c.Format == FormatBedrockGateway {
-			attempts := capt.Attempts()
-			if len(attempts) > 0 && attempts[len(attempts)-1].Status >= 400 {
-				return lat, "", fmt.Errorf("Bedrock gateway returned HTTP %d", attempts[len(attempts)-1].Status)
-			}
 			// Only adapter-generated errors are shown; transport errors may carry
 			// gateway-supplied text.
 			var gwErr *bedrockGatewayError

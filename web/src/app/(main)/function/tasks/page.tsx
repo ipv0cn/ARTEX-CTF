@@ -218,8 +218,6 @@ function deleteDetails(result: DeleteCounts): string[] {
   if (result.traffic_deleted > 0) details.push(`Deleted ${String(result.traffic_deleted)} traffic records`);
   if (result.files_deleted) details.push("Deleted task files");
   if (result.findings_deleted > 0) details.push(`Deleted ${String(result.findings_deleted)} findings`);
-  if (result.llm_records_deleted > 0)
-    details.push(`Deleted ${String(result.llm_records_deleted)} LLM request/response records`);
   return details;
 }
 
@@ -641,7 +639,6 @@ export default function TasksPage() {
         traffic_deleted: 0,
         files_deleted: false,
         findings_deleted: 0,
-        llm_records_deleted: 0,
       };
       const deleted: string[] = [];
       const failed: { id: string; message: string }[] = [];
@@ -655,7 +652,6 @@ export default function TasksPage() {
           total.traffic_deleted += r.traffic_deleted;
           total.files_deleted = total.files_deleted || r.files_deleted;
           total.findings_deleted += r.findings_deleted;
-          total.llm_records_deleted += r.llm_records_deleted;
           if (r.cleanup_warning) warnings.push(`#${id}: ${r.cleanup_warning}`);
           deleted.push(id);
         } catch (e) {
@@ -2317,7 +2313,6 @@ const emptyDeleteOptions = (): DeleteTaskOptions => ({
   delete_traffic: false,
   delete_files: false,
   delete_findings: false,
-  delete_llm_records: false,
 });
 
 const deleteOptionKeys: (keyof DeleteTaskOptions)[] = [
@@ -2325,7 +2320,6 @@ const deleteOptionKeys: (keyof DeleteTaskOptions)[] = [
   "delete_traffic",
   "delete_files",
   "delete_findings",
-  "delete_llm_records",
 ];
 
 // DeleteOptionFields renders the "also clean up related data" checkbox block shared by the
@@ -2360,7 +2354,6 @@ function DeleteOptionFields({
       delete_traffic: checked,
       delete_files: checked,
       delete_findings: checked,
-      delete_llm_records: checked,
     });
   };
 
@@ -2377,9 +2370,7 @@ function DeleteOptionFields({
           <FieldContent>
             <FieldLabel htmlFor={`delete-all-${idPrefix}`}>{"Delete all"}</FieldLabel>
             <FieldDescription>
-              {
-                "Check every related data type below, including assets, traffic, files, findings, and LLM request/response records."
-              }
+              {"Check every related data type below, including assets, traffic, files, and findings."}
             </FieldDescription>
           </FieldContent>
         </Field>
@@ -2434,19 +2425,6 @@ function DeleteOptionFields({
             <FieldLabel htmlFor={`delete-findings-${idPrefix}`}>{"Related findings"}</FieldLabel>
             <FieldDescription>
               {"Permanently delete the standalone finding records and finding reports produced by this task."}
-            </FieldDescription>
-          </FieldContent>
-        </Field>
-        <Field orientation="horizontal">
-          <Checkbox
-            id={`delete-llm-records-${idPrefix}`}
-            checked={options.delete_llm_records}
-            onCheckedChange={(checked) => updateOption("delete_llm_records", checked === true)}
-          />
-          <FieldContent>
-            <FieldLabel htmlFor={`delete-llm-records-${idPrefix}`}>{"LLM request/response records"}</FieldLabel>
-            <FieldDescription>
-              {"Permanently delete the LLM requests, responses, tokens, and error details recorded for this task."}
             </FieldDescription>
           </FieldContent>
         </Field>

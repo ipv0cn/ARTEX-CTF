@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/llmrec"
 	"github.com/Autumn-27/norma/llm"
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -318,14 +317,6 @@ func TestWorkerExecuteCachePrefixEndToEnd(t *testing.T) {
 	toolsOnJSON, _ := json.Marshal(req1On.Tools)
 	if string(toolsOnJSON) != string(toolsOffJSON) {
 		t.Fatalf("tools changed under ARTEX_CACHE_PREFIX=1")
-	}
-
-	// Telemetry observes non-zero static & dynamic split with identical static bytes.
-	m1 := llmrec.MeasureContext(req1On)
-	m2 := llmrec.MeasureContext(req2On)
-	if m1.SystemStaticBytes <= 0 || m1.SystemDynamicBytes <= 0 || m1.SystemStaticBytes != m2.SystemStaticBytes {
-		t.Fatalf("MeasureContext mismatch: m1=(%d,%d) m2=(%d,%d)",
-			m1.SystemStaticBytes, m1.SystemDynamicBytes, m2.SystemStaticBytes, m2.SystemDynamicBytes)
 	}
 
 	// 3. Planner and mainagent are completely unchanged by ARTEX_CACHE_PREFIX=1.

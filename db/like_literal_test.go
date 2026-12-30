@@ -192,21 +192,6 @@ func TestPanelSearchesMatchKeywordLiterally(t *testing.T) {
 				t.Errorf("tool stats: q=%q got %+v, want one execution", c.q, stats)
 			}
 
-			model := fmt.Sprintf("like-%d", time.Now().UnixNano())
-			t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM llm_records WHERE model=$1`, model) })
-			for _, session := range []string{c.hit, c.decoy} {
-				if err := d.InsertLLMRecord(&LLMRecord{Model: model, SessionID: session, Status: "ok"}); err != nil {
-					t.Fatal(err)
-				}
-			}
-			records, total, err := d.ListLLMRecords(model, c.q, "", 0, 10)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if total != 1 || len(records) != 1 || records[0].SessionID != c.hit {
-				t.Errorf("LLM records: q=%q got %+v total %d, want only session %q", c.q, records, total, c.hit)
-			}
-
 			var want []int64
 			for _, a := range []struct{ name, description string }{{c.hit, ""}, {"archived", c.hit}, {c.decoy, c.decoy}} {
 				task, err := d.CreateTask("like literal", "goal", nil, 0, 0)

@@ -193,9 +193,6 @@ func TestTaskArchiveDatabaseRoundTrip(t *testing.T) {
 		SkipPGUnavailable(t, err)
 	}
 	defer d.Close()
-	if err := d.EnsureLLMRecordsTable(); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.EnsureLLMUsageTable(); err != nil {
 		t.Fatal(err)
 	}
@@ -276,10 +273,9 @@ VALUES($1,$2,0,'quota_exhausted','balance exhausted',$3,$4,$3)`, task.ID, llmPro
 	if err := d.InsertToolUsage(&ToolUsage{ToolKey: toolName, AgentKey: "worker", TaskID: task.ID, ExplorationID: task.ExplorationID}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.InsertLLMRecord(&LLMRecord{
-		TaskID: fmt.Sprint(task.ID), Model: "archive-model", SessionID: "archive-session",
-		Status: "ok", RawRequest: strings.Repeat("request", 1024), RawResponse: strings.Repeat("response", 1024),
-	}); err != nil {
+	if _, err := d.Exec(`INSERT INTO llm_records(task_id, model, session_id, status, raw_request, raw_response)
+VALUES($1, 'archive-model', 'archive-session', 'ok', $2, $3)`,
+		fmt.Sprint(task.ID), strings.Repeat("request", 1024), strings.Repeat("response", 1024)); err != nil {
 		t.Fatal(err)
 	}
 	if findingID, err = d.AddFinding(task.ID, nodeID, vulnclass, "archive finding", SeverityCritical, "summary", "evidence", "worker", []int64{assetID}); err != nil {

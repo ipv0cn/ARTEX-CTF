@@ -12,7 +12,6 @@ import {
   MessageSquare,
   Network,
   Plug,
-  Radio,
   ScrollText,
   Settings2,
   ShieldAlert,
@@ -86,7 +85,6 @@ export const sidebarItems: NavGroup[] = [
       { id: "traffic", title: "Traffic", url: "/function/traffic", icon: Activity },
       { id: "browser", title: "Browser", url: "/function/browser", icon: Globe },
       { id: "commands", title: "Tool Execution", url: "/function/commands", icon: Terminal },
-      { id: "llm-records", title: "LLM Recording", url: "/function/llm-records", icon: Radio },
     ],
   },
   {

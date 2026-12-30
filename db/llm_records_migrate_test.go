@@ -15,9 +15,6 @@ func TestLLMRecordsMigrateAddsRawColumnsToOldTable(t *testing.T) {
 		SkipPGUnavailable(t, err)
 	}
 	defer d.Close()
-	if err := d.EnsureLLMRecordsTable(); err != nil {
-		t.Fatalf("ensure: %v", err)
-	}
 	content, err := fs.ReadFile(migrationsFS(), llmRecordsMigration)
 	if err != nil {
 		t.Fatal(err)

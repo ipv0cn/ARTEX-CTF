@@ -598,9 +598,6 @@ func assertReopenIsNoop(t *testing.T, dsn string, before []appliedMigration) {
 		t.Fatal("reopening changed migration history")
 	}
 	for range 2 {
-		if err := d.EnsureLLMRecordsTable(); err != nil {
-			t.Fatalf("EnsureLLMRecordsTable after Open: %v", err)
-		}
 		if err := d.EnsureLLMUsageTable(); err != nil {
 			t.Fatalf("EnsureLLMUsageTable after Open: %v", err)
 		}
@@ -650,7 +647,7 @@ func TestOpenAdoptsExistingTablesWithoutSchemaMigrations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open without migrations: %v", err)
 	}
-	if err := d.EnsureLLMRecordsTable(); err != nil {
+	if err := d.execEmbeddedMigration(llmRecordsMigration); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.EnsureLLMUsageTable(); err != nil {

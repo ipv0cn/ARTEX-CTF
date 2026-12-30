@@ -156,7 +156,7 @@ func TestPutSettingsRejectsUnstorableText(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			egress.SetProfile(off)
 			s, raw := settingsTestServer(t)
-			body := `{"noise_profile":"quiet","traffic_retention_days":7,"workers":4,"llm_record":true,"` + tc.field + `":"` + tc.value + `"}`
+			body := `{"noise_profile":"quiet","traffic_retention_days":7,"workers":4,"` + tc.field + `":"` + tc.value + `"}`
 			rec := httptest.NewRecorder()
 			s.putSettings(rec, httptest.NewRequest(http.MethodPut, "/api/settings", strings.NewReader(body)))
 			if rec.Code != http.StatusBadRequest {
@@ -167,9 +167,6 @@ func TestPutSettingsRejectsUnstorableText(t *testing.T) {
 			}
 			if got := egress.CurrentProfile().Name; got != "off" {
 				t.Errorf("rejected request switched the noise profile to %q", got)
-			}
-			if s.m.LLMRecordEnabled() {
-				t.Error("rejected request turned LLM recording on")
 			}
 		})
 	}
@@ -184,13 +181,13 @@ func TestPutSettingsStoreFailureChangesNothing(t *testing.T) {
 	const body = `{"traffic_retention_days":7,"noise_profile":"quiet","constraints_inject_planner":false,
 		"constraints_inject_worker":false,"triage_min_confidence":0.9,"triage_profile_id":0,"noa_compaction":true,
 		"workers":8,"task_concurrency_enabled":true,"task_concurrency_limit":2,"python_interpreter":"/opt/python3",
-		"llm_record":true,"llm_pool_enabled":true,"llm_pool_bind_fallback":true,"agent_traffic_binding":false,
+		"llm_pool_enabled":true,"llm_pool_bind_fallback":true,"agent_traffic_binding":false,
 		"traffic_capture":true,"web_search_enabled":true,"web_search_backend":"tavily"}`
 
 	for _, key := range []string{
 		settingTrafficRetentionDays, settingNoiseProfile, settingConstraintsInjectPlanner, settingConstraintsInjectWorker,
 		settingTriageMinConfidence, settingTriageProfile, settingNoaCompaction, settingWorkers, settingConcurrencyLimit,
-		settingConcurrencyOn, settingPythonInterp, settingLLMRecord, settingLLMPoolOn, settingLLMPoolBindFallback,
+		settingConcurrencyOn, settingPythonInterp, settingLLMPoolOn, settingLLMPoolBindFallback,
 		settingAgentTrafficBinding, settingTrafficCapture, settingWebSearchOn, settingWebSearchBackend,
 	} {
 		t.Run(key, func(t *testing.T) {
@@ -213,9 +210,6 @@ WHEN NEW.key = '` + key + `' BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`);
 			}
 			if got := egress.CurrentProfile().Name; got != "off" {
 				t.Errorf("failed request switched the noise profile to %q", got)
-			}
-			if s.m.LLMRecordEnabled() {
-				t.Error("failed request turned LLM recording on")
 			}
 			if s.m.TrafficEnabled() {
 				t.Error("failed request turned traffic capture on")

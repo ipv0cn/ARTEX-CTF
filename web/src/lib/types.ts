@@ -85,7 +85,6 @@ export interface DeleteTaskOptions {
   delete_traffic: boolean;
   delete_files: boolean;
   delete_findings: boolean;
-  delete_llm_records: boolean;
 }
 
 export interface DeleteTaskResult {
@@ -95,7 +94,6 @@ export interface DeleteTaskResult {
   traffic_deleted: number;
   files_deleted: boolean;
   findings_deleted: number;
-  llm_records_deleted: number;
   cleanup_warning?: string;
 }
 
@@ -941,7 +939,7 @@ export interface UsageStats {
   daily: ProfileDayUsage[];
 }
 
-// Per-model token usage for one task (GET /api/llm/records/by-model), from the
+// Per-model token usage for one task (GET /api/tokens/by-model), from the
 // always-on llm_usage metering ledger. calls = number of LLM calls on this model.
 export interface ModelTokenStat {
   model: string;
@@ -1118,7 +1116,6 @@ export interface Settings {
   // ("skipped": there is no browser row). The flag is saved either way.
   browser_sync?: "ok" | "failed" | "skipped";
   agent_traffic_binding: boolean; // agents auto-bind traffic evidence, on by default; does not affect manual binding
-  llm_record: boolean; // LLM recording switch (off by default); when off no LLM calls are recorded
   // Web search. brave_key_set / tavily_key_set / keenable_key_set reflect whether a key is stored
   // (the values are never returned). On PUT, send the corresponding field to set/clear.
   web_search_enabled: boolean;
@@ -1669,40 +1666,6 @@ export interface ToolStat {
   tool: string;
   total: number;
   errors: number;
-}
-
-// ---- LLM recording ----
-export interface LLMRecordItem {
-  id: number;
-  ts: string;
-  model: string;
-  profile_name: string;
-  session_id: string;
-  task_id: string;
-  worker: string;
-  latency_ms: number;
-  input_tokens: number;
-  output_tokens: number;
-  cache_read: number;
-  cache_write: number;
-  status: string;
-  error?: string;
-}
-
-export interface LLMRecordDetail extends LLMRecordItem {
-  request_body: string;
-  response_body: string;
-  // Raw HTTP actually exchanged with the provider: the request is the full body sent by
-  // buildBody() (incl. tool schemas), the response is raw SSE frames. The
-  // request_body/response_body above are the normalized view, dropping tool schemas and tool_use blocks. Empty for old records.
-  raw_request?: string;
-  raw_response?: string;
-}
-
-// One distinct task with its LLM-record count (task picker on the records page).
-export interface LLMTask {
-  task_id: string;
-  count: number;
 }
 
 // The exact JSON sent to the review model, retained for all model verdicts.
