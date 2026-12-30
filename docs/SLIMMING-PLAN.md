@@ -1,7 +1,7 @@
 # ARTEX-CTF 瘦身方案（提案 v1，待所有者批准）
 
 > 日期：2026-12-30　依据：[docs/CODEMAP.md](CODEMAP.md) 与 [docs/review-notes/](review-notes/) 的 10 份分组审阅。
-> **状态：P0 与 P1 已执行（见 §0.5），P1b 未做，P2 及以后仍是提案。** 按 [AGENTS.md](../AGENTS.md) 与 [docs/PLAN-ctf-focus.md](PLAN-ctf-focus.md)，P3 需所有者明确说"开始"才动；凡涉及授权模型或安全边界的改动单独列出（§6），不混入瘦身默认动作。
+> **状态：P0、P1 与 P1b 已执行（见 §0.5），P2 及以后仍是提案。** 按 [AGENTS.md](../AGENTS.md) 与 [docs/PLAN-ctf-focus.md](PLAN-ctf-focus.md)，P3 需所有者明确说"开始"才动；凡涉及授权模型或安全边界的改动单独列出（§6），不混入瘦身默认动作。
 
 ---
 
@@ -24,8 +24,8 @@
 | 阶段 | 状态 | 提交 | 说明 |
 |---|---|---|---|
 | **P0 基线** | ✅ 已完成 | `32fb6ca9`、`9a646386` | `docs/CODEMAP.md`、`docs/SLIMMING-PLAN.md`（本文件）、`docs/review-notes/`（10 份分组笔记 + `00-baseline.md`）；`docs/ARCHITECTURE.md` 包表补 5 行 + 路由数 ~270→~354；`docs/ctf-mode.md` 增加"分支住在哪"的代码索引表。**未新增测试**：`server/routes_test.go:22` 已断言 Public 路由恰 7 条（见 baseline §3）。工具种子精确清单待在具备 Go 的环境补齐。 |
-| **P1 清理（原称零风险）** | ✅ 已完成（除 P1b） | `458158b7`、`63b705e5`、`19e57dcb`、`d1938241`、`ce2f1165`、`3edd0136` | 逐项见下表。其中三项实为 breaking（CLI/VEDAS、企业技能、scripts），并非严格"零风险"；均已由所有者批准。 |
-| **P1b i18n 空壳清理** | ⏸ **未做** | — | `web/src/i18n/index.ts`（27 行 `t()` 直通）与全站 import 仍在；需单独提交 + 前端构建与导航测试通过。 |
+| **P1 清理（原称零风险）** | ✅ 已完成 | `458158b7`、`63b705e5`、`19e57dcb`、`d1938241`、`ce2f1165`、`3edd0136` | 逐项见下表。其中三项实为 breaking（CLI/VEDAS、企业技能、scripts），并非严格"零风险"；均已由所有者批准。 |
+| **P1b i18n 空壳清理** | ✅ 已完成 | `3affb2c6` | `web/src/i18n/` 已删（27 行 `t()` 直通 + `direction`/`intlLocale`）。129 个文件变更（128 改 + 1 删）：3,720 处字面量 `t()` 还原为原串、805 处带变量的改模板字符串、15 处动态调用改为其表达式、51 处 `intlLocale` 固定 `"en-US"`、`AppDirectionProvider` 固定 `ltr`；`web/src/scripts/generate-theme-presets.ts` 不再生成 `t("Default")`，`web/src/lib/preferences/theme.ts` 随之重新生成。可见英文文案无变化；`web/src` 已无 `@/i18n` import。 |
 | **P2 运营/企业外围移出** | ⛔ 未开始 | — | 等所有者批准范围与布局名。 |
 | **P3 研究/实验件** | ⛔ 未开始 | — | 所有者说"开始"才动。 |
 | **P4 场景件归置** | ⛔ 未开始 | — | 同上；布局名未定。 |
@@ -43,7 +43,7 @@ P1 明细（对应 §3 P1 的 1–7 条）：
 | 5 删 `internal/vedascatalog` + 4 个 scripts | ✅ | `19e57dcb`、`3edd0136` | **breaking**：`-vedas-*` 五个标志与 `docs/vedas-catalog.md` 移除；`posture_check.py`/`assessment_waf_check.py`/`docker-memory-lab.sh`/`submission_review/` 及其测试、examples、CI 步骤与 `scripts/verify.sh` 条目一并删；`server/native_http_handoff_test.go` 改为 Go 内联断言。孤儿 fixture `internal/vedascatalog/testdata/product.yaml` 随后一并删除。 |
 | 6 删 6 个企业向 skills | ✅ | `d1938241` | **breaking**：`skills/` 现 17 个目录；`db/db.go` 可见性映射与 `db/skill_visibility_test.go`、`server/shipped_skills_test.go` 同步。ScopeSentry 的**数据源 MCP 行**仍由 `db/schema.sql` 播种，面板 `/api/sync/scopesentry/*` 仍在（属 P2 议题） |
 | 7 删 web 演示 mock | ✅ | `ce2f1165` | `NEXT_PUBLIC_MOCK`、`web/src/lib/mock/`（约 8,020 行含测试）、api/auth/proxy/next.config 的 mock 分支、3 个 mock 专用 Playwright 脚本与 README/docs 指引；受影响单测改真实 handler/fetch 桩 |
-| 8 （可选）P1b i18n 空壳 | ⏸ 未做 | — | 见上表 |
+| 8 （可选）P1b i18n 空壳 | ✅ 已完成 | `3affb2c6` | 见上表 P1b 行；本次仅静态核对（提交存在、`web/src` 无 `@/i18n` import、无 `t("` 残留），**未由本审阅跑前端测试/构建** |
 
 **验证状态（诚实记录）**：执行期间已用 apt 安装 Go（1.26.12），并完成 `web` 依赖安装。独立 verifier 复核结论 **PASS-with-notes**（无真实回归）：`go build ./...`、`go vet ./...` 通过；`cmd/artex`、`db` 可见性测试、`server` 子集（含 Public 路由恰 7 条、shipped skills、MCP gate key）及 `intercept`/`traffic`/`sandbox`/`evidence`/`guard`/`landlock` 通过；`web` 单测 666/666、`tsc --noEmit`、`biome check`、`npm run build:static` 通过；`bash -n scripts/verify.sh`、`scripts/test-verify.sh` 通过；CI YAML 合法；残留 grep 清零。环境限制：无 PostgreSQL（`db`/handoff 的 DSN 测试 skip）、无 Docker；`agent` 的 `TestPyExec*WarnsOnce` 因宿主 Python 3.13 报环境性失败（该包/文件零改动，非回归）。CHANGELOG 的 Unreleased 已同步记录 P0/P1 条目。
 
@@ -118,7 +118,7 @@ P1 明细（对应 §3 P1 的 1–7 条）：
 - 加保护性测试：断言 Public 路由集合恰为 7 条（`/api/auth/status|init|login|change-password|logout`、`/api/health`、`/api/ready`）；把"安全边界文件列表"记入验收清单，便于 diff 审计。
 - 产出"路由簇 → UI 页面 → 是否 CTF 需要"清单（以 02-server 笔记 §2/§4 为底稿），作为 P2/P4 前端下线的验收基线。
 
-### P1 零风险清理（1–2 天，纯删/移文档、死配置、演示件；不改运行逻辑） — ✅ 已执行（`458158b7`、`63b705e5`、`19e57dcb`、`d1938241`、`ce2f1165`、`3edd0136`），仅 P1b 未做
+### P1 零风险清理（1–2 天，纯删/移文档、死配置、演示件；不改运行逻辑） — ✅ 已执行（`458158b7`、`63b705e5`、`19e57dcb`、`d1938241`、`ce2f1165`、`3edd0136`），P1b 亦已执行（`3affb2c6`）
 
 1. 删 `docker-compose.bench.yml`（引用 git-ignored 文件，fresh clone 无法运行）。
 2. `screenshots/` → `docs/images/` 或删（同步 README 引用；物理体积 -3.0 MB）。
@@ -127,7 +127,7 @@ P1 明细（对应 §3 P1 的 1–7 条）：
 5. 删 `internal/vedascatalog`（仅 `cmd/artex/main.go` 一处引用）；删 `scripts/posture_check.py`、`scripts/assessment_waf_check.py`、`scripts/docker-memory-lab.sh`、`scripts/submission_review/`（先 grep 确认无引用；`scripts/verify.sh` 的 shellcheck 清单同步）。
 6. `skills/` 移出/删 6 个企业向技能：`ad-network-audit`、`cloud-k8s-audit`、`gsc-sast`、`scopesentry`、`ai-app-security`、`edr-bypass-re`（纯数据目录；同步 docs 列表）。
 7. 删 `web/src/lib/mock/*` 与 `NEXT_PUBLIC_MOCK` 演示模式（`next.config.mjs:36` 等），清理相关测试；生产构建不再存在绕过登录的演示路径。
-8. （可选 P1b）i18n 空壳清理：`web/src/i18n/index.ts` 的 27 行 `t()` 占位与全站 100+ import → 批量换字面量，删除 `AppDirectionProvider` 的 direction 依赖；纯机械 diff，单独提交、必过前端构建与导航测试。
+8. （可选 P1b）i18n 空壳清理：`web/src/i18n/index.ts` 的 27 行 `t()` 占位与全站 100+ import → 批量换字面量，删除 `AppDirectionProvider` 的 direction 依赖；纯机械 diff，单独提交、必过前端构建与导航测试。**✅ 已执行（`3affb2c6`）**：实际改动 129 个文件，`t()` 字面量/带参/动态三类分别还原为字符串、模板字符串与表达式，`intlLocale` 固定 `"en-US"`，direction 固定 `ltr`，theme 预设生成器同步；可见英文文案未变。
 - **验收**：`go build ./...`、`go test ./...`（受影响包）、`cd web && npm run build:static`、`scripts/verify.sh`；`grep` 无残留引用；前端页面导航不破。
 
 ### P2 运营/企业外围移出（2–4 天，整目录移动 + 引用改写） — ⛔ 未开始

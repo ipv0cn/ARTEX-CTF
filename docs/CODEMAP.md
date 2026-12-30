@@ -4,7 +4,7 @@
 > 方法：只读审阅（2026-12-30，工作树 `27fd9c85`），未构建、未运行测试、未联网；行号基于当前工作树。
 > 明细与证据见 [`docs/review-notes/`](review-notes/) 下的 10 份分组笔记（索引见文末第 8 节）。
 > 涉及安全边界的描述均为**现状记录**，不是改动建议——按 [AGENTS.md](../AGENTS.md) 与 [docs/PLAN-ctf-focus.md](PLAN-ctf-focus.md)，任何授权模型或安全边界改动须先提议、获所有者批准。
-> **执行状态（2026-12-31）**：本图描述的 `27fd9c85` 之后，P0/P1 已执行——`screenshots/`、`docker-compose.bench.yml`、`docs/examples/artex.service`、`docs/local-systemd-deployment.md`、`internal/clihelp`、`internal/vedascatalog`（残余 `testdata/product.yaml`）、6 个企业向 skills、`web/src/lib/mock` 与 4 个 scripts 已删或已移；逐条状态与提交号见 [SLIMMING-PLAN §0.5](SLIMMING-PLAN.md)。本图的行号、行数与目录清单是**基线快照**，不随这些提交刷新。
+> **执行状态（2026-12-31）**：本图描述的 `27fd9c85` 之后，P0/P1 与 P1b 已执行——`screenshots/`、`docker-compose.bench.yml`、`docs/examples/artex.service`、`docs/local-systemd-deployment.md`、`internal/clihelp`、`internal/vedascatalog`（含其残余 `testdata/product.yaml`）、6 个企业向 skills、`web/src/lib/mock` 与 4 个 scripts 已删或已移；**P1b：`web/src/i18n/` 空壳已移除**（`3affb2c6`，129 文件，`t()`/`intlLocale`/`direction` 全部内联，可见英文文案未变）。逐条状态与提交号见 [SLIMMING-PLAN §0.5](SLIMMING-PLAN.md)。本图的行号、行数与目录清单是**基线快照**，不随这些提交刷新。
 
 ---
 
@@ -274,7 +274,7 @@ PLAN 已列：`jepa/`+`jepa_service/`（或删）、`ghidra/`、`android/`、`bi
 | `docs/ARCHITECTURE.md:111` "~270 routes" | 静态统计约 **354 条**运行时 `/api/*` pattern（345 个单次注册 + `side_questions.go:371` 的 3×3 循环展开 9 条；P0 已修正文档） |
 | ARCHITECTURE.md Package map | 缺 `archivestore`、`cvss`、`telemetry`、`chatbridge`、`internal/*` 行；archivestore 全文 0 次提及；P4 优化前应先补 |
 | PLAN P3 候选只列顶层目录 | 场景件散在 `sandbox/`（ADB/REA/MCP/kube）、`cmd/`（4 个 Android 命令）、`agent/`（扁平包内工具文件）与 `db/`（android_frontier/coverage profile）；PLAN 未覆盖 |
-| PLAN "P2 放弃多语言" | `web/src/i18n/locales` 等词典机制已删，但 `web/src/i18n/index.ts`（27 行 `t()` 直通占位）仍在，全站 100+ 文件仍 import；`internal/clihelp` 仍有双语串 |
+| PLAN "P2 放弃多语言" | 基线时 `web/src/i18n/locales` 词典机制已删，但 `web/src/i18n/index.ts`（27 行 `t()` 直通占位）仍在、全站 100+ 文件仍 import，`internal/clihelp` 仍有双语串；**两者现均已删除**（`19e57dcb`、`3affb2c6`），此项漂移已闭合 |
 | `docs/ctf-mode.md` 列出的关闭项 | 多于 `agent/ctf_mode.go` 实际；另一半分支在 `server/`（engine/stagnation/conversations），**没有一个共同可审计入口** |
 | 任务书直觉"agent 有子包、有 agentic_guards.go/adversarial_gate.go" | `agent/` 无子目录、扁平单包；`agentic_guards.go`/`adversarial_gate.go` 不存在（仅同名测试/纯 prompt 层） |
 | `docs/ARCHITECTURE.md` 信任边界叙述 | 与代码总体吻合，但要注意：**target gate 默认关闭**、**模型出口不经任务 egress/审批**、**`task_scope` 不是强制边界**（真正强制是 `task_scope_egress`）——这三点文档不醒目 |
