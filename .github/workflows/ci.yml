@@ -58,7 +58,6 @@ jobs:
               - '!web/**'
               - '!docs/**'
               - '!extension/**'
-              - '!screenshots/**'
               - '!scripts/benchmark/**'
               - '!*.md'
             go_mod:
