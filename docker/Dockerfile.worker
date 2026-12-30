@@ -35,7 +35,6 @@ COPY landlock/ ./landlock/
 COPY sandbox/ ./sandbox/
 COPY internal/managementnet/ ./internal/managementnet/
 COPY internal/proxyguard/ ./internal/proxyguard/
-COPY internal/clihelp/ ./internal/clihelp/
 COPY android/ ./android/
 COPY cmd/artex-exec-wrap/ ./cmd/artex-exec-wrap/
 COPY cmd/artex-nmap/ ./cmd/artex-nmap/

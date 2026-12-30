@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"github.com/Autumn-27/artex/internal/clihelp"
 	"log"
 	"log/slog"
 	"os"
@@ -61,6 +60,6 @@ func check() error {
 	if err := s.Delete(ctx, uri); err != nil {
 		return err
 	}
-	fmt.Println(clihelp.T("S3 upload, full SHA-256 verification, download and delete passed", "Unggahan S3, verifikasi SHA-256 lengkap, pengunduhan, dan penghapusan berhasil"))
+	fmt.Println("S3 upload, full SHA-256 verification, download and delete passed")
 	return nil
 }
