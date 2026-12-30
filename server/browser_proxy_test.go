@@ -1156,7 +1156,7 @@ func TestBrowserPolicyDBReadsHonorCancellationAndUnblockProxyClose(t *testing.T)
 	})
 
 	now := time.Now()
-	findingCols := make([]string, 24)
+	findingCols := make([]string, 23)
 	retestCols := make([]string, 12)
 	convCols := make([]string, 9)
 
@@ -1294,7 +1294,7 @@ func TestBrowserProxyTargetGateDBOpsHonorCancellationAndUnblockClose(t *testing.
 	}
 
 	now := time.Now()
-	findingCols := make([]string, 24)
+	findingCols := make([]string, 23)
 	retestCols := make([]string, 12)
 	convCols := make([]string, 9)
 	detailCols := make([]string, 17)
