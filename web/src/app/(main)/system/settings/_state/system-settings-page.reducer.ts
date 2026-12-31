@@ -22,7 +22,6 @@ export type SettingsSwitches = {
   injectPlanner: boolean;
   injectWorker: boolean;
   /** Experimental: noa context compaction (off by default). */
-  noaCompaction: boolean;
 };
 
 export type SettingsSwitch = keyof SettingsSwitches;
@@ -87,7 +86,6 @@ export const initialSystemSettingsPageState: SystemSettingsPageState = {
     agentTrafficBinding: false,
     injectPlanner: true,
     injectWorker: true,
-    noaCompaction: false,
   },
   webSearch: { enabled: false, backend: "ddgs", proxy: "" },
   apiKeys: {
@@ -122,7 +120,6 @@ function applySettings(state: SystemSettingsPageState, s: Settings): SystemSetti
       agentTrafficBinding: !!s.agent_traffic_binding,
       injectPlanner: s.constraints_inject_planner !== false,
       injectWorker: s.constraints_inject_worker !== false,
-      noaCompaction: !!s.noa_compaction,
     }),
   );
   next = setSlice(

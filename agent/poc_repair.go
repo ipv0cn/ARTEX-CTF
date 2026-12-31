@@ -24,6 +24,19 @@ import (
 	"github.com/Autumn-27/artex/traffic"
 )
 
+// FindingExchangeReader is implemented by a FindingRecorder that can read the
+// exchanges a report cites. An exchange of another task must be refused.
+type FindingExchangeReader interface {
+	FindingExchange(ctx context.Context, taskID int64, trafficID string) (traffic.AccessExchange, error)
+}
+
+// Claim-class patterns used to choose the comparison a repair context makes.
+var (
+	impactAccessRe   = regexp.MustCompile(` idor | bola | bfla | insecure direct object | broken (?:object|function) level | cwe 639 `)
+	impactRedirectRe = regexp.MustCompile(` open redirect(?:ion)? | unvalidated (?:url )?redirect | url redirection to untrusted | cwe 601 `)
+	impactXSSRe      = regexp.MustCompile(` xss | cross site scripting | cwe 79 `)
+)
+
 // A confirmation often fails for a reason that has nothing to do with the claim:
 // the session ended, a form token changed, a filter answered. When the impact
 // oracle refuses or doubts a report, or the evidence check of its saved report
@@ -191,23 +204,11 @@ type RepairReader interface {
 	RepairBaseline(ctx context.Context, taskID int64, failed traffic.AccessExchange) (traffic.AccessExchange, bool, error)
 }
 
-// pocRepair explains a report that the oracle refused or doubted, nil when there
-// is nothing to say.
-func (t *ToolSet) pocRepair(ctx context.Context, in db.RecordFindingInput, refs []db.TrafficRef, verdict impactVerdict) *pocRepair {
-	repairs, _ := ctx.Value(pocRepairsKey{}).(*PocRepairs)
-	reader, ok := t.findingRecorder.(RepairReader)
-	if repairs == nil || !ok || verdict.refuse == "" && verdict.doubt == "" {
-		return nil
-	}
-	p, _ := repairs.explain(ctx, reader, t.taskID, in, refs)
-	return p
-}
-
 // ExplainReport returns the text for the worker whose finding failed the evidence
 // check of its report, "" when there is nothing new to say. It holds no text of the
-// target. refuted says that the check read the proof itself and refused it. After any
-// other failure, such as a quote that the reporter copied wrong, the impact oracle has to
-// doubt the proof first.
+// target. refuted says that the check read the proof itself and refused it. Any
+// other failure, such as a quote that the reporter copied wrong, gets no context:
+// the impact oracle that used to doubt such proofs was removed.
 func (r *PocRepairs) ExplainReport(ctx context.Context, store interface {
 	FindingRecorder
 	RepairReader
@@ -221,10 +222,7 @@ func (r *PocRepairs) ExplainReport(ctx context.Context, store interface {
 	}
 	in := db.RecordFindingInput{VulnClass: finding.VulnClass, Name: finding.Name}
 	if !refuted {
-		verdict := (&ToolSet{taskID: *finding.TaskID, findingRecorder: store}).checkFindingImpact(ctx, in, refs)
-		if verdict.refuse == "" && verdict.doubt == "" {
-			return ""
-		}
+		return ""
 	}
 	p, fresh := r.explain(ctx, store, *finding.TaskID, in, refs)
 	if !fresh {

@@ -320,20 +320,9 @@ func TestServiceWithoutStoredPortUsesPortOfURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	graph, err := d.Assets().BuildCoverageGraph(task.ID, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	inGraph := map[string]string{}
-	for _, e := range graph.Edges {
-		inGraph[e.Src] = e.Dst
-	}
 	for endpoint, service := range parents {
 		if got := nodeByKey(tree, assetKey(endpoint)).Parent; got != assetKey(service) {
 			t.Errorf("tree: parent of %s = %s, want %s", assetKey(endpoint), got, assetKey(service))
-		}
-		if got := inGraph[assetKey(endpoint)]; got != assetKey(service) {
-			t.Errorf("coverage graph: parent of %s = %q, want %s", assetKey(endpoint), got, assetKey(service))
 		}
 	}
 }
@@ -385,20 +374,7 @@ func TestWebSocketEndpointWithoutPort(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				graph, err := d.Assets().BuildCoverageGraph(task.ID, 0)
-				if err != nil {
-					t.Fatal(err)
-				}
-				inGraph := ""
-				for _, e := range graph.Edges {
-					if e.Src == assetKey(endpoint) {
-						inGraph = e.Dst
-					}
-				}
 				parent := services[0]
-				if inGraph != assetKey(parent) {
-					t.Errorf("coverage graph: parent = %q, want %s", inGraph, assetKey(parent))
-				}
 
 				if !parentFirst {
 					slices.Reverse(services)
@@ -437,8 +413,8 @@ func TestServicePort(t *testing.T) {
 		{"tcp://a.example/x", 0, 0},
 		{"", 0, 0},
 	} {
-		if got := servicePort(&CoverageGraphNode{URL: tc.url, Port: tc.stored}); got != tc.want {
-			t.Errorf("servicePort(%q, stored %d) = %d, want %d", tc.url, tc.stored, got, tc.want)
+		if got := assetNodeServicePort(&assetTreeNode{URL: tc.url, Port: tc.stored}); got != tc.want {
+			t.Errorf("assetNodeServicePort(%q, stored %d) = %d, want %d", tc.url, tc.stored, got, tc.want)
 		}
 	}
 }
@@ -465,9 +441,9 @@ func TestHostPortOf(t *testing.T) {
 		{"", "192.0.2.1", "", 22, "192.0.2.1", 22},
 		{"", "192.0.2.1", "", 0, "192.0.2.1", 0},
 	} {
-		host, port := hostPortOf(&CoverageGraphNode{Domain: tc.domain, IP: tc.ip, URL: tc.url, Port: tc.port})
+		host, port := assetNodeHostPort(&assetTreeNode{Domain: tc.domain, IP: tc.ip, URL: tc.url, Port: tc.port})
 		if host != tc.wantHost || port != tc.wantPort {
-			t.Errorf("hostPortOf(%q, %q, %q, %d) = %q, %d, want %q, %d", tc.domain, tc.ip, tc.url, tc.port, host, port, tc.wantHost, tc.wantPort)
+			t.Errorf("assetNodeHostPort(%q, %q, %q, %d) = %q, %d, want %q, %d", tc.domain, tc.ip, tc.url, tc.port, host, port, tc.wantHost, tc.wantPort)
 		}
 	}
 }

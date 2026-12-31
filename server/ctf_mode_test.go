@@ -4,19 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/traffic"
 )
 
 // The tests here run each heuristic on a goal task and on a ctf task: the first
@@ -35,35 +31,6 @@ func TestCTFTaskHasNoStatefulGuard(t *testing.T) {
 		if scope, ok := intercept.TargetScopeFromContext(ctx); !ok || scope.TaskID != "77" || !scope.Enabled() {
 			t.Errorf("mode %q: target scope %+v %v", mode, scope, ok)
 		}
-	}
-}
-
-func TestCTFTaskHasNoStagnationWarning(t *testing.T) {
-	t.Parallel()
-	for mode, want := range map[string]string{db.TaskModeGoal: "tier 25", db.TaskModeCTF: ""} {
-		m := &Manager{tasks: map[string]*Task{"7": {ID: "7", TaskMode: mode}}}
-		f := newStagnationFixture(t, m, "7")
-		f.start(41)
-		f.send(41, 60)
-		f.expect(mode, 41, "Bash", want)
-	}
-}
-
-func TestCTFTaskIsNotHeldByABan(t *testing.T) {
-	t.Parallel()
-	f := newBanFixture(t, "g")
-	f.ban(banApp, 600)
-
-	f = newBanFixture(t, "g")
-	f.task.TaskMode = db.TaskModeCTF
-	for _, status := range []int{200, 429, 429, 403, 403, 403} {
-		for _, path := range []string{"/", "/login", "/help"} {
-			f.get(banApp+path, status, map[string][]string{"Retry-After": {"600"}})
-		}
-	}
-	f.l.wait()
-	if bans, _ := f.l.health.Bans("7"); len(bans) != 0 {
-		t.Fatalf("a ctf task has the bans %+v", bans)
 	}
 }
 
@@ -195,49 +162,6 @@ func TestCTFTaskKeepsTheTargetGateAndSecrets(t *testing.T) {
 	}
 	if hits.Load() != 0 {
 		t.Fatalf("%d requests reached a target nobody approved", hits.Load())
-	}
-}
-
-// The manager tells the recording proxy which tasks are ctf ones: the same loop is
-// stopped for a goal task only.
-func TestCTFTaskBashLoopThroughTheProxy(t *testing.T) {
-	t.Setenv(traffic.BashPreemptRepeatEnv, "3")
-	addr := recordingProxyTestAddr(t)
-	g := newGateServerWithProxy(t, addr)
-	t.Cleanup(g.m.Enrich().Close)
-	if _, err := g.m.SetTrafficEnabled(true); err != nil {
-		t.Fatal(err)
-	}
-	waitUntil(t, "recording proxy", func() bool {
-		conn, err := net.DialTimeout("tcp", addr, 100*time.Millisecond)
-		if err == nil {
-			_ = conn.Close()
-		}
-		return err == nil
-	})
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("same")) }))
-	t.Cleanup(target.Close)
-	tr := g.m.Traffic()
-	for mode, want := range map[string]bool{db.TaskModeGoal: true, db.TaskModeCTF: false} {
-		task := g.newTask(t, db.TaskCreateOptions{TaskMode: mode})
-		var stopped atomic.Bool
-		call := tr.BashLoopGuard().BeginBashCallForIntent(task.ID, 1, func() { stopped.Store(true) })
-		proxy, err := url.Parse(tr.BashCallProxyURL("http://"+addr, task.ID, call.Token()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		c := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxy), DisableKeepAlives: true}, Timeout: 10 * time.Second}
-		for range 6 {
-			resp, err := c.Get(target.URL + "/loop")
-			if err != nil {
-				t.Fatal(err)
-			}
-			_ = resp.Body.Close()
-		}
-		call.Finish()
-		if stopped.Load() != want {
-			t.Errorf("mode %s: loop stopped %v, want %v", mode, stopped.Load(), want)
-		}
 	}
 }
 

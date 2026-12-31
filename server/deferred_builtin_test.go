@@ -94,7 +94,6 @@ func TestDeferredBuiltinToolsInWorkerRuns(t *testing.T) {
 	g.m.traffic = tr // the traffic and wire tools need the capture
 	// Configured, so that the ghidra_* tools are in every list.
 	t.Setenv("ARTEX_GHIDRA_URL", "http://127.0.0.1:9")
-	t.Setenv("ARTEX_TOOL_RAG", "")
 	wireTools(g.m.pg, g.s.buildDomainReg(), g.m.TrafficEnabled)
 
 	type run struct {
@@ -167,10 +166,6 @@ func TestDeferredBuiltinToolsInWorkerRuns(t *testing.T) {
 	}
 	if other := work("on", "decompile the native library of the app"); other.tools != on.tools {
 		t.Error("option on: the lists of two workers differ")
-	}
-	t.Setenv("ARTEX_TOOL_RAG", "on")
-	if other := work("on", "decompile the native library of the app"); other.tools != on.tools {
-		t.Error("option on with tool RAG: the list depends on the intent")
 	}
 	for _, name := range specialisedTools() {
 		if !strings.Contains(on.system, "\n"+name+"\n") {

@@ -1,12 +1,8 @@
 package agent
 
 import (
-	"encoding/json"
-	"strings"
 	"sync"
 	"testing"
-
-	"github.com/Autumn-27/artex/db"
 )
 
 func TestAuditNegationClaimTruePositives(t *testing.T) {
@@ -262,173 +258,6 @@ func TestAuditNegationClaimConcurrentSafety(t *testing.T) {
 	wg.Wait()
 }
 
-func TestFactNegationAuditMetadataFrontierAndCompactFactNoDB(t *testing.T) {
-	t.Parallel()
-
-	openFrontier := db.BuildFrontierSummary(db.TaskModeCoverage, "web_api", []string{"injection", "ssrf", "idor_bola"}, []db.FrontierCell{
-		{Surface: "https://api.example.com/login", RiskArea: "injection", State: db.FrontierStateUntested},
-		{Surface: "https://api.example.com/search", RiskArea: "sqli", State: db.FrontierStateRunning},
-		{Surface: "https://api.example.com/items", RiskArea: "injection", State: db.FrontierStateVerifiedClean},
-		{Surface: "https://api.example.com/webhook", RiskArea: "ssrf", State: db.FrontierStateUntested},
-	}, db.MaxFrontierCellsPerTask)
-
-	tools := &ToolSet{
-		taskID: 42,
-		frontierSummaryFn: func(int64) (*db.CoverageFrontierReport, error) {
-			return openFrontier, nil
-		},
-	}
-
-	summary := "Target is not vulnerable to SQL injection anywhere"
-	audit := tools.auditFactNegation(summary)
-	if !audit.Result.Overbroad {
-		t.Fatalf("expected overbroad audit result, got %+v", audit)
-	}
-	if audit.Result.RiskClass != "sqli" {
-		t.Fatalf("RiskClass = %q, want sqli", audit.Result.RiskClass)
-	}
-	if audit.OpenCellsForClass != 2 {
-		t.Fatalf("OpenCellsForClass = %d, want 2 (1 untested injection + 1 running sqli)", audit.OpenCellsForClass)
-	}
-	if !strings.Contains(audit.Warning, "negation_scope=local_only") || !strings.Contains(audit.Warning, "2 open cell(s) for sqli") {
-		t.Fatalf("unexpected warning: %q", audit.Warning)
-	}
-
-	payload := map[string]any{"summary": summary, "source": factSourceInference, "provenance": factProvenanceUnverified}
-	applyFactNegationAudit(payload, audit)
-	if payload["summary"] != summary {
-		t.Fatalf("summary was mutated: got %q want %q", payload["summary"], summary)
-	}
-	if payload["negation_scope"] != negationScopeLocalOnly {
-		t.Fatalf("negation_scope = %v, want %q", payload["negation_scope"], negationScopeLocalOnly)
-	}
-	if payload["negation_risk_class"] != "sqli" {
-		t.Fatalf("negation_risk_class = %v, want sqli", payload["negation_risk_class"])
-	}
-	if payload["open_cells_for_class"] != 2 {
-		t.Fatalf("open_cells_for_class = %v, want 2", payload["open_cells_for_class"])
-	}
-
-	// Verify compactFact surfaces local-only metadata without altering summary text.
-	rawPayload, err := json.Marshal(payload)
-	if err != nil {
-		t.Fatalf("marshal payload: %v", err)
-	}
-	cf := compactFact(&db.Node{ID: 99, Kind: db.KindFact, State: "confirmed", Payload: rawPayload})
-	if cf["summary"] != summary {
-		t.Fatalf("compactFact summary = %v, want %q", cf["summary"], summary)
-	}
-	if cf["negation_scope"] != negationScopeLocalOnly || cf["negation_risk_class"] != "sqli" || cf["open_cells_for_class"] != 2 {
-		t.Fatalf("compactFact missing negation metadata: %+v", cf)
-	}
-
-	// Verify record_fact batch response includes scope_audit_warning and stays non-error.
-	res, err := formatRecordFactResult(true, []int64{99}, nil, []string{audit.Warning}, audit.OpenCellsForClass)
-	if err != nil || res.IsError {
-		t.Fatalf("formatRecordFactResult batch failed: err=%v isErr=%v out=%s", err, res.IsError, res.Flatten())
-	}
-	var resp struct {
-		IDs               []int64 `json:"ids"`
-		ScopeAuditWarning string  `json:"scope_audit_warning"`
-		OpenCellsForClass int     `json:"open_cells_for_class"`
-	}
-	if err := json.Unmarshal([]byte(res.Flatten()), &resp); err != nil {
-		t.Fatalf("unmarshal record_fact response: %v (%s)", err, res.Flatten())
-	}
-	if len(resp.IDs) != 1 || resp.IDs[0] != 99 {
-		t.Fatalf("ids = %v, want [99]", resp.IDs)
-	}
-	if !strings.Contains(resp.ScopeAuditWarning, "negation_scope=local_only") || resp.OpenCellsForClass != 2 {
-		t.Fatalf("unexpected response: %+v", resp)
-	}
-
-	// Clean fact produces no metadata mutation and no warning field.
-	cleanSummary := "GET /api/v1/items?sort= tested with single-quote payload; returned 400 validation error"
-	cleanAudit := tools.auditFactNegation(cleanSummary)
-	if cleanAudit.Result.Overbroad || cleanAudit.Warning != "" {
-		t.Fatalf("clean fact unexpectedly flagged: %+v", cleanAudit)
-	}
-	cleanPayload := map[string]any{"summary": cleanSummary}
-	applyFactNegationAudit(cleanPayload, cleanAudit)
-	if _, hasScope := cleanPayload["negation_scope"]; hasScope {
-		t.Fatalf("clean payload unexpectedly gained negation_scope: %+v", cleanPayload)
-	}
-	cleanRes, err := formatRecordFactResult(true, []int64{100}, nil, nil, 0)
-	if err != nil || cleanRes.IsError || strings.Contains(cleanRes.Flatten(), "scope_audit_warning") {
-		t.Fatalf("clean batch response unexpected: err=%v isErr=%v out=%s", err, cleanRes.IsError, cleanRes.Flatten())
-	}
-	cleanSingle, err := formatRecordFactResult(false, []int64{100}, nil, nil, 0)
-	if err != nil || cleanSingle.IsError || cleanSingle.Flatten() != "fact recorded: 100" {
-		t.Fatalf("clean single response changed: %q", cleanSingle.Flatten())
-	}
-}
-
-func TestRecordFactNegationAuditEndToEnd(t *testing.T) {
-	ts := guardTaskStore(t)
-	tools := NewToolSet(ts, "worker")
-	tools.frontierSummaryFn = func(int64) (*db.CoverageFrontierReport, error) {
-		return db.BuildFrontierSummary(db.TaskModeCoverage, "web_api", []string{"injection", "business_logic"}, []db.FrontierCell{
-			{Surface: "https://app.example.com/checkout", RiskArea: "business_logic", State: db.FrontierStateUntested},
-			{Surface: "https://app.example.com/search", RiskArea: "injection", State: db.FrontierStateUntested},
-		}, db.MaxFrontierCellsPerTask), nil
-	}
-
-	tool := tools.recordFact()
-
-	// Overbroad universal negation fact: succeeds (non-blocking), preserves original
-	// summary, tags payload metadata, and returns scope_audit_warning + open_cells_for_class.
-	overbroadSummary := "no race condition exists on this target"
-	res := callGuardTool(t, tool, `{"facts":[{"outcome":"negative","summary":"no race condition exists on this target","detail":"tested POST /checkout once"}]}`)
-	if res.IsError {
-		t.Fatalf("record_fact must remain non-blocking for overbroad negation: %s", res.Flatten())
-	}
-	var out struct {
-		IDs               []int64 `json:"ids"`
-		ScopeAuditWarning string  `json:"scope_audit_warning"`
-		OpenCellsForClass int     `json:"open_cells_for_class"`
-	}
-	if err := json.Unmarshal([]byte(res.Flatten()), &out); err != nil {
-		t.Fatalf("unmarshal record_fact output: %v (%s)", err, res.Flatten())
-	}
-	if len(out.IDs) != 1 || out.IDs[0] <= 0 {
-		t.Fatalf("expected persisted fact id, got %+v", out)
-	}
-	if !strings.Contains(out.ScopeAuditWarning, "negation_scope=local_only") || !strings.Contains(out.ScopeAuditWarning, "1 open cell(s) for race_condition") {
-		t.Fatalf("unexpected scope_audit_warning: %q", out.ScopeAuditWarning)
-	}
-	if out.OpenCellsForClass != 1 {
-		t.Fatalf("open_cells_for_class = %d, want 1", out.OpenCellsForClass)
-	}
-
-	node, err := ts.GetNode(out.IDs[0])
-	if err != nil || node == nil {
-		t.Fatalf("GetNode(%d): %v", out.IDs[0], err)
-	}
-	var stored map[string]any
-	if err := json.Unmarshal(node.Payload, &stored); err != nil {
-		t.Fatalf("unmarshal stored payload: %v", err)
-	}
-	if stored["summary"] != overbroadSummary {
-		t.Fatalf("stored summary modified: got %v want %q", stored["summary"], overbroadSummary)
-	}
-	if stored["negation_scope"] != negationScopeLocalOnly || stored["negation_risk_class"] != "race_condition" {
-		t.Fatalf("stored payload missing negation metadata: %+v", stored)
-	}
-	cf := compactFact(node)
-	if cf["negation_scope"] != negationScopeLocalOnly || cf["negation_risk_class"] != "race_condition" {
-		t.Fatalf("compactFact missing negation metadata: %+v", cf)
-	}
-
-	// Narrowly scoped local observation: no scope_audit_warning and no negation_scope metadata.
-	scopedRes := callGuardTool(t, tool, `{"facts":[{"outcome":"negative","summary":"POST /wifi_settings tested with 10 concurrent requests; returned 429 rate limit","observation_scope":{"path":"/wifi_settings","method":"POST","actor":"user_a","status_code":429}}]}`)
-	if scopedRes.IsError {
-		t.Fatalf("scoped record_fact failed: %s", scopedRes.Flatten())
-	}
-	if strings.Contains(scopedRes.Flatten(), "scope_audit_warning") {
-		t.Fatalf("scoped fact must not emit scope_audit_warning: %s", scopedRes.Flatten())
-	}
-}
-
 func TestAuditNegationClaimProtectionPolarityPassiveNotObservedAndClauseRiskClass(t *testing.T) {
 	t.Parallel()
 
@@ -469,22 +298,5 @@ func TestAuditNegationClaimProtectionPolarityPassiveNotObservedAndClauseRiskClas
 	}
 	if got := AuditNegationClaim("Confirmed SQL injection on /login; no vulnerabilities found anywhere"); !got.Overbroad || got.RiskClass != "" {
 		t.Fatalf("generic no-vulns clause should not borrow sqli from earlier finding, got %+v", got)
-	}
-
-	// Verify open frontier cell count uses the negative clause's class (ssrf=1, not sqli=2).
-	openFrontier := db.BuildFrontierSummary(db.TaskModeCoverage, "web_api", []string{"injection", "ssrf"}, []db.FrontierCell{
-		{Surface: "https://api.example.com/login", RiskArea: "injection", State: db.FrontierStateUntested},
-		{Surface: "https://api.example.com/search", RiskArea: "sqli", State: db.FrontierStateRunning},
-		{Surface: "https://api.example.com/webhook", RiskArea: "ssrf", State: db.FrontierStateUntested},
-	}, db.MaxFrontierCellsPerTask)
-	tools := &ToolSet{
-		taskID: 42,
-		frontierSummaryFn: func(int64) (*db.CoverageFrontierReport, error) {
-			return openFrontier, nil
-		},
-	}
-	audit := tools.auditFactNegation("Confirmed SQL injection; no SSRF anywhere")
-	if !audit.Result.Overbroad || audit.Result.RiskClass != "ssrf" || audit.OpenCellsForClass != 1 {
-		t.Fatalf("auditFactNegation = %+v, want overbroad ssrf with 1 open cell", audit)
 	}
 }

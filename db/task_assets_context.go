@@ -1,7 +1,5 @@
 package db
 
-import "strconv"
-
 // directTaskContextCTE is the current task plus exactly its explicitly related
 // source tasks. It is deliberately non-recursive.
 const directTaskContextCTE = `
@@ -128,34 +126,6 @@ const contextICPMatch = `FROM scope_rows ts JOIN assets a ON (
   )
   WHERE ts.kind='icp' AND EXISTS (SELECT 1 FROM scope_rows WHERE kind='icp')`
 
-const contextCoverageCTE = directTaskContextCTE + `,
-scope_rows AS (
-  SELECT ts.*
-  FROM task_scope ts
-  JOIN context_tasks ctx ON ctx.task_id=ts.task_id
-  WHERE ` + declaredScopeFilter + `
-),
-` + contextDomainRowsDeclaredCTE + `,
-` + coverageScopeMatches + `,
-target AS (
-  SELECT a.id, a.type, a.label
-  FROM scope_matches a
-	UNION
-	SELECT a.id, a.type,
-	       COALESCE(a.url, a.domain, a.ip, a.app_name, a.root_domain, '') AS label
-	FROM assets a
-	JOIN exploration_anchors ea ON ea.asset_id=a.id
-	JOIN exploration_nodes en ON en.id=ea.node_id AND en.kind='fact'
-	JOIN context_tasks ctx ON ctx.exploration_id=en.exploration_id
-),
-tested AS (
-  SELECT DISTINCT ea.asset_id
-  FROM exploration_anchors ea
-  JOIN exploration_nodes en ON en.id=ea.node_id AND en.kind='fact'
-  JOIN assets a ON a.id=ea.asset_id
-  JOIN context_tasks ctx ON ctx.exploration_id=en.exploration_id
-)`
-
 // scopeTargetCTE selects every asset that BELONGS to the current task's (and its
 // direct source tasks') operator-approved scope — membership, not literal value:
 // a root_domain scope pulls in every subdomain / service / endpoint whose own
@@ -234,52 +204,6 @@ ORDER BY CASE WHEN ts.task_id=$1 THEN 0 ELSE 1 END, ts.id`, taskID)
 		out = append(out, scope)
 	}
 	return out, rows.Err()
-}
-
-// TaskCoverageWithSources computes one coverage view over the union of the
-// current task and its direct sources: source scopes and fact-anchored assets
-// extend the denominator, while fact anchors count as tested. Auto scope rows
-// count only under a declared domain or IP root (declaredScopeFilter), and an
-// intent anchor alone (insert_assets, asset_ids) no longer adds an asset. No
-// row is copied.
-func (s *AssetStore) TaskCoverageWithSources(taskID int64) (*Coverage, error) {
-	cov := &Coverage{ByType: []CoverageByType{}}
-	_ = s.db.QueryRow(`WITH `+directTaskContextCTE+`
-SELECT count(*) FROM task_scope ts JOIN context_tasks ctx ON ctx.task_id=ts.task_id`, taskID).Scan(&cov.ScopeRows)
-	return s.readCoverage(cov, `WITH `+contextCoverageCTE+`
-SELECT target.type, count(*) AS total,
-       count(*) FILTER (WHERE target.id IN (SELECT asset_id FROM tested)) AS tested
-FROM target GROUP BY target.type ORDER BY target.type`, taskID)
-}
-
-// ListUntestedAssetsWithSources is the direct-source-aware backlog query used
-// by inherited tasks. Source fact anchors remove assets from the backlog.
-func (s *AssetStore) ListUntestedAssetsWithSources(taskID int64, typ string, limit, offset int) ([]CoverageAsset, int, error) {
-	if limit <= 0 {
-		limit = 10
-	}
-	if offset < 0 {
-		offset = 0
-	}
-	typeFilter := ""
-	args := []any{taskID}
-	if typ != "" {
-		typeFilter = " AND target.type = $2"
-		args = append(args, typ)
-	}
-	var total int
-	if err := s.db.QueryRow(`WITH `+contextCoverageCTE+`
-SELECT count(*) FROM target WHERE target.id NOT IN (SELECT asset_id FROM tested)`+typeFilter, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	pageArgs := append(append([]any{}, args...), limit, offset)
-	limitPosition := strconv.Itoa(len(args) + 1)
-	offsetPosition := strconv.Itoa(len(args) + 2)
-	out, err := queryList(s.db, scanCoverageAsset, `WITH `+contextCoverageCTE+`
-SELECT target.id, target.type, target.label FROM target
-WHERE target.id NOT IN (SELECT asset_id FROM tested)`+typeFilter+`
-ORDER BY target.id LIMIT $`+limitPosition+` OFFSET $`+offsetPosition, pageArgs...)
-	return out, total, err
 }
 
 // HostsByTaskWithSources resolves exact HTTP host candidates from assets that

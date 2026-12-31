@@ -81,17 +81,6 @@ func TestPlannerLookupFactOnly(t *testing.T) {
 	}
 }
 
-func TestCTFModeSkipsTheCompletenessGate(t *testing.T) {
-	d, task, s, _ := gateTask(t, "gate-ctf.test", 3)
-	overview, _ := plannerOverviewData(t.Context(), NewToolSet(s, "planner"))
-	if veto, _ := (&Planner{}).evaluateFrontierCompletenessGate(WithCTFMode(t.Context()), task.ID, d.Assets(), s, overview, nil, nil, nil); veto != nil {
-		t.Fatalf("a ctf task is held: %+v", veto)
-	}
-	if veto, _ := (&Planner{}).evaluateFrontierCompletenessGate(t.Context(), task.ID, d.Assets(), s, overview, nil, nil, nil); veto == nil {
-		t.Fatal("a goal task with uncovered routes is not held")
-	}
-}
-
 // No reporter runs on a ctf task, so nothing tells the agent to wait for one. The
 // proof a goal needs is the same.
 func TestCTFModeFindingWithoutReporter(t *testing.T) {

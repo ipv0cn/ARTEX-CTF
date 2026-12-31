@@ -471,7 +471,7 @@ func (t *Traffic) observeRecon(taskID, callToken string, rq requestView, rs resp
 	case v.stop > 0:
 		text := fmt.Sprintf("[ARTEX not-found storm] The last %d answers of %s were \"not found\" on varied paths, without one new route, so ARTEX stopped this command.", v.stop, shown)
 		for _, token := range v.calls {
-			g.stopCall(taskID, token, host, text+advice)
+			g.StopCall(taskID, token, host, text+advice)
 		}
 	case v.notice > 0:
 		g.addNote(taskID, callToken, "storm "+host,

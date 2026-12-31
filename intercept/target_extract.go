@@ -34,8 +34,8 @@ var noTargetTools = strSet(
 	"add_hint", "add_intent", "upsert_hypothesis", "record_capability", "steer_work", "kill_work",
 	"set_goals", "set_constraints", "list_goals", "prove_goal", "goal_met",
 	"insert_assets", "add_task_scope", "list_assets",
-	"list_untested_assets", "report_finding", "record_fact",
-	"save_task_credential", "list_task_credentials", "ingest_bbot", "ingest_scan_output", "ingest_android_surface", "ingest_source_surface", "record_coverage",
+	"report_finding", "record_fact",
+	"save_task_credential", "list_task_credentials", "ingest_bbot", "ingest_scan_output", "ingest_android_surface", "ingest_source_surface",
 	"ingest_binary_surface",
 	// taxonomy lookup: the input is an id or a keyword, never a connection
 	"knowledge_lookup",

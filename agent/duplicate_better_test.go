@@ -130,9 +130,8 @@ func TestBindDuplicateTrafficReusesCommittedImprovementBinding(t *testing.T) {
 	}
 }
 
-// Both ways to recognise a duplicate, the fingerprint and the triage model,
-// compare it with the finding, and reuse its committed binding without calling
-// BindForTask a second time.
+// A duplicate recognised by its fingerprint is compared with the finding, and
+// reuses its committed binding without calling BindForTask a second time.
 func TestDuplicateReportsAreComparedWithTheFinding(t *testing.T) {
 	d := testDB(t)
 	t.Cleanup(func() { _ = d.Close() })
@@ -158,15 +157,11 @@ func TestDuplicateReportsAreComparedWithTheFinding(t *testing.T) {
 	ts.SetFindingRecorder(rec)
 	refs := `,"evidence":"dump of users","traffic_refs":[{"traffic_id":"x-1","role":"proof"}]}`
 	byFingerprint := callGuardTool(t, ts.addFinding(), `{"vulnclass":"sqli","severity":"high","name":"Again","summary":"SQL injection on https://target.lab.local/api/login?user=x"`+refs).Flatten()
-	ts.SetTriageClient(dupTriageClient{target: id})
-	byModel := callGuardTool(t, ts.addFinding(), `{"vulnclass":"sqli","severity":"high","name":"Sign-in SQL injection","summary":"The sign-in form is injectable"`+refs).Flatten()
-	for name, text := range map[string]string{"fingerprint": byFingerprint, "triage_confidence": byModel} {
-		if !strings.Contains(text, name) || !strings.Contains(text, `"duplicate_status":"DUP_BETTER"`) || !strings.Contains(text, `"better":["proof_traffic"]`) ||
-			!strings.Contains(text, `"traffic_refs_status":"bound_to_existing_finding"`) || !strings.Contains(text, "duplicate_not_registered") {
-			t.Errorf("%s: %s", name, text)
-		}
+	if !strings.Contains(byFingerprint, "fingerprint") || !strings.Contains(byFingerprint, `"duplicate_status":"DUP_BETTER"`) || !strings.Contains(byFingerprint, `"better":["proof_traffic"]`) ||
+		!strings.Contains(byFingerprint, `"traffic_refs_status":"bound_to_existing_finding"`) || !strings.Contains(byFingerprint, "duplicate_not_registered") {
+		t.Errorf("fingerprint: %s", byFingerprint)
 	}
-	if len(rec.compared) != 2 || rec.compared[0] != id || rec.compared[1] != id || rec.evidence[1] != "dump of users" || len(rec.ids) != 0 {
+	if len(rec.compared) != 1 || rec.compared[0] != id || rec.evidence[0] != "dump of users" || len(rec.ids) != 0 {
 		t.Fatalf("recorder calls: %+v", rec)
 	}
 	if n := len(findingNodes(t, ts)); n != 1 {

@@ -1037,12 +1037,10 @@ func (t *Traffic) stopping() bool {
 }
 func (t *Traffic) DB() *sql.DB { return t.db }
 
-// sink is the go-mitmproxy addon that records completed exchanges, and paces
-// the requests of client connections marked for pacing (see pace.go).
+// sink is the go-mitmproxy addon that records completed exchanges.
 type sink struct {
 	mproxy.BaseAddon
 	t       *Traffic
-	paced   sync.Map // ClientConn.Id of a marked connection -> struct{}
 	streams sync.Map // *mproxy.Flow of a live WebSocket/SSE stream -> *streamState (stream.go)
 	bypass  sync.Map // flowKey of a replay flow bypassing rewrite rules -> struct{}
 }
@@ -1315,13 +1313,6 @@ func (t *Traffic) recordViewsWithPolicy(rq requestView, rs responseView, lines [
 	}
 	if job != nil {
 		t.ftsq.add(*job)
-	}
-	if g := t.bashLoopGuardIfSet(); g != nil && id != "" && taskID != "" && callToken != "" {
-		if rewritten, _ := appliedRules(lines); rewritten {
-			g.ResetEndpoint(taskID, callToken, rq.method, rq.url)
-		} else if !t.relaxedTask(taskID) {
-			g.observeRecorded(id, taskID, callToken, rq, rs, durationMs)
-		}
 	}
 	if rewritten, _ := appliedRules(lines); id != "" && !rewritten {
 		t.observeRecon(taskID, callToken, rq, rs)

@@ -1109,7 +1109,7 @@ func TestGitDiffSurface(t *testing.T) {
 		for i := range 2 {
 			out = diffOut{}
 			f.runDiff(in, backend, &out)
-			if out.Error != "" || out.Ingested["already_ingested"] != (i == 1) || len(backend.facts) != 1 || len(backend.frontier) == 0 {
+			if out.Error != "" || out.Ingested["already_ingested"] != (i == 1) || len(backend.facts) != 1 {
 				t.Errorf("%s, call %d: %v %q, %d facts", name, i, out.Ingested, out.Error, len(backend.facts))
 			}
 		}

@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { DreamerSettings } from "@/components/dreamer-settings";
 import { StatusBadge } from "@/components/status-badge";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -56,7 +55,6 @@ import { initialTaskDetailState, taskDetailReducer } from "./_state/task-detail.
 import { initTaskLLMControlState, type TaskLLMDraft, taskLLMControlReducer } from "./_state/task-llm-control.reducer";
 import { AssetsTab } from "./_tabs/assets-tab";
 import { BroadcastTab } from "./_tabs/broadcast-tab";
-import { CoverageGraphTab } from "./_tabs/coverage-graph-tab";
 import { CredentialsTab } from "./_tabs/credentials-tab";
 import { FindingsTab } from "./_tabs/findings-tab";
 import { GraphTab } from "./_tabs/graph-tab";
@@ -71,12 +69,10 @@ const TABS = [
   { value: "overview", label: "Overview" },
   { value: "graph", label: "Exploration graph" },
   { value: "broadcast", label: "Broadcast" },
-  { value: "dreamer", label: "Dreamer" },
   { value: "findings", label: "Findings" },
   { value: "retests", label: "Retests" },
   { value: "assets", label: "Test assets" },
   { value: "credentials", label: "Credentials" },
-  { value: "coverage", label: "Asset coverage" },
   { value: "intercept", label: "Interception approval" },
   { value: "report", label: "Report" },
 ];
@@ -557,9 +553,6 @@ function TaskDetailInner() {
         <TabsContent value="broadcast" className="mt-0">
           <BroadcastTab taskId={id} />
         </TabsContent>
-        <TabsContent value="dreamer" className="mt-0">
-          <DreamerSettings key={id} taskId={id} />
-        </TabsContent>
         <TabsContent value="findings" className="mt-0">
           <FindingsTab taskId={id} />
         </TabsContent>
@@ -571,9 +564,6 @@ function TaskDetailInner() {
         </TabsContent>
         <TabsContent value="credentials" className="mt-0">
           <CredentialsTab taskId={id} />
-        </TabsContent>
-        <TabsContent value="coverage" className="mt-0">
-          <CoverageGraphTab taskId={id} coverageEnabled={task?.coverage_enabled !== false} />
         </TabsContent>
         <TabsContent value="intercept" className="mt-0">
           <InterceptTab taskId={id} />

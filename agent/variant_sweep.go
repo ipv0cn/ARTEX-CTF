@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -19,12 +20,40 @@ import (
 // left out: it is already one finding for the whole host (finding_systemic.go).
 
 const (
-	variantSweepPrefix     = "variant_sweep_"
-	variantSweepOtherClass = "other" // a class findingPowers does not know
-	variantSweepPriority   = 40      // below every chain
-	maxVariantSweeps       = 3
-	maxVariantSiblings     = 5
+	variantSweepPrefix       = "variant_sweep_"
+	variantSweepOtherClass   = "other" // a class findingPowers does not know
+	variantSweepPriority     = 40      // below every chain
+	maxVariantSweeps         = 3
+	maxVariantSiblings       = 5
+	variantSweepMaxEndpoints = 250
 )
+
+var staticAssetExtensions = map[string]bool{
+	".css": true, ".js": true, ".mjs": true, ".cjs": true, ".map": true,
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".svg": true,
+	".ico": true, ".webp": true, ".avif": true, ".bmp": true, ".woff": true,
+	".woff2": true, ".ttf": true, ".eot": true, ".otf": true, ".mp4": true,
+	".webm": true, ".mp3": true, ".wav": true,
+}
+
+// isStaticNonAppPath reports a static asset path (not an application route).
+func isStaticNonAppPath(route string) bool {
+	r := strings.ToLower(strings.TrimSpace(route))
+	if r == "" {
+		return true
+	}
+	switch r {
+	case "/favicon.ico", "/robots.txt", "/sitemap.xml", "/manifest.json", "/site.webmanifest":
+		return true
+	}
+	for _, prefix := range []string{"/static/", "/assets/", "/_next/static/", "/public/static/", "/dist/assets/"} {
+		if strings.HasPrefix(r, prefix) {
+			return true
+		}
+	}
+	ext := strings.ToLower(path.Ext(r))
+	return staticAssetExtensions[ext]
+}
 
 // sweepRoute is a recorded endpoint in the form the sweep compares.
 type sweepRoute struct {
@@ -46,7 +75,7 @@ func collectSweepRoutes(as *db.AssetStore, taskID int64) []sweepRoute {
 	if as == nil || taskID <= 0 {
 		return nil
 	}
-	assets, err := as.QueryDSLInScope("", "endpoint", taskID, frontierGateMaxEndpoints, 0)
+	assets, err := as.QueryDSLInScope("", "endpoint", taskID, variantSweepMaxEndpoints, 0)
 	if err != nil {
 		slog.Warn("[chains] endpoints not read for the variant sweep", "task", taskID, "err", err)
 		return nil

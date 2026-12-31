@@ -45,8 +45,6 @@ func TestPutSettingsRejectsBeforeWrite(t *testing.T) {
 		name string
 		body string
 	}{
-		{"noise profile with bad triage threshold", `{"noise_profile":"quiet","triage_min_confidence":2}`},
-		{"noise profile with negative triage profile", `{"noise_profile":"quiet","triage_profile_id":-1}`},
 		{"noise profile with bad retention", `{"noise_profile":"quiet","traffic_retention_days":-1}`},
 		{"retention with zero workers", `{"traffic_retention_days":7,"workers":0}`},
 		{"noise profile with negative workers", `{"noise_profile":"quiet","workers":-1}`},
@@ -177,14 +175,14 @@ func TestPutSettingsStoreFailureChangesNothing(t *testing.T) {
 	t.Cleanup(func() { egress.SetProfile(prev) })
 	off, _ := egress.ProfileByName("off")
 	const body = `{"traffic_retention_days":7,"noise_profile":"quiet","constraints_inject_planner":false,
-		"constraints_inject_worker":false,"triage_min_confidence":0.9,"triage_profile_id":0,"noa_compaction":true,
+		"constraints_inject_worker":false,
 		"workers":8,"task_concurrency_enabled":true,"task_concurrency_limit":2,"python_interpreter":"/opt/python3",
 		"llm_pool_enabled":true,"llm_pool_bind_fallback":true,"agent_traffic_binding":false,
 		"traffic_capture":true,"web_search_enabled":true,"web_search_backend":"tavily"}`
 
 	for _, key := range []string{
 		settingTrafficRetentionDays, settingNoiseProfile, settingConstraintsInjectPlanner, settingConstraintsInjectWorker,
-		settingTriageMinConfidence, settingTriageProfile, settingNoaCompaction, settingWorkers, settingConcurrencyLimit,
+		settingWorkers, settingConcurrencyLimit,
 		settingConcurrencyOn, settingPythonInterp, settingLLMPoolOn, settingLLMPoolBindFallback,
 		settingAgentTrafficBinding, settingTrafficCapture, settingWebSearchOn, settingWebSearchBackend,
 	} {

@@ -103,7 +103,6 @@ func TestCreateTaskCTFDefaults(t *testing.T) {
 	}{
 		"unset":         {TaskCreateOptions{}, TaskModeGoal, true, true},
 		"goal":          {TaskCreateOptions{TaskMode: "goal"}, TaskModeGoal, true, true},
-		"coverage":      {TaskCreateOptions{TaskMode: "coverage"}, TaskModeCoverage, true, true},
 		"ctf":           {TaskCreateOptions{TaskMode: " CTF "}, TaskModeCTF, false, false},
 		"ctf, both on":  {TaskCreateOptions{TaskMode: "ctf", CoverageEnabled: &on, PlanQuietMode: &on}, TaskModeCTF, true, true},
 		"goal, all off": {TaskCreateOptions{CoverageEnabled: &off, PlanQuietMode: &off}, TaskModeGoal, false, false},

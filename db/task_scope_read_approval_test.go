@@ -1,7 +1,6 @@
 package db
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -14,7 +13,6 @@ import (
 func TestAgentScopeDoesNotGrantReadsUntilOperatorApproved(t *testing.T) {
 	d, assets := testSetup(t)
 	t.Cleanup(func() { d.Close() })
-	ctx := context.Background()
 
 	task, err := d.CreateTask("scope read approval", "goal", nil, 0, 0)
 	if err != nil {
@@ -67,9 +65,5 @@ func TestAgentScopeDoesNotGrantReadsUntilOperatorApproved(t *testing.T) {
 		t.Fatal(err)
 	} else if len(byID) != 1 || byID[0].ID != assetID {
 		t.Fatalf("operator-approved scope did not surface asset %d by id: %+v", assetID, byID)
-	}
-	// TaskLessons must keep working for a task with no company scope at all.
-	if _, err := d.TaskLessons(ctx, task.ID, 8); err != nil {
-		t.Fatalf("TaskLessons on an unscoped task: %v", err)
 	}
 }

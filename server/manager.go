@@ -82,7 +82,6 @@ type Task struct {
 	TargetGuard          *guard.Guard           `json:"-"` // planner and main-agent hooks: target gate only
 	notify               chan struct{}
 	seedGrace            atomic.Pointer[seedGrace] // window of the last seed run, open or closed
-	branches             atomic.Pointer[int]       // hypothesis_branches of the launch options once read, -1 = not set
 	lifecycleMu          sync.RWMutex
 	// lifecycleGen counts lifecycle commits (updateLifecycle calls). The
 	// planner gate reads the persisted task row outside taskStateMu, then
@@ -387,7 +386,6 @@ type Manager struct {
 	traffic     *traffic.Traffic       // process-wide recording proxy (may be nil)
 	enrich      *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
 	interceptor *intercept.Interceptor // user-configured tool-call interception rules
-	stagnation  *stagnationLink        // traffic stagnation detector (stagnation.go); set once by NewManager
 	oob         *oobLink               // opt-in task-scoped OOB callback listener (oob.go); nil while off
 	engine      atomic.Pointer[Engine] // running engine, set by NewEngine
 
@@ -499,22 +497,9 @@ const (
 	// Task concurrency cap: switch + limit. Off by default; when on the default limit is 5 (see defaultConcurrencyLimit).
 	settingConcurrencyOn    = "task_concurrency_enabled"
 	settingConcurrencyLimit = "task_concurrency_limit"
-	// Experimental: noa model-driven context compaction (norma v0.4.0). Off by default —
-	// when on, the four agent kinds wired into the platform (planner/worker/main
-	// agent/chat) have context compaction taken over by noa, replacing the built-in compaction. Read once per run; toggling affects only runs started afterwards.
-	settingNoaCompaction = "noa_compaction"
 	// Target noise profile (off|quiet|balanced|aggressive). When stored it wins over
 	// ARTEX_NOISE_PROFILE, which stays the fallback; applied at startup and on PUT.
 	settingNoiseProfile = "noise_profile"
-	// settingTriageProfile names an llm_profiles row that serves the decision-model
-	// (/v1/systemone) contract: the triage client for closed-list judgements such as
-	// the duplicate check in report_finding. Empty or 0 = triage off (main model
-	// decides, exactly as before). See server/triage.go.
-	settingTriageProfile = "triage_profile_id"
-	// settingTriageMinConfidence is the suppression threshold for a duplicate answer
-	// (0..1, empty = 0.5). Confidence on true duplicates moves with the question's
-	// width, so this is a knob rather than a constant.
-	settingTriageMinConfidence = "triage_min_confidence"
 	// defaultWebSearchBackend is used when web search is on but no backend was picked.
 	defaultWebSearchBackend = "ddgs"
 	// deepSeekWebSearchBackend borrows the active LLM profile instead of its own
@@ -775,7 +760,6 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	// proxy (via m.ProxyAddr, which honors the traffic-capture toggle).
 	m.trafficOn = boolSettingOrFailClosed(pg, settingTrafficCapture, defaultTrafficCapture)
 	if m.traffic != nil {
-		m.traffic.BashLoopGuard().SetCaptureEnabled(m.trafficOn)
 		m.traffic.SetTaskLogins(taskLogins(pg))
 		m.traffic.SetRelaxedTasks(m.ctfTask)
 		m.traffic.SetPolicyStart(m.constraintPolicyStart)
@@ -804,7 +788,6 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	// Reconcile the seeded browser MCP with the persisted capture state, so a
 	// restart with capture already on keeps Playwright routed through the proxy.
 	m.syncBrowserMCPProxy()
-	m.startStagnation()
 	return m, nil
 }
 
@@ -830,13 +813,6 @@ func (m *Manager) constraintPolicyStart(taskID string) pgdb.ConstraintPolicySnap
 // is saved even when that step failed.
 func (m *Manager) SetTrafficEnabled(on bool) (browserSync string, err error) {
 	return m.saveSettings(context.Background(), settingsUpdate{trafficCapture: &on})
-}
-
-// NoaCompactionEnabled reports whether the experimental noa context-compression
-// mechanism is on (off by default; settings.noa_compaction). Read per agent run via the
-// injected resolver, so a toggle takes effect on the next run without rebuild.
-func (m *Manager) NoaCompactionEnabled() bool {
-	return m.pg.GetBool(settingNoaCompaction, false)
 }
 
 // LLMPoolEnabled reports whether LLM failover ("round-robin") is on (off by default;
@@ -1004,9 +980,6 @@ func (m *Manager) saveSettings(ctx context.Context, u settingsUpdate) (browserSy
 	}
 	m.mu.Lock()
 	setIfPresent(&m.trafficOn, u.trafficCapture)
-	if u.trafficCapture != nil && m.traffic != nil {
-		m.traffic.BashLoopGuard().SetCaptureEnabled(*u.trafficCapture)
-	}
 	setIfPresent(&m.webSearchOn, u.webSearchOn)
 	setIfPresent(&m.webSearchBackend, u.webSearchBackend)
 	setIfPresent(&m.braveKey, u.braveKey)
@@ -1382,9 +1355,6 @@ func (m *Manager) UpdateProxyPoolEntry(id int64, edit pgdb.ProxyPoolEdit) (pgdb.
 }
 
 func (m *Manager) Close() error {
-	if m.stagnation != nil {
-		m.stagnation.stop()
-	}
 	if m.oob != nil {
 		m.oob.close()
 	}
@@ -1781,9 +1751,6 @@ func (m *Manager) LoadExisting() []*Task {
 		t := m.taskFromPG(pt)
 		m.tasks[id] = t
 		loaded = append(loaded, t)
-		if m.stagnation != nil {
-			m.stagnation.markStartupTask(id)
-		}
 	}
 	if m.active == "" {
 		var newest *Task
@@ -1968,11 +1935,6 @@ func (m *Manager) ApplyTaskAdmission(id, expectedStatus, status string, queued b
 		}
 		if err != nil {
 			return err
-		}
-		// Reviving a terminal task restarts coverage epochs atomically with the
-		// status transition so a failed reset can never resume stale epoch bounds.
-		if err := pgdb.ResetCoverageEpochsTx(tx, n); err != nil {
-			return fmt.Errorf("reset coverage epochs for task %s: %w", id, err)
 		}
 		if err := tx.Commit(); err != nil {
 			return err
@@ -2195,7 +2157,6 @@ func (m *Manager) SetTaskStatusGuarded(id, status, endReason string) (won bool, 
 		})
 	}
 	m.mu.Unlock()
-	m.extractLessons(n)
 	m.notifyTerminal(id)
 	return true, nil
 }
@@ -2229,7 +2190,6 @@ func (m *Manager) SetTaskStatus(id, status string) error {
 	}
 	m.mu.Unlock()
 	if pgdb.IsTerminal(status) {
-		m.extractLessons(n)
 		m.notifyTerminal(id)
 	}
 	return nil
@@ -2262,7 +2222,6 @@ func (m *Manager) CompleteTaskIfGoalsSettled(id string) (bool, error) {
 		})
 	}
 	m.mu.Unlock()
-	m.extractLessons(n)
 	m.notifyTerminal(id)
 	return true, nil
 }
@@ -2293,19 +2252,8 @@ func (m *Manager) SettleTaskTerminal(id string, met bool, endReason string) (str
 		})
 	}
 	m.mu.Unlock()
-	m.extractLessons(n)
 	m.notifyTerminal(id)
 	return status, true, nil
-}
-
-// extractLessons derives RSI candidate lessons from a task that just reached a
-// terminal status. It is best-effort: a lesson failure must never fail a status
-// update. The extraction is idempotent (evidence unique key), so a restart or a
-// manual backfill cannot inflate support.
-func (m *Manager) extractLessons(taskID int64) {
-	if _, err := m.pg.ExtractLessonsForTask(context.Background(), taskID); err != nil {
-		log.Printf("[rsi] lesson extraction failed for task %d: %v", taskID, err)
-	}
 }
 
 // DeleteTask removes a task and optionally its related global data. Traffic has
@@ -2413,7 +2361,6 @@ func rollbackTaskDelete(cause error, trafficStage *traffic.HostDeleteStage, file
 }
 
 func (m *Manager) forgetTask(id string, numericID int64) {
-	agent.DropRaceBatches(numericID)
 	if m.oob != nil {
 		m.oob.store.ReleaseTask(strconv.FormatInt(numericID, 10))
 	}
@@ -2854,7 +2801,7 @@ func (t *Task) drainTriggersIfNoOOB(done int) bool {
 		if done < 0 {
 			return false
 		}
-		if ev.Kind == "oob_callback" || ev.Kind == "approval" || (ev.Kind == "hint" && ev.HintOrigin == "target_health") {
+		if ev.Kind == "oob_callback" || ev.Kind == "approval" {
 			return false
 		}
 	}
@@ -2889,23 +2836,6 @@ func (t *Task) NotifyHint(origin string, texts []string) {
 		t.endSeedGrace()
 	}
 	t.notifyHint(origin, texts, false)
-}
-
-// NotifyTransientHealthHint records a target-health warning that reached the
-// planner trigger text without being persisted as an exploration graph node,
-// retaining the outage identity so a replayed warning can be dropped after
-// recovery or a newer outage.
-func (t *Task) NotifyTransientHealthHint(origin string, texts []string, taskID, host string, outage uint64) {
-	if len(texts) == 0 {
-		return
-	}
-	t.trigMu.Lock()
-	t.pendingTriggers = append(t.pendingTriggers, agent.TriggerEvent{
-		Kind: "hint", Hints: texts, HintOrigin: origin, HintTransient: true,
-		HealthTaskID: taskID, HealthHost: host, HealthOutage: outage,
-	})
-	t.trigMu.Unlock()
-	t.Notify()
 }
 
 func (t *Task) notifyHint(origin string, texts []string, transient bool) {

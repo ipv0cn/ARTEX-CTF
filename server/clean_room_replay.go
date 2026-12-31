@@ -139,7 +139,7 @@ func (s *Server) runCleanRoomReplay(ctx context.Context, retestID, conversationI
 	if list.Version != record.EvidenceVersion {
 		return nil, nil, errors.New("the evidence changed")
 	}
-	baselines, proofs, err := s.replayExchanges(f, list.Bindings)
+	baselines, proofs, err := s.replayExchanges(list.Bindings)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -154,15 +154,13 @@ func (s *Server) runCleanRoomReplay(ctx context.Context, retestID, conversationI
 		}
 		replies = append(replies, reply)
 	}
-	return record.Quotes, replies, judgeReplay(f, record.Quotes, replies)
+	return record.Quotes, replies, judgeReplay(record.Quotes, replies)
 }
 
 // replayExchanges picks the bound exchanges that are sent again. Every one of
-// them has to be suitable, and the recorded answers have to show the effect of
-// the claimed class: if they do not, answers like them will not either, and
-// nothing is sent.
-func (s *Server) replayExchanges(f *db.DBFinding, bindings []db.FindingTrafficBinding) (baselines, proofs []replayExchange, err error) {
-	var recorded []agent.ImpactExchange
+// them has to be suitable. (The impact oracle that used to require the recorded
+// answers to show the claimed effect was removed.)
+func (s *Server) replayExchanges(bindings []db.FindingTrafficBinding) (baselines, proofs []replayExchange, err error) {
 	for _, b := range bindings {
 		into := &proofs
 		switch b.Role {
@@ -179,18 +177,13 @@ func (s *Server) replayExchanges(f *db.DBFinding, bindings []db.FindingTrafficBi
 		if err != nil {
 			return nil, nil, err
 		}
-		answer, err := s.recordedAnswer(x.snap)
-		if err != nil {
+		if _, err := s.recordedAnswer(x.snap); err != nil {
 			return nil, nil, err
 		}
 		*into = append(*into, x)
-		recorded = append(recorded, x.impact(x.snap.SourceTrafficID, answer))
 	}
 	if len(baselines) == 0 || len(proofs) == 0 {
 		return nil, nil, errors.New("a baseline and a proof exchange are needed")
-	}
-	if _, shown := agent.ImpactShown(f.VulnClass, f.Name, recorded); !shown {
-		return nil, nil, errors.New("the recorded answers alone do not show the claimed effect")
 	}
 	return baselines, proofs, nil
 }
@@ -223,7 +216,7 @@ func newReplayExchange(b db.FindingTrafficBinding) (replayExchange, error) {
 	if len(start) != 3 || start[0] != x.snap.Method || start[1] != x.url.RequestURI() || start[2] != "HTTP/1.1" && !strings.HasPrefix(start[2], "HTTP/2") {
 		return x, errors.New("a request line cannot be sent as it was recorded")
 	}
-	request := x.impact("", traffic.AccessAnswer{}).AccessExchange
+	request := x.accessExchange()
 	credentials, _ := traffic.SplitAccessHeaders(headers)
 	if refusal, mutates := traffic.AccessReplayRefusal(request, credentials); refusal != "" || mutates {
 		return x, errors.New("a request may change something or carries a credential in its URL")
@@ -297,10 +290,10 @@ func replayActs(v traffic.RequestValue) bool {
 	return true
 }
 
-// impact is the exchange as the impact check reads it, with the given answer.
-func (x replayExchange) impact(id string, answer traffic.AccessAnswer) agent.ImpactExchange {
+// accessExchange is the request of the snapshot as the traffic helpers read it.
+func (x replayExchange) accessExchange() traffic.AccessExchange {
 	_, headers, _ := replayHead(x.snap.ReqHead)
-	return agent.ImpactExchange{Role: x.role, AccessExchange: traffic.AccessExchange{ID: id, Method: x.snap.Method, URL: x.snap.URL, Headers: headers, Answer: answer}}
+	return traffic.AccessExchange{Method: x.snap.Method, URL: x.snap.URL, Headers: headers}
 }
 
 // replayHead splits a stored head into its first line and its headers. ok is
@@ -348,11 +341,6 @@ func (s *Server) replayAllowed(ctx context.Context, tid int64, x replayExchange,
 		return errors.New("the task is gone")
 	}
 	host, port := x.endpoint()
-	if s.m.stagnation != nil {
-		if bans, _ := s.m.stagnation.health.Bans(taskID); (&banHold{bans: bans}).banned(host, port) {
-			return errors.New("the host has banned the task")
-		}
-	}
 	// Free-text prohibitions can only be interpreted by the clean-room session.
 	// Replay is allowed past a deny constraint only when trustworthy
 	// request-start provenance proves the committed prohibition already
@@ -425,7 +413,7 @@ func (s *Server) sendReplay(ctx context.Context, tid int64, owner string, x repl
 	}
 	taskID := strconv.FormatInt(tid, 10)
 	host, port := x.endpoint()
-	dial, _, ok := s.targetProbeDialPinned(ctx, traffic.TargetHealthEvent{TaskID: taskID, Host: net.JoinHostPort(host, strconv.Itoa(port)), Scheme: x.url.Scheme})
+	dial, _, ok := s.targetProbeDialPinned(ctx, taskID, net.JoinHostPort(host, strconv.Itoa(port)), x.url.Scheme)
 	if !ok {
 		return replayReply{}, errors.New("the target cannot be reached the way the task may")
 	}
@@ -511,15 +499,13 @@ func (r *replayReply) read(res wire.RawHTTPResult) error {
 
 // judgeReplay compares the fresh answers. The last one is the first baseline,
 // sent a second time after the proofs.
-func judgeReplay(f *db.DBFinding, quotes []string, replies []replayReply) error {
+func judgeReplay(quotes []string, replies []replayReply) error {
 	page := func(r replayReply) traffic.ProbePage { return traffic.NewProbePage(r.answer, "", "") }
 	if !traffic.NewProbeBaseline(page(replies[0]), page(replies[len(replies)-1])).Stable {
 		return errors.New("the baseline changes by itself")
 	}
 	var proofs []boundBody
-	var cited []agent.ImpactExchange
 	for _, r := range replies {
-		cited = append(cited, r.impact(r.id, r.answer))
 		if r.role != "baseline" {
 			claim := classifyBoundBody(db.TrafficEvidenceSnapshot{URL: r.snap.URL, Status: r.answer.Status, ContentType: r.snap.ContentType}, r.body)
 			r.body.claimOnly, r.body.outputs, r.body.restrictOutput = claim.note, claim.outputs, claim.restrictOutput
@@ -534,9 +520,6 @@ func judgeReplay(f *db.DBFinding, quotes []string, replies []replayReply) error 
 	}
 	if status, _ := assessBoundQuotes(quotes, proofs); status != db.VerificationVerified {
 		return errors.New("a quote is not in the fresh proof")
-	}
-	if _, shown := agent.ImpactShown(f.VulnClass, f.Name, cited); !shown {
-		return errors.New("the fresh answers do not show the claimed effect")
 	}
 	return nil
 }

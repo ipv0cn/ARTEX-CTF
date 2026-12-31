@@ -44,7 +44,8 @@ func TestEngineReconWiring(t *testing.T) {
 	t.Cleanup(target.Close)
 
 	m := &Manager{traffic: tr}
-	f := newStagnationFixture(t, m, "7")
+	e := NewEngine(m)
+	start := func(intent int64) { e.registerWorkForTask("7", intent, func(error) {}) }
 	n := 0
 	// sweep sends 50 requests in one Bash call of intent 41 and returns what is
 	// added to its result.
@@ -68,29 +69,29 @@ func TestEngineReconWiring(t *testing.T) {
 		}
 		return call.Finish()
 	}
-	f.start(41)
+	start(41)
 	if text := sweep(); text != "" {
 		t.Fatalf("50 answers are told: %q", text)
 	}
-	f.start(41)
+	start(41)
 	if text := sweep(); text != "" {
 		t.Fatalf("an intent that starts keeps its old run: %q", text)
 	}
 	if text := sweep(); !strings.Contains(text, "[ARTEX not-found storm] 60 answers") {
 		t.Fatalf("100 answers of one intent add %q", text)
 	}
-	f.start(41)
+	start(41)
 	if text := sweep(); text != "" {
 		t.Fatalf("a new run is told after 50 answers: %q", text)
 	}
-	f.e.detachWork(41)
+	e.detachWork(41)
 	if text := sweep(); text != "" {
 		t.Fatalf("an intent that ended keeps its run: %q", text)
 	}
 
 	ts := agent.NewToolSet(nil, "work#1")
 	ts.SetTaskID(7)
-	ctx := f.e.withTaskSandbox(t.Context(), "7")
+	ctx := e.withTaskSandbox(t.Context(), "7")
 	for _, tool := range ts.WorkerTools() {
 		if tool.Name() != "task_brief" {
 			continue

@@ -228,7 +228,7 @@ func TestRuntimeEgressOwnProxyDialOpensRequest(t *testing.T) {
 	ic, res, rec := pgDialGate(t, d)
 	scope := taskScope(t, d, ic, time.Minute)
 	ctx := WithRuntimeEgress(WithTargetScope(context.Background(), scope))
-	proxy := sandbox.ProxyName(scope.TaskID)
+	proxy := sandbox.EgressProxyHost(scope.TaskID)
 	res.set(proxy, "172.29.0.2")
 
 	_, err := PinnedDialer("WebFetch", true)(ctx, "tcp", proxy+":3128")

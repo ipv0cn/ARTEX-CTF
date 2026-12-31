@@ -328,9 +328,6 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 
 			var results []result
 			var errs []errEntry
-			// Batch frontier seeding after the asset loop so multi-asset inserts
-			// filter by declared scope and use normalized stored labels in one pass.
-			frontierAssetIDs := make([]int64, 0, len(a.Assets))
 
 			// Interception rules = global ∪ task-level block; allow rules = task-level allow.
 			// Fail closed: a rule-load error must not evaluate as an empty set (allow all).
@@ -525,15 +522,6 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 					_ = t.as.AddAutoScopeWithReason(taskID, typ, notPlatformEndpoint(item.Domain),
 						notPlatformEndpoint(item.URL), notPlatformEndpoint(svcIP),
 						insertAssetsScopeReason(typ, id, t.ownerNode))
-					if taskID > 0 && !t.coverageDisabled {
-						frontierAssetIDs = append(frontierAssetIDs, id)
-					}
-				}
-			}
-			var frontierSeedErr string
-			if len(frontierAssetIDs) > 0 {
-				if _, _, seedErr := t.as.SeedFrontierAssetsInDeclaredScope(taskID, frontierAssetIDs); seedErr != nil {
-					frontierSeedErr = seedErr.Error()
 				}
 			}
 
@@ -544,28 +532,25 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 				"results": results,
 				"errors":  errs,
 			}
-			if frontierSeedErr != "" {
-				resp["frontier_seed_error"] = frontierSeedErr
-			}
 			return jsonResult(resp)
 		},
 	)
 }
 
 // taskScopeLabel is the honest description of task_scope while the RoE is not back:
-// it drives coverage and asset filters, and nothing enforces it on tool calls.
+// it drives asset filters, and nothing enforces it on tool calls.
 const taskScopeLabel = "coverage scope, not enforced"
 
-// addTaskScope lets the plan agent add test scope to THE CURRENT TASK — the coverage
-// denominator (coverage scope, not enforced). Worker discoveries are auto-scoped
-// (precise host) by insertAssets; this tool is for DELIBERATELY WIDENING: pull a whole
-// root domain into scope, or add a specific subdomain / ip.
+// addTaskScope lets the plan agent add test scope to THE CURRENT TASK (coverage
+// scope, not enforced). Worker discoveries are auto-scoped (precise host) by
+// insertAssets; this tool is for DELIBERATELY WIDENING: pull a whole root domain
+// into scope, or add a specific subdomain / ip.
 func (t *ToolSet) addTaskScope() actool.CoreTool {
 	return writeTool(
 		"add_task_scope",
-		"Add test scope to [this task] — "+taskScopeLabel+": it is the denominator of asset test coverage; this tool does not grant network access. In Docker mode the proxy enforces operator-approved scope; use network_access for a network approval request.\n"+
+		"Add test scope to [this task] — "+taskScopeLabel+": it drives the asset queries and scope filters; this tool does not grant network access. In Docker mode the proxy enforces operator-approved scope; use network_access for a network approval request.\n"+
 			"Supported kinds: root_domain (a whole root domain, including all subdomains) / subdomain (a single precise subdomain) / ip / cidr / icp / keyword / app (an Android package id declared as the APK surface coverage root; app scope never grants network egress).\n"+
-			"Note: hosts a worker touches one by one are [automatically] added to the scope by the system (precise subdomains), but they count toward coverage and list_untested_assets only under a declared domain or IP root (a root_domain/subdomain/ip/cidr goal target or scope added here or manually; an icp/keyword entry is not such a root); this tool is for [deliberate widening] — pulling in a whole root domain, or adding a specific subdomain/IP.\n"+
+			"Note: hosts a worker touches one by one are [automatically] added to the scope by the system (precise subdomains), but they count toward asset queries only under a declared domain or IP root (a root_domain/subdomain/ip/cidr goal target or scope added here or manually; an icp/keyword entry is not such a root); this tool is for [deliberate widening] — pulling in a whole root domain, or adding a specific subdomain/IP.\n"+
 			"value: for root_domain/subdomain pass a domain; for ip/cidr pass an IP or range; for icp/keyword pass an ICP number or keyword; for app pass the Android package id (e.g. com.example.app).\n"+
 			"Always give reason explaining the basis (auditable). Use the entries array for multiple entries.",
 		obj(map[string]any{
@@ -661,46 +646,6 @@ func (t *ToolSet) addTaskScope() actool.CoreTool {
 	)
 }
 
-// listUntestedAssets lets the plan agent pull the current + directly inherited
-// scope's not-yet-tested assets on demand (filter by type, paginated).
-func (t *ToolSet) listUntestedAssets() actool.CoreTool {
-	return readTool(
-		"list_untested_assets",
-		"Query the assets inside the scope of [this task and directly related tasks] that haven't been covered by fact anchors yet (related scopes are read-only; it informs your own judgment about supplementary testing — it doesn't decide for you).\n"+
-			"Optional filter by asset type: root_domain/subdomain/service/app/endpoint/ip.\n"+
-			"Pagination: page starts at 1, page_size defaults to 10. Returns {assets:[{id,type,label}], total, page, page_size}. Only available in a task context.",
-		obj(map[string]any{
-			"type":      str("asset type filter (optional): root_domain/subdomain/service/app/endpoint/ip"),
-			"page":      intp("page number, starting at 1 (default 1)"),
-			"page_size": intp("entries per page (default 10, max 100)"),
-		}),
-		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
-			if t.as == nil {
-				return actool.Errorf("list_untested_assets is not enabled: AssetStore is not initialized"), nil
-			}
-			if t.taskID <= 0 || t.ts == nil {
-				return actool.Errorf("list_untested_assets requires a task context"), nil
-			}
-			var a struct {
-				Type     string `json:"type"`
-				Page     int    `json:"page"`
-				PageSize int    `json:"page_size"`
-			}
-			_ = json.Unmarshal(in, &a)
-			a.Page = clampToolPage(a.Page)
-			a.PageSize = clampToolLimit(a.PageSize, 10)
-			offset := (a.Page - 1) * a.PageSize
-			assets, total, err := t.as.ListUntestedAssetsWithSources(t.taskID, strings.TrimSpace(a.Type), a.PageSize, offset)
-			if err != nil {
-				return actool.Errorf(err.Error()), nil
-			}
-			return jsonResult(map[string]any{
-				"assets": assets, "total": total, "page": a.Page, "page_size": a.PageSize,
-			})
-		},
-	)
-}
-
 // listAssets lets an agent query the asset table.
 func (t *ToolSet) listAssets() actool.CoreTool {
 	return readTool(
@@ -765,8 +710,6 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// avoid reporting the same finding twice.
 		t.listFindings(),
 		t.addFinding(), t.recordFact(),
-		// coverage ledger (coverage-only: dropped when coverage_enabled=false).
-		t.recordCoverage(),
 		// asset management (handlers guard nil store internally).
 		t.insertAssets(), t.listAssets(),
 		// bbot output by path: in-scope assets via insert_assets, the rest as
@@ -838,9 +781,6 @@ func (t *ToolSet) MainAgentTools() []actool.CoreTool {
 		t.insertAssets(), t.listAssets(),
 		t.addFinding(), t.recordFact(),
 		t.addTaskScope(),
-		// list_untested_assets: query untested assets in this task's scope on demand
-		// (by type + paginated), and decide on supplementary testing yourself.
-		t.listUntestedAssets(),
 	}
 }
 
@@ -848,20 +788,11 @@ func (t *ToolSet) MainAgentTools() []actool.CoreTool {
 // deduped by name (mainagent order wins). Used by the server to build a registry
 // for injecting domain tools into agents (Auto, custom) that don't own a per-task
 // ToolSet. The caller provides real stores; tools are callable at taskID=0 scope.
-//
-// The coverage-only tools are excluded: every instance here is task-less by
-// construction, so record_coverage/list_untested_assets can only answer
-// "requires a task context". Registering them would re-inject the tool into a
-// run whose own ToolSet deliberately dropped it (coverage_enabled=false). The
-// ghidra_* tools stay out for the same reason while no sidecar is configured.
 func (t *ToolSet) AllDomainTools() []actool.CoreTool {
 	seen := map[string]bool{}
 	var out []actool.CoreTool
 	all := append(append(t.MainAgentTools(), t.PlannerTools()...), t.WorkerTools()...)
 	for _, tool := range all {
-		if coverageOnlyTools[tool.Name()] {
-			continue
-		}
 		if !seen[tool.Name()] {
 			seen[tool.Name()] = true
 			out = append(out, tool)

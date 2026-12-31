@@ -89,10 +89,7 @@ func AugmentTools(ctx context.Context, agentKey string, base []actool.CoreTool) 
 		out = resolve(ctx, agentKey, out)
 	}
 	out = filterRunTools(ctx, out)
-	if !deferBuiltinTools(agentKey, out, &def) {
-		// Tool RAG (off by default): lexical projection of the bound list; only removes.
-		out = applyToolRAG(ctx, agentKey, out, def.Deferred, bm25Score)
-	}
+	deferBuiltinTools(agentKey, out, &def)
 	out, def.FindingGuidance = findingWorkflowTools(agentKey, out)
 	def.DNSLogGuidance = dnslogUnavailableGuidance
 	if hasResolvedTool(out, "dnslog") {

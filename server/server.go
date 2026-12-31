@@ -52,7 +52,6 @@ var BuildVersion = "dev"
 // Server exposes the ARTEX backend over a JSON HTTP API for the shadcn/ui
 // frontend.
 type Server struct {
-	dreamer       *dreamerService
 	dnslogService dnslogService
 	dnslogWG      sync.WaitGroup
 	dnslogCfgFn   func() (dnslogConfigValue, error) // optional test seam; nil reads DB setting
@@ -101,13 +100,6 @@ type Server struct {
 	modelLookupIP       func(ctx context.Context, host string) ([]netip.Addr, error)
 	modelDialContext    func(ctx context.Context, network, addr string) (net.Conn, error)
 	modelRootCAs        *x509.CertPool
-
-	// targetHealthProbe is the active TCP/HEAD liveness probe run before an
-	// unreachable escalation pauses a task; nil uses the task egress dialer.
-	targetHealthProbe func(context.Context, string, string, string) bool
-	// targetBanCheck sends the request that ends or renews a ban; nil uses the
-	// same dialer.
-	targetBanCheck func(context.Context, traffic.TargetHealthEvent) traffic.BanCheck
 
 	loginLimit     *loginLimiter  // per-IP attempt limit on POST /api/auth/login
 	pwdLimit       *loginLimiter  // attempt limit on POST /api/auth/change-password (IP + session token)
@@ -275,16 +267,8 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	if m != nil && m.pg != nil && m.traffic != nil {
 		m.pg.SetDecoyTrafficChecker(m.traffic.SuspectedDecoys)
 	}
-	if m != nil && m.pg != nil {
-		m.pg.SetPuctSignals(s.engine.taskPuctSignals)
-	}
 	s.engine.SetActivityHook(func(taskID string) { s.clearPausedSandboxSeen(taskID) })
 	s.engine.SetMirroredStopHook(s.cleanupMirroredStop, s.currentChatTurn)
-	if m != nil && m.stagnation != nil {
-		m.stagnation.setUnreachableHandler(func(ev traffic.TargetHealthEvent) {
-			s.pauseTaskForTargetHealth(ev)
-		})
-	}
 	s.llmHealth, s.llmHealthSync = newLLMHealthRegistry(ctx, m.pg)
 	rawMaxInFlight := os.Getenv("ARTEX_LLM_MAX_IN_FLIGHT_PER_PROFILE")
 	maxInFlight, ok := parseProfileMaxInFlight(rawMaxInFlight)
@@ -440,7 +424,6 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		go s.reconcileConcurrency()
 	}
 	s.startTaskArchiveWorker()
-	s.startDreamer()
 	s.startDNSLogWatcher()
 	s.wireTargetDecisions()
 	s.wireInterceptReviewer() // LLM fallback approval: commands that hit no interception rule go to the model for judgment
@@ -511,9 +494,6 @@ func (s *Server) restoreTaskRuntimes() {
 	// reload tasks persisted on disk so the task list survives a restart, and
 	// restore persisted paused state (so a task paused before restart stays paused).
 	for _, t := range m.LoadExisting() {
-		if m.stagnation != nil {
-			m.stagnation.markStartupTask(t.ID)
-		}
 		lifecycle := t.lifecycleSnapshot()
 		// clear stale 'running' intents from a prior crash/restart (no live worker
 		// owns them) so they re-claim instead of spinning forever in the UI.
@@ -646,9 +626,6 @@ func (s *Server) Wait(ctx context.Context) error {
 	go func() {
 		s.conversationWG.Wait()
 		s.archiveWG.Wait()
-		if s.dreamer != nil {
-			s.dreamer.wg.Wait()
-		}
 		s.dnslogWG.Wait()
 		close(done)
 	}()
@@ -934,7 +911,6 @@ func (s *Server) applyLLM(cfg agent.Config) error {
 	chat.SetGuard(s.chatGuard())
 	chat.SetNonStreaming(nonStreamingResolver(cfg))
 	chat.SetMaxTokens(maxTokensResolver(cfg))
-	chat.SetNoaEnabled(s.m.NoaCompactionEnabled)
 
 	// Publish the validated pool and cache together. A concurrent invalidation
 	// (e.g. deleting a profile) supersedes this snapshot.
@@ -1163,7 +1139,6 @@ func (s *Server) chatAgentForProfile(id int64) *agent.ChatAgent {
 	ca.SetGuard(s.chatGuard())
 	ca.SetNonStreaming(nonStreamingResolver(cfg))
 	ca.SetMaxTokens(maxTokensResolver(cfg))
-	ca.SetNoaEnabled(s.m.NoaCompactionEnabled) // experimental: noa context compaction (read per run)
 	return s.publishProfileChat(id, generation, ca)
 }
 
@@ -1246,13 +1221,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "PATCH /api/task-templates/{id}", perm.Authenticated, s.pgUpdateTaskTemplate)
 	s.handle(mux, "DELETE /api/task-templates/{id}", perm.Authenticated, s.pgDeleteTaskTemplate)
 	s.handle(mux, "GET /api/tasks/{id}", perm.Authenticated, s.getTask)
-	s.handle(mux, "GET /api/tasks/{id}/outcome", perm.Authenticated, s.taskOutcome)
 	s.handle(mux, "GET /api/tasks/{id}/egress", perm.Authenticated, s.taskEgress)
-	s.handle(mux, "GET /api/tasks/{id}/lessons", perm.Authenticated, s.taskLessons)
-	s.handle(mux, "GET /api/tasks/{id}/dreamer/candidates", perm.Authenticated, s.taskDreamerCandidates)
-	s.handle(mux, "GET /api/tasks/{id}/dreamer/settings", perm.Authenticated, s.taskDreamerSettings)
-	s.handle(mux, "PUT /api/tasks/{id}/dreamer/settings", perm.Authenticated, s.taskDreamerSettings)
-	s.handle(mux, "POST /api/tasks/{id}/lessons/extract", perm.Authenticated, s.extractTaskLessons)
 	s.handle(mux, "PATCH /api/tasks/{id}", perm.Authenticated, s.updateTaskMetadata)
 	s.handle(mux, "PATCH /api/tasks/{id}/category", perm.Authenticated, s.updateTaskCategory)
 	// task-level asset interception/allow rules
@@ -1275,10 +1244,6 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "POST /api/task-archives/restore/batch", perm.Authenticated, s.restoreTaskArchivesBatch)
 	s.handle(mux, "DELETE /api/task-archives/{id}", perm.Authenticated, s.queueTaskArchiveDelete)
 	s.handle(mux, "POST /api/task-archives/delete/batch", perm.Authenticated, s.deleteTaskArchivesBatch)
-	s.handle(mux, "GET /api/tasks/{id}/coverage", perm.Authenticated, s.taskCoverage)
-	s.handle(mux, "GET /api/tasks/{id}/coverage/frontier", perm.Authenticated, s.taskCoverageFrontier)
-	s.handle(mux, "POST /api/tasks/{id}/coverage/waive", perm.Authenticated, s.waiveTaskCoverageFrontier)
-	s.handle(mux, "GET /api/tasks/{id}/coverage-graph", perm.Authenticated, s.taskCoverageGraph)
 	s.handle(mux, "GET /api/tasks/{id}/asset-refs", perm.Authenticated, s.taskAssetRefs)
 	s.handle(mux, "POST /api/tasks/{id}/assets", perm.Authenticated, s.attachTaskAssets)
 	s.handle(mux, "DELETE /api/tasks/{id}/assets/{assetID}", perm.Authenticated, s.detachTaskAsset)
@@ -2359,9 +2324,6 @@ type createTaskReq struct {
 	// EscalationLLMProfileID: the LLM profile that takes over the task's workers, and single
 	// planning rounds, after repeated dead ends (stall escalation). Omitted = ARTEX_ESCALATION_LLM_PROFILE, 0 = off.
 	EscalationLLMProfileID *int64 `json:"escalation_llm_profile_id,omitempty"`
-	// HypothesisBranches: how many workers with different angles compete on a stuck
-	// objective, 2 or 3. Omitted = ARTEX_HYPOTHESIS_TOURNAMENT, 0 = off.
-	HypothesisBranches *int `json:"hypothesis_branches,omitempty"`
 	// BootstrapGraceSeconds: how long the seed intent works alone before its own writes
 	// wake the planner, 0 (default) to 600. It has no effect without seed_first_intent.
 	BootstrapGraceSeconds int      `json:"bootstrap_grace_seconds,omitempty"`
@@ -2405,10 +2367,6 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.BootstrapGraceSeconds < 0 || req.BootstrapGraceSeconds > db.MaxBootstrapGraceSeconds {
 		writeErr(w, 400, fmt.Sprintf("bootstrap_grace_seconds must be between 0 and %d", db.MaxBootstrapGraceSeconds))
-		return
-	}
-	if n := req.HypothesisBranches; n != nil && *n != 0 && (*n < db.MinBranches || *n > db.MaxBranches) {
-		writeErr(w, 400, fmt.Sprintf("hypothesis_branches must be 0 or between %d and %d", db.MinBranches, db.MaxBranches))
 		return
 	}
 	if err := goalGateCheck(req.Goal); err != nil {
@@ -2496,7 +2454,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		TargetGate:          req.TargetGate,
 		Turbo:               req.Turbo == nil || *req.Turbo,
 		TurboChangedBy:      s.approver(r), TurboClientIP: clientIP(r, s.trustedProxies),
-		Launch: db.TaskLaunchOptions{EscalationLLMProfileID: req.EscalationLLMProfileID, BootstrapGraceSeconds: req.BootstrapGraceSeconds, HypothesisBranches: req.HypothesisBranches},
+		Launch: db.TaskLaunchOptions{EscalationLLMProfileID: req.EscalationLLMProfileID, BootstrapGraceSeconds: req.BootstrapGraceSeconds},
 	}, finalizeTask)
 	if err != nil {
 		if errors.Is(err, db.ErrTaskCategoryInvalid) || errors.Is(err, db.ErrTaskCategoryNotFound) {
@@ -2941,67 +2899,6 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, 200, dto)
-}
-
-// taskCoverage returns a task's rough asset test coverage (denominator/tested/backlog).
-func (s *Server) taskCoverage(w http.ResponseWriter, r *http.Request) {
-	t, ok := s.m.Task(r.PathValue("id"))
-	if !ok {
-		writeErr(w, 404, "task not found")
-		return
-	}
-	as := s.m.Assets()
-	if as == nil {
-		writeErr(w, 503, "asset store not enabled")
-		return
-	}
-	// Asset coverage off → short-circuits {enabled:false}; the frontend hides the coverage card/progress accordingly.
-	if !t.CoverageEnabled {
-		writeJSON(w, 200, &db.Coverage{Enabled: false, ByType: []db.CoverageByType{}})
-		return
-	}
-	taskID, _ := strconv.ParseInt(t.ID, 10, 64)
-	cov, err := as.TaskCoverageWithSources(taskID)
-	if err != nil {
-		log.Printf("[coverage] coverage query failed for task %d: %v", taskID, err)
-		writeErr(w, 500, "coverage query failed")
-		return
-	}
-	cov.Enabled = true
-	if cov.CoverageLedger, err = as.CoverageLedger(taskID); err != nil {
-		log.Printf("[coverage] ledger query failed for task %d: %v", taskID, err)
-		writeErr(w, 500, "coverage ledger query failed")
-		return
-	}
-	if t.TaskMode == db.TaskModeCoverage {
-		_, _, _ = as.RefreshFrontierFromTaskAssets(taskID)
-		if frontier, ferr := as.CoverageFrontierSummary(taskID, 50); ferr == nil {
-			cov.Frontier = frontier
-		}
-	}
-	writeJSON(w, 200, cov)
-}
-
-// taskCoverageGraph returns the force-directed asset coverage graph for a task:
-// all in-scope assets (of every type) + the connecting root-domain nodes, each carrying tested/in_scope.
-func (s *Server) taskCoverageGraph(w http.ResponseWriter, r *http.Request) {
-	t, ok := s.m.Task(r.PathValue("id"))
-	if !ok {
-		writeErr(w, 404, "task not found")
-		return
-	}
-	as := s.m.Assets()
-	if as == nil {
-		writeErr(w, 503, "asset store not enabled")
-		return
-	}
-	taskID, _ := strconv.ParseInt(t.ID, 10, 64)
-	g, err := as.BuildCoverageGraph(taskID, t.ExpID)
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
-	writeJSON(w, 200, g)
 }
 
 // taskAssetRefs returns the intents / facts / findings in this task anchored to a
@@ -5068,8 +4965,6 @@ func (s *Server) settingsPayloadContext(ctx context.Context) map[string]any {
 		"traffic_capture":                  s.m.TrafficEnabled(),
 		"traffic_retention_days":           trafficRetentionDays(s.m.pg),
 		"agent_traffic_binding":            boolSettingOrFailClosed(s.m.pg, settingAgentTrafficBinding, defaultAgentTrafficBinding),
-		"triage_profile_id":                s.triageProfileID(),
-		"triage_min_confidence":            s.triageMinConfidence(),
 		"web_search_enabled":               on,
 		"web_search_backend":               backend,
 		"brave_key_set":                    strings.TrimSpace(braveKey) != "",
@@ -5095,9 +4990,6 @@ func (s *Server) settingsPayloadContext(ctx context.Context) map[string]any {
 		// operation-constraint injection scope (default both on): splices this task's allow/deny constraints into the matching agents' system prompts.
 		"constraints_inject_planner": s.constraintInjectPlanner(),
 		"constraints_inject_worker":  s.constraintInjectWorker(),
-		// Experimental: noa model-driven context compaction (default off). When on, noa takes over context
-		// compaction for the platform's four agent kinds, replacing built-in compaction; read once per run, applies to runs started afterwards.
-		"noa_compaction": s.m.NoaCompactionEnabled(),
 		// Effective target noise profile (off by default): the stored setting, else ARTEX_NOISE_PROFILE.
 		"noise_profile": egress.CurrentProfile().Name,
 	}
@@ -5149,16 +5041,6 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		// operation-constraint injection scope switches (default both on); take effect immediately (planner/worker read them every round), no agent rebuild needed.
 		ConstraintsInjectPlanner *bool `json:"constraints_inject_planner"`
 		ConstraintsInjectWorker  *bool `json:"constraints_inject_worker"`
-		// Triage profile: an llm_profiles row serving the decision-model (/v1/systemone)
-		// contract, used for closed-list judgements (report_finding dedup). 0/null-safe:
-		// omit = keep, 0 = off. Read per agent run, so it applies to runs started afterwards.
-		TriageProfileID *int64 `json:"triage_profile_id"`
-		// Suppression threshold for a duplicate answer (0..1). Lower catches more real
-		// duplicates and risks suppressing a distinct one; the caller is told to
-		// re-register in that case, which is what makes the low end affordable.
-		TriageMinConfidence *float64 `json:"triage_min_confidence"`
-		// Experimental: noa context compaction switch (default off); read per run, applies to runs started afterwards, no agent rebuild needed.
-		NoaCompaction *bool `json:"noa_compaction"`
 		// Target noise profile: off|quiet|balanced|aggressive; null = unchanged. Applies to the next request, no agent rebuild.
 		NoiseProfile *string `json:"noise_profile"`
 	}
@@ -5220,26 +5102,6 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Triage settings are checked before either is stored. A profile id that does
-	// not exist resolves to "off" at run time, which reads as a broken dedup rather
-	// than as a rejected setting; a threshold outside 0..1 is silently ignored by
-	// the agent. Reject both here instead of storing them.
-	if req.TriageProfileID != nil {
-		if *req.TriageProfileID < 0 {
-			writeErr(w, 400, "triage_profile_id must be >= 0 (0 turns the duplicate check off)")
-			return
-		}
-		if *req.TriageProfileID > 0 {
-			if p, err := s.m.pg.ProfileByID(*req.TriageProfileID); err != nil || p == nil {
-				writeErr(w, 400, fmt.Sprintf("triage_profile_id %d does not match any LLM profile", *req.TriageProfileID))
-				return
-			}
-		}
-	}
-	if req.TriageMinConfidence != nil && (*req.TriageMinConfidence < 0 || *req.TriageMinConfidence > 1) {
-		writeErr(w, 400, "triage_min_confidence must be between 0 and 1")
-		return
-	}
 	// A masked placeholder echoed back keeps the stored secret, like null.
 	req.BraveKey, req.TavilyKey, req.KeenableKey = keepIfMasked(req.BraveKey), keepIfMasked(req.TavilyKey), keepIfMasked(req.KeenableKey)
 	req.WebSearchProxy, req.GlobalProxy = keepIfMasked(req.WebSearchProxy), keepIfMasked(req.GlobalProxy)
@@ -5269,12 +5131,6 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	if req.TrafficRetentionDays != nil {
 		values[settingTrafficRetentionDays] = strconv.Itoa(*req.TrafficRetentionDays)
 	}
-	if req.TriageMinConfidence != nil {
-		values[settingTriageMinConfidence] = strconv.FormatFloat(*req.TriageMinConfidence, 'f', 3, 64)
-	}
-	if req.TriageProfileID != nil {
-		values[settingTriageProfile] = strconv.FormatInt(*req.TriageProfileID, 10)
-	}
 	if req.Workers != nil {
 		values[settingWorkers] = strconv.Itoa(*req.Workers)
 	}
@@ -5285,11 +5141,10 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		// Read per check, so no rebuild: it only changes what the next check fetches.
 		values[settingProxyCheckURL] = proxyCheckURL
 	}
-	// The constraint and noa switches are read per round or run, so they need no rebuild.
+	// The constraint switches are read per round, so they need no rebuild.
 	for key, v := range map[string]*bool{
 		settingConstraintsInjectPlanner: req.ConstraintsInjectPlanner,
 		settingConstraintsInjectWorker:  req.ConstraintsInjectWorker,
-		settingNoaCompaction:            req.NoaCompaction,
 		settingLLMPoolOn:                req.LLMPoolEnabled,
 		settingLLMPoolBindFallback:      req.LLMPoolBindFallback,
 		settingAgentTrafficBinding:      req.AgentTrafficBinding,
@@ -5317,9 +5172,6 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		writeErr(w, 500, err.Error())
 		return
-	}
-	if req.TriageMinConfidence != nil {
-		s.applyTriageThreshold()
 	}
 	if req.ConcurrencyEnabled != nil || req.ConcurrencyLimit != nil {
 		// Reconcile immediately: turning off releases all queued tasks, raising the cap backfills starts — no need to wait for the next tick.
@@ -5958,8 +5810,6 @@ func (s *Server) fallbackChat(t *Task, msg string) string {
 type reportStats interface {
 	CountsByType() (map[string]int, error)
 	CountsByTypeForTask(int64) (map[string]int, error)
-	CoverageLedger(int64) (*db.CoverageLedger, error)
-	CoverageResidual(int64) (*db.CoverageResidual, error)
 }
 
 func (s *Server) reportStatsStore() reportStats {
@@ -5984,28 +5834,13 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 	taskID, _ := strconv.ParseInt(t.ID, 10, 64)
 	// Same rule as the quality lookup below: a failed read says nothing about the
 	// task, and the deliverable is generated on demand, so a retry is always
-	// available. Rendering zeros would claim the task has no assets, and a missing
-	// ledger would claim it has no coverage gaps.
+	// available. Rendering zeros would claim the task has no assets.
 	stats := s.reportStatsStore()
 	counts, err := stats.CountsByTypeForTask(taskID)
 	if err != nil {
 		log.Printf("[report] task=%s asset counts: %v", t.ID, err)
 		writeErr(w, 500, "report unavailable: the asset count lookup failed, retry")
 		return
-	}
-	var ledger *db.CoverageLedger
-	var residual *db.CoverageResidual
-	if t.CoverageEnabled {
-		if ledger, err = stats.CoverageLedger(taskID); err != nil {
-			log.Printf("[report] task=%s coverage ledger: %v", t.ID, err)
-			writeErr(w, 500, "report unavailable: the coverage ledger lookup failed, retry")
-			return
-		}
-		if residual, err = stats.CoverageResidual(taskID); err != nil {
-			log.Printf("[report] task=%s coverage residual: %v", t.ID, err)
-			writeErr(w, 500, "report unavailable: the coverage frontier lookup failed, retry")
-			return
-		}
 	}
 	// The exploration node payload carries only name/summary/evidence/severity/
 	// vulnclass. Everything the report says about proof strength (poe level,
@@ -6029,8 +5864,8 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 	}
 	md := report.Markdown(report.Input{
 		Title: t.Description, Goal: t.Goal, GeneratedAt: time.Now(),
-		AssetCounts: counts, Findings: findings, Coverage: ledger,
-		Quality: quality, Residual: residual,
+		AssetCounts: counts, Findings: findings,
+		Quality: quality,
 	})
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.WriteHeader(200)

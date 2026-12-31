@@ -9,9 +9,7 @@ import { selectionReducer } from "@/lib/reducers/selection";
 import { setSlice } from "@/lib/reducers/slice";
 import { scopeKindSupportsPort } from "@/lib/scope-approval";
 import type {
-  CoverageFrontierReport,
   Finding,
-  FrontierCell,
   ModelTokenStat,
   Stats,
   Task,
@@ -21,31 +19,12 @@ import type {
   TaskScopeRow,
 } from "@/lib/types";
 
-export type TaskCoverage = {
-  enabled: boolean;
-  scope_rows: number;
-  denominator: number;
-  tested: number;
-  pct: number | null;
-  by_type: { type: string; total: number; tested: number }[];
-  gaps?: { kind: string; surface?: string; risk_area: string; vector?: string }[];
-  completeness?: { complete: boolean; state: string; caveat: string };
-  frontier?: CoverageFrontierReport;
-};
-
 /** Data refreshed by the 3s poll. */
 export type OverviewData = {
   task: Task | null;
   stats: Stats | null;
   intents: TaskNode[];
   findings: Finding[];
-  coverage: TaskCoverage | null;
-  frontier: CoverageFrontierReport | null;
-};
-
-export type FrontierWaiveEditor = {
-  cell: FrontierCell | null;
-  reason: string;
 };
 
 export type ScopeForm = { kind: TaskScopeRow["kind"]; value: string; port: string };
@@ -74,7 +53,7 @@ export type ConstraintsSection = {
 };
 
 /** Sections with an add/edit form whose requests share one busy flag and error line. */
-export type OverviewSection = "scope" | "goals" | "constraints" | "frontierWaive";
+export type OverviewSection = "scope" | "goals" | "constraints";
 
 export type OverviewTabState = {
   data: OverviewData;
@@ -85,7 +64,6 @@ export type OverviewTabState = {
   modelTokens: ModelTokenStat[];
   goals: GoalsSection;
   constraints: ConstraintsSection;
-  frontierWaive: FrontierWaiveEditor;
   /** Busy flag + last error of each section's add/save requests. */
   requests: Requests<OverviewSection>;
 };
@@ -93,12 +71,6 @@ export type OverviewTabState = {
 export type OverviewTabAction =
   | RequestAction<OverviewSection>
   | { type: "overviewLoaded"; task: Task; stats: Stats; intents: TaskNode[]; findings: Finding[] }
-  | { type: "coverageLoaded"; coverage: TaskCoverage }
-  | { type: "frontierLoaded"; frontier: CoverageFrontierReport | null }
-  | { type: "frontierWaiveOpened"; cell: FrontierCell }
-  | { type: "frontierWaiveReasonChanged"; reason: string }
-  | { type: "frontierWaiveClosed" }
-  | { type: "frontierWaived"; frontier: CoverageFrontierReport }
   | { type: "tokensLoaded"; models: ModelTokenStat[] }
   | { type: "rerunMarked"; key: string; on: boolean }
   | { type: "intentRerun"; id: string }
@@ -127,17 +99,14 @@ export type OverviewTabAction =
 
 const closedGoalEditor: GoalEditor = { id: null, text: "", vulnclass: "" };
 const closedConstraintEditor: ConstraintEditor = { id: null, text: "", kind: "deny" };
-const closedFrontierWaive: FrontierWaiveEditor = { cell: null, reason: "" };
-
 export const initialOverviewTabState: OverviewTabState = {
-  data: { task: null, stats: null, intents: [], findings: [], coverage: null, frontier: null },
+  data: { task: null, stats: null, intents: [], findings: [] },
   rerunning: new Set(),
   scope: { rows: [], form: { kind: "root_domain", value: "", port: "" } },
   modelTokens: [],
   goals: { items: [], form: { text: "", vulnclass: "" }, editor: closedGoalEditor },
   constraints: { items: [], form: { text: "", kind: "deny" }, editor: closedConstraintEditor },
-  frontierWaive: closedFrontierWaive,
-  requests: createRequests(["scope", "goals", "constraints", "frontierWaive"]),
+  requests: createRequests(["scope", "goals", "constraints"]),
 };
 
 export function overviewTabReducer(state: OverviewTabState, action: OverviewTabAction): OverviewTabState {
@@ -155,29 +124,6 @@ export function overviewTabReducer(state: OverviewTabState, action: OverviewTabA
           intents: action.intents,
           findings: action.findings,
         },
-      };
-    case "coverageLoaded":
-      return { ...state, data: { ...state.data, coverage: action.coverage } };
-    case "frontierLoaded":
-      return { ...state, data: { ...state.data, frontier: action.frontier } };
-    case "frontierWaiveOpened":
-      return {
-        ...state,
-        frontierWaive: { cell: action.cell, reason: "" },
-        requests: requestReducer<OverviewSection>(state.requests, {
-          type: "request/errorCleared",
-          key: "frontierWaive",
-        }),
-      };
-    case "frontierWaiveReasonChanged":
-      return { ...state, frontierWaive: { ...state.frontierWaive, reason: action.reason } };
-    case "frontierWaiveClosed":
-      return { ...state, frontierWaive: closedFrontierWaive };
-    case "frontierWaived":
-      return {
-        ...state,
-        data: { ...state.data, frontier: action.frontier },
-        frontierWaive: closedFrontierWaive,
       };
     case "tokensLoaded":
       return { ...state, modelTokens: action.models };

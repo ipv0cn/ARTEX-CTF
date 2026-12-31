@@ -150,7 +150,6 @@ type DB struct {
 	*sql.DB
 	decoyChecker atomic.Pointer[DecoyTrafficChecker]
 	constraints  constraintRevisionState
-	puctSignals  atomic.Pointer[func(taskID int64) []PuctSignal] // see SetPuctSignals
 }
 
 // SetDecoyTrafficChecker registers the traffic-backed decoy checker used when

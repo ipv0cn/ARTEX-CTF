@@ -45,7 +45,7 @@ func augmentForDefer(t *testing.T, agentKey string, base []actool.CoreTool) ([]s
 	SetToolResolve(func(_ context.Context, _ string, in []actool.CoreTool) []actool.CoreTool {
 		return slices.DeleteFunc(slices.Clone(in), func(t actool.CoreTool) bool { return t.Name() == "cve_lookup" })
 	})
-	out, def, cleanup := AugmentTools(WithToolQuery(t.Context(), ragQuery), agentKey, base)
+	out, def, cleanup := AugmentTools(t.Context(), agentKey, base)
 	cleanup()
 	if deferred[:3][2] != "" || global[:2][1] != "" {
 		t.Error("the slices of the augment hook were written to")
@@ -68,7 +68,6 @@ func TestDeferredBuiltinTools(t *testing.T) {
 	} {
 		t.Run(tc.agentKey+" "+tc.env, func(t *testing.T) {
 			t.Setenv("ARTEX_DEFERRED_BUILTIN_TOOLS", tc.env)
-			t.Setenv(toolRAGEnv, "")
 			names, def := augmentForDefer(t, tc.agentKey, base)
 			// A deferred tool stays in the list: the harness needs it to run the call.
 			if !slices.Equal(names, bound) {
@@ -115,29 +114,6 @@ func TestDeferredBuiltinToolsWithoutAugment(t *testing.T) {
 	cleanup()
 	if system, _ := deferredSystem("SYS", def); len(def.Deferred) != 0 || strings.Contains(strings.Join(system, ""), "Specialised built-in tools") {
 		t.Fatalf("deferred %v with nothing to defer, system prompt %q", def.Deferred, system)
-	}
-}
-
-// The projection picks tools by the words of the intent, which would make the
-// list of the workers differ again.
-func TestDeferredBuiltinToolsReplaceToolRAGForTheWorker(t *testing.T) {
-	t.Setenv(toolRAGEnv, "on")
-	t.Setenv(toolRAGTopKEnv, "1")
-	for _, tc := range []struct {
-		env, agentKey string
-		base          []actool.CoreTool
-		projected     bool
-	}{
-		{"", "worker", deferTestTools(), true},
-		{"on", "worker", deferTestTools(), false},
-		{"on", "worker", ragCatalog(25), false}, // nothing to defer
-		{"on", "planner", deferTestTools(), true},
-	} {
-		t.Setenv("ARTEX_DEFERRED_BUILTIN_TOOLS", tc.env)
-		names, _ := augmentForDefer(t, tc.agentKey, tc.base)
-		if projected := !slices.Contains(names, "filler_07"); projected != tc.projected {
-			t.Errorf("%s with %q, %d tools: projected = %v, want %v", tc.agentKey, tc.env, len(tc.base), projected, tc.projected)
-		}
 	}
 }
 
@@ -214,7 +190,6 @@ func TestDeferredBuiltinTargetBearingVerifiersAndOperatorSpoof(t *testing.T) {
 func TestDeferredBuiltinSchemaByteReduction(t *testing.T) {
 	ctx := WithWireRecorder(t.Context(), stubDeferredWireRecorder{})
 	tsx := NewToolSet(nil, "worker")
-	tsx.SetCoverageEnabled(true)
 	workDir := t.TempDir()
 
 	waveCTools := []string{
@@ -225,7 +200,7 @@ func TestDeferredBuiltinSchemaByteReduction(t *testing.T) {
 	}
 	coreDailyDrivers := []string{
 		"Bash", "RawHTTP", "RaceHTTP", "WebFetch", "Read", "Write", "Edit", "LS", "Grep",
-		"record_fact", "report_finding", "insert_assets", "record_coverage",
+		"record_fact", "report_finding", "insert_assets",
 		"traffic_signals", "traffic_search", "traffic_get",
 	}
 
@@ -239,7 +214,7 @@ func TestDeferredBuiltinSchemaByteReduction(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ARTEX_GHIDRA_URL", tc.ghidraURL)
-			base := append(tsx.DropUnconfiguredGhidraTools(tsx.DropCoverageTools(tsx.WorkerTools())), traffic.SeedToolMetas()...)
+			base := append(tsx.DropUnconfiguredGhidraTools(tsx.WorkerTools()), traffic.SeedToolMetas()...)
 			base = withWireTools(ctx, tsx, base)
 			base = withProtocolVerifiers(ctx, tsx, base)
 			base = append(base, workerDefaultTools(workDir)...)

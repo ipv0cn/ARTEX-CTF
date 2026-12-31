@@ -316,7 +316,7 @@ func TestReconMemoryIsBounded(t *testing.T) {
 }
 
 func TestBashNotesOncePerKey(t *testing.T) {
-	g := newBashLoopGuard(3)
+	g := NewBashLoopGuard()
 	call := g.BeginBashCallForIntent("7", 1, nil)
 	for _, n := range []struct{ task, token, key, text string }{
 		{"7", call.Token(), "a", "first"}, {"7", call.Token(), "a", "again"}, {"7", call.Token(), "b", "second"},

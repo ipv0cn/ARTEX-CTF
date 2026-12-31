@@ -22,7 +22,6 @@ const (
 	reassessmentMaxAlternatives     = 3
 	reassessmentMaxLeads            = 3
 	reassessmentMaxBytes            = 800
-	reassessmentFrontierFetchLimit  = 25
 )
 
 const (
@@ -56,7 +55,6 @@ type ReassessmentInput struct {
 	Debriefs       map[int64]*Debrief
 	ParentsOf      map[int64][]int64
 	YieldsOf       map[int64][]int64
-	FrontierCells  []db.FrontierCell
 	ViewIncomplete bool
 }
 
@@ -377,21 +375,16 @@ func detectSingleRouteFixation(window []reassessmentIntentEntry, in Reassessment
 		}
 	}
 
-	orthogonal := selectOrthogonalFrontierCells(in.FrontierCells, best.sig, reassessmentMaxAlternatives)
 	directive := fmt.Sprintf("Reassess hypothesis: %d unproductive attempts on this route/vector; pause this angle, review falsified claims, and pivot to a distinct surface, actor, or vulnerability class.", len(best.unproductive))
-	if len(orthogonal) > 0 {
-		directive = fmt.Sprintf("Reassess hypothesis: %d unproductive attempts on this route/vector; pause this angle, review falsified claims, and pivot to an orthogonal open frontier cell.", len(best.unproductive))
-	}
 
 	return &HypothesisReassessment{
-		Mode:               reassessmentModeSingleRouteFixation,
-		Host:               sanitizeReassessmentText(best.sig.Host, 80),
-		Route:              sanitizeReassessmentText(best.sig.Route, 80),
-		Vector:             sanitizeReassessmentText(best.sig.Vector, 40),
-		Attempts:           len(best.unproductive),
-		FalsifiedClaims:    claims,
-		OrthogonalFrontier: orthogonal,
-		Directive:          directive,
+		Mode:            reassessmentModeSingleRouteFixation,
+		Host:            sanitizeReassessmentText(best.sig.Host, 80),
+		Route:           sanitizeReassessmentText(best.sig.Route, 80),
+		Vector:          sanitizeReassessmentText(best.sig.Vector, 40),
+		Attempts:        len(best.unproductive),
+		FalsifiedClaims: claims,
+		Directive:       directive,
 	}
 }
 
@@ -626,113 +619,6 @@ func isDebriefLeadPursued(
 		}
 	}
 	return false
-}
-
-func selectOrthogonalFrontierCells(cells []db.FrontierCell, fixated intentSignature, limit int) []string {
-	if len(cells) == 0 || limit <= 0 {
-		return nil
-	}
-	type rankedCell struct {
-		score int
-		label string
-	}
-	var ranked []rankedCell
-	seen := map[string]bool{}
-	for _, c := range cells {
-		if strings.ToLower(strings.TrimSpace(c.State)) != db.FrontierStateUntested {
-			continue
-		}
-		cellHost := extractFirstHost(c.Surface)
-		if cellHost == "" {
-			cellHost = normalizeChainHost(c.Surface)
-		}
-		cellRoute := extractRouteFromText(c.Surface)
-		cellVector := classifyVectorFamily(c.RiskArea + " " + c.Vector)
-		if cellVector == "" {
-			cellVector = normalizeMetadataVector(c.RiskArea)
-		}
-
-		sameHost := fixated.Host == "" || cellHost == "" || cellHost == fixated.Host
-		sameRoute := fixated.Route != "" && cellRoute != "" && cellRoute == fixated.Route
-		sameVector := fixated.Vector != "" && cellVector != "" && cellVector == fixated.Vector
-
-		// Skip cells that match the fixated (host, route/vector) angle.
-		if sameHost {
-			if fixated.Route != "" && sameRoute && (fixated.Vector == "" || cellVector == "" || sameVector) {
-				continue
-			}
-			if fixated.Route == "" && sameVector {
-				continue
-			}
-		}
-
-		// Rank orthogonal cells: prefer non-stalled cells that differ in both
-		// risk class and route/surface, then different risk class, then different route.
-		score := 0
-		if !c.Stalled && c.StagnationCount == 0 {
-			score += 10
-		}
-		if !sameVector && cellVector != "" {
-			score += 4
-		}
-		if !sameRoute && cellRoute != "" {
-			score += 3
-		}
-		if !sameHost && cellHost != "" {
-			score += 1
-		}
-
-		label := formatCompactFrontierCell(c)
-		if label == "" {
-			continue
-		}
-		dedup := strings.ToLower(label)
-		if seen[dedup] {
-			continue
-		}
-		seen[dedup] = true
-		ranked = append(ranked, rankedCell{score: score, label: label})
-	}
-	if len(ranked) == 0 {
-		return nil
-	}
-	sort.Slice(ranked, func(i, j int) bool {
-		if ranked[i].score != ranked[j].score {
-			return ranked[i].score > ranked[j].score
-		}
-		return ranked[i].label < ranked[j].label
-	})
-	if len(ranked) > limit {
-		ranked = ranked[:limit]
-	}
-	out := make([]string, len(ranked))
-	for i, r := range ranked {
-		out[i] = r.label
-	}
-	return out
-}
-
-func formatCompactFrontierCell(c db.FrontierCell) string {
-	risk := sanitizeReassessmentText(c.RiskArea, 32)
-	surf := sanitizeReassessmentText(c.Surface, 64)
-	if risk == "" && surf == "" {
-		return ""
-	}
-	base := risk
-	if surf != "" {
-		if base != "" {
-			base += " @ " + surf
-		} else {
-			base = surf
-		}
-	}
-	if vec := sanitizeReassessmentText(c.Vector, 24); vec != "" {
-		base += " [" + vec + "]"
-	}
-	if actor := sanitizeReassessmentText(c.Actor, 20); actor != "" {
-		base += " [actor=" + actor + "]"
-	}
-	return base
 }
 
 func extractIntentSignature(p map[string]any, summary string) intentSignature {
@@ -1133,13 +1019,6 @@ func (t *ToolSet) buildHypothesisReassessment(
 		}
 	}
 
-	var frontierCells []db.FrontierCell
-	if !t.coverageDisabled {
-		if rep, err := t.loadWorkerCoverageFrontier(reassessmentFrontierFetchLimit); err == nil && rep != nil {
-			frontierCells = rep.TopUncovered
-		}
-	}
-
 	return detectHypothesisReassessment(ReassessmentInput{
 		DoneIntents:   doneWindow,
 		ActiveIntents: activeIntents,
@@ -1148,6 +1027,5 @@ func (t *ToolSet) buildHypothesisReassessment(
 		Debriefs:      debriefs,
 		ParentsOf:     parentsOf,
 		YieldsOf:      yieldsOf,
-		FrontierCells: frontierCells,
 	})
 }

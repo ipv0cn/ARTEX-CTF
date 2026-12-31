@@ -154,26 +154,17 @@ services:
       ARTEX_ANTIPOLL_WAIT_TOOLS: ${ARTEX_ANTIPOLL_WAIT_TOOLS:-}
       ARTEX_ANTIPOLL_MUTATE_TOOLS: ${ARTEX_ANTIPOLL_MUTATE_TOOLS:-}
       ARTEX_FAILLOOP_REPEAT: ${ARTEX_FAILLOOP_REPEAT:-}
-      ARTEX_BASH_PREEMPT_REPEAT: ${ARTEX_BASH_PREEMPT_REPEAT:-}
       # Stall escalation: LLM profile (id or name) for workers after that many finished intents in
       # a row on a target host without a verified fact, capability or finding, and for a planning
       # round after as many without progress, at most 2 when they queued no work (empty = off;
       # default 2). See .env.example.
       ARTEX_ESCALATION_LLM_PROFILE: ${ARTEX_ESCALATION_LLM_PROFILE:-}
       ARTEX_ESCALATION_AFTER_STALLS: ${ARTEX_ESCALATION_AFTER_STALLS:-}
-      # Hypothesis tournament (empty = off; on, 2 or 3), LLM profile per branch, and comparisons
-      # with a normal answer per claim whose proof fails (empty = 4, 0 = off). See .env.example.
-      ARTEX_HYPOTHESIS_TOURNAMENT: ${ARTEX_HYPOTHESIS_TOURNAMENT:-}
-      ARTEX_HYPOTHESIS_LLM_PROFILES: ${ARTEX_HYPOTHESIS_LLM_PROFILES:-}
+      # Comparisons with a normal answer per claim whose proof fails (empty = 4, 0 = off).
+      # See .env.example.
       ARTEX_POC_REPAIR_STEPS: ${ARTEX_POC_REPAIR_STEPS:-}
-      # DNS-enrichment resolvers (empty = /etc/resolv.conf, off = disabled) and
-      # RSI lessons mode (empty/off default; shadow|inject). See .env.example.
+      # DNS-enrichment resolvers (empty = /etc/resolv.conf, off = disabled). See .env.example.
       ARTEX_DNS_RESOLVERS: ${ARTEX_DNS_RESOLVERS:-}
-      ARTEX_RSI_LESSONS: ${ARTEX_RSI_LESSONS:-}
-      # Tool projection: send workers and planners only the tools closest to their intent (empty = off), and how
-      # many besides the essential ones (empty = 12). See docs/OPS.md.
-      ARTEX_TOOL_RAG: ${ARTEX_TOOL_RAG:-}
-      ARTEX_TOOL_RAG_TOPK: ${ARTEX_TOOL_RAG_TOPK:-}
       # Send workers the specialised built-in tools by name only, to be loaded when needed (empty = off). See docs/OPS.md.
       ARTEX_DEFERRED_BUILTIN_TOOLS: ${ARTEX_DEFERRED_BUILTIN_TOOLS:-}
       # Shortest planner heartbeat a task may ask for, in seconds (default 600, at least 60).
@@ -215,7 +206,6 @@ services:
       ARTEX_HEAVY_TASK_CONCURRENCY: ${ARTEX_HEAVY_TASK_CONCURRENCY:-}
       ARTEX_STATEFUL_GUARD: ${ARTEX_STATEFUL_GUARD:-on}
       ARTEX_STATEFUL_LEASE_TTL_S: ${ARTEX_STATEFUL_LEASE_TTL_S:-}
-      ARTEX_PUCT_SCHEDULER: ${ARTEX_PUCT_SCHEDULER:-on}
       ARTEX_EXPGRAPH: ${ARTEX_EXPGRAPH:-on}
       # Optional Ghidra sidecar (profile "ghidra"). Empty (the default) drops
       # the ghidra_* tools, so an agent never gets them unless the operator sets

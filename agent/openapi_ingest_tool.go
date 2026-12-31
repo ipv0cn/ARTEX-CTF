@@ -73,38 +73,34 @@ type openAPIHint struct {
 }
 
 type openAPIIngestMeta struct {
-	TargetHost         string             `json:"target_host"`
-	BaseURL            string             `json:"base_url"`
-	DescriptionHash    string             `json:"description_hash"`
-	Actor              string             `json:"actor,omitempty"`
-	Title              string             `json:"title,omitempty"`
-	Format             string             `json:"format"`
-	OperationsTotal    int                `json:"operations_total"`
-	OperationsPublic   int                `json:"operations_without_auth"`
-	OperationsWrite    int                `json:"operations_write"`
-	FrontierSeeded     *bool              `json:"frontier_seeded"`
-	FrontierHash       string             `json:"frontier_hash,omitempty"`
-	FrontierCandidates int                `json:"frontier_candidates"`
-	Operations         []openAPIOperation `json:"operations,omitempty"`
-	Hints              []openAPIHint      `json:"probe_body_contract_hints,omitempty"`
-	ServersElsewhere   []string           `json:"servers_elsewhere,omitempty"`
-	Truncated          []string           `json:"truncated,omitempty"`
+	TargetHost       string             `json:"target_host"`
+	BaseURL          string             `json:"base_url"`
+	DescriptionHash  string             `json:"description_hash"`
+	Actor            string             `json:"actor,omitempty"`
+	Title            string             `json:"title,omitempty"`
+	Format           string             `json:"format"`
+	OperationsTotal  int                `json:"operations_total"`
+	OperationsPublic int                `json:"operations_without_auth"`
+	OperationsWrite  int                `json:"operations_write"`
+	Operations       []openAPIOperation `json:"operations,omitempty"`
+	Hints            []openAPIHint      `json:"probe_body_contract_hints,omitempty"`
+	ServersElsewhere []string           `json:"servers_elsewhere,omitempty"`
+	Truncated        []string           `json:"truncated,omitempty"`
 }
 
-// ingestOpenAPISurface reads an API description, seeds a coverage cell set for every
-// documented operation on the checked target, as ingest_source_surface does for routes,
-// and records one summary fact. It sends nothing.
+// ingestOpenAPISurface reads an API description and records one summary fact of
+// its documented operations on the checked target. It sends nothing.
 func (t *ToolSet) ingestOpenAPISurface() actool.CoreTool {
 	return actool.Build(actool.Spec{
 		Name: ingestOpenAPITool,
 		Description: "Read an OpenAPI 3 or Swagger 2.0 description (JSON or YAML) of an in-scope API in code, instead of reading it yourself. " +
-			"Give path or exchange_id. In a coverage task the documented operations of the target go into the coverage frontier; a summary goes into one fact; nothing is sent. " +
+			"Give path or exchange_id. A summary of the documented operations of the target goes into one fact; nothing is sent. " +
 			"Returns the operations, those without authentication first, and hints for probe_body_contract.",
 		Schema: obj(map[string]any{
 			"path":        str("saved description, relative to your working directory or in ../shared"),
 			"exchange_id": str("recorded answer of this task that holds the description"),
 			"target_url":  str("http(s) origin of the API, with its base path if it has one; required with path, default: the origin of the exchange"),
-			"actor":       map[string]any{"type": "string", "maxLength": db.MaxCoverageActor, "description": "identity for the cells about access control"},
+			"actor":       map[string]any{"type": "string", "maxLength": db.MaxCoverageActor, "description": "optional caller identity recorded in the fact metadata"},
 		}),
 		Permissions: func(context.Context, json.RawMessage, acperm.Context) acperm.Decision { return acperm.Allowed() },
 		Run: func(ctx context.Context, in json.RawMessage, tc *actool.ToolContext) (actool.Result, error) {
@@ -178,19 +174,12 @@ func (t *ToolSet) runIngestOpenAPIWithBackend(ctx context.Context, in json.RawMe
 	encoded, _ := json.Marshal(spec)
 	sum := sha256.Sum256(encoded)
 	hash := hex.EncodeToString(sum[:])
-	surface, onTarget := target.surface(spec)
-	cells, capped := sourceSurfaceCells(surface, target.origin, actor)
-	cellsHash := sourceFrontierCellsHash(cells)
-	mode, _, _, err := backend.TaskCoverageConfig(t.taskID)
-	if err != nil {
-		return actool.Errorf("coverage config: " + err.Error()), nil
-	}
-	coverageMode := mode == db.TaskModeCoverage
+	_, onTarget := target.surface(spec)
 
 	hints := target.hints(spec, onTarget)
 	meta := openAPIIngestMeta{
 		TargetHost: target.host, BaseURL: target.origin + target.basePath, DescriptionHash: hash, Actor: actor, Title: spec.Title,
-		Format: spec.Format + " " + spec.Version, OperationsTotal: spec.OperationsTotal, FrontierSeeded: new(bool), FrontierCandidates: len(cells),
+		Format: spec.Format + " " + spec.Version, OperationsTotal: spec.OperationsTotal,
 		Hints: hints[:min(len(hints), openAPIFactHints)], ServersElsewhere: target.elsewhere, Truncated: spec.Truncated,
 	}
 	documented := len(spec.SecuritySchemes) > 0
@@ -211,10 +200,9 @@ func (t *ToolSet) runIngestOpenAPIWithBackend(ctx context.Context, in json.RawMe
 
 	out := map[string]any{
 		"target_host": meta.TargetHost, "base_url": meta.BaseURL, "base_path_from": target.from, "description_hash": hash,
-		"title": meta.Title, "format": meta.Format, "coverage_mode": coverageMode,
+		"title": meta.Title, "format": meta.Format,
 		"operations_total": meta.OperationsTotal, "operations_without_auth": meta.OperationsPublic, "operations_write": meta.OperationsWrite,
 		"operations_elsewhere": len(spec.Operations) - len(onTarget), "servers_not_listed": target.more, "unresolved_refs": spec.UnresolvedRefs,
-		"frontier_candidates": len(cells), "frontier_cells_added": 0, "ledger_entries_added": 0, "frontier_capped": false, "frontier_omitted": false,
 		"facts_written": 0, "facts_existing": 1,
 	}
 	for name, list := range map[string][]string{
@@ -225,43 +213,21 @@ func (t *ToolSet) runIngestOpenAPIWithBackend(ctx context.Context, in json.RawMe
 			out[name] = list
 		}
 	}
-	if len(cells) > 0 && !coverageMode {
-		out["frontier_skipped"] = "task is not in coverage mode"
-	}
-
 	nodes, listErr := backend.ListFactNodes()
 	done := listErr == nil && slices.ContainsFunc(nodes, func(n *db.Node) bool {
-		return openAPIIngested(n, meta, coverageMode, cellsHash, capped)
+		return openAPIIngested(n, meta)
 	})
 	out["already_ingested"] = done
 	if done {
-		if coverageMode {
-			if full, err := backend.CoverageFrontierFull(t.taskID); err == nil {
-				out["frontier_capped"] = full
-			}
-		}
 		return openAPIResult(out, shown, hints), nil
 	}
 
-	if coverageMode && len(cells) > 0 {
-		added, ledger, full, omitted, err := backend.IngestSourceSurfaceCells(t.taskID, target.host, cells, "openapi sha256="+hash, capped)
-		if errors.Is(err, db.ErrSourceHostNotInDeclaredScope) {
-			return actool.Errorf(openAPIOutOfScope(target.host)), nil
-		}
-		if err != nil {
-			return actool.Errorf("ingest api frontier: " + err.Error()), nil
-		}
-		omitted = omitted || capped
-		_, meta.FrontierHash = sourceHashesForFact(true, omitted, hash, cellsHash)
-		*meta.FrontierSeeded = true
-		out["frontier_cells_added"], out["ledger_entries_added"], out["frontier_capped"], out["frontier_omitted"] = added, ledger, full || capped, omitted
-	}
 	for len(quotedJSON(meta)) > openAPIMaxResult && len(meta.Operations)+len(meta.Hints) > 0 {
 		meta.Operations, meta.Hints = shortenOpenAPILists(meta.Operations, meta.Hints)
 	}
 	written, existing, factErrs, err := backend.RecordFacts([]factItem{{
-		Summary: fmt.Sprintf("%s %s (%d operations, %d without authentication, %d writes, %d frontier candidates)",
-			openAPIIngestSummaryPrefix, target.host, meta.OperationsTotal, meta.OperationsPublic, meta.OperationsWrite, len(cells)),
+		Summary: fmt.Sprintf("%s %s (%d operations, %d without authentication, %d writes)",
+			openAPIIngestSummaryPrefix, target.host, meta.OperationsTotal, meta.OperationsPublic, meta.OperationsWrite),
 		Detail: quotedJSON(meta),
 		Source: factSourceToolOutput,
 	}})
@@ -276,16 +242,14 @@ func (t *ToolSet) runIngestOpenAPIWithBackend(ctx context.Context, in json.RawMe
 }
 
 // openAPIIngested reports whether the fact says that this description was ingested before,
-// with nothing left to seed.
-func openAPIIngested(n *db.Node, want openAPIIngestMeta, coverageMode bool, cellsHash string, capped bool) bool {
+// with nothing left to do.
+func openAPIIngested(n *db.Node, want openAPIIngestMeta) bool {
 	detail, ok := ingestFactDetail(n, openAPIIngestSummaryPrefix)
 	var m openAPIIngestMeta
 	if !ok || json.Unmarshal([]byte(detail), &m) != nil {
 		return false
 	}
-	same := m.TargetHost == want.TargetHost && m.BaseURL == want.BaseURL && m.DescriptionHash == want.DescriptionHash && m.Actor == want.Actor
-	prior := sourceSurfaceIngestMeta{FrontierSeeded: m.FrontierSeeded, FrontierHash: m.FrontierHash, FrontierCandidates: m.FrontierCandidates}
-	return shouldShortCircuitSourceIngest(prior, same, coverageMode, want.FrontierCandidates, cellsHash, capped)
+	return m.TargetHost == want.TargetHost && m.BaseURL == want.BaseURL && m.DescriptionHash == want.DescriptionHash && m.Actor == want.Actor
 }
 
 // openAPIResult frames the result. The lists at its end are shortened until it fits.

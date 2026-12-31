@@ -193,49 +193,5 @@ func TestProfileLimitsEnforceExplicitCapAndShareWithEnvAndDreamer(t *testing.T) 
 		cancel()
 		synctest.Wait()
 
-		// A separate dreamer-configured provider for profile 7 shares the profile's ceiling.
-		started.Store(0)
-		p := &db.LLMProfile{
-			ID: 7, Name: "fixture", Format: "openai", Model: "first",
-			BaseURL: "https://fixture.invalid/v1", APIKey: "fixture",
-		}
-		profCfg, ok := configFromProfile(p)
-		if !ok {
-			t.Fatal("invalid fixture profile")
-		}
-		profCfg.Retry.ConnectAttempts = -1
-		fg := s.prepareProfileProvider(p, profCfg)
-		if fg == nil {
-			t.Fatal("failed to prepare foreground provider")
-		}
-		dreamerCfg, _ := dreamerRequestConfig(profCfg)
-		dreamerRaw, err := s.guardModelConfig(dreamerCfg).NewProvider()
-		if err != nil {
-			t.Fatalf("dreamer NewProvider: %v", err)
-		}
-		dreamerProv := s.llmLimits.Wrap(p.ID, dreamerRaw)
-
-		ctx2, cancel2 := context.WithCancel(t.Context())
-		defer cancel2()
-		go fg.prov.Complete(ctx2, req)
-		go fg.prov.Complete(ctx2, req)
-		synctest.Wait()
-		if got := started.Load(); got != 2 {
-			t.Fatalf("foreground calls admitted %d, want 2", got)
-		}
-		ctx3, cancel3 := context.WithCancel(t.Context())
-		defer cancel3()
-		go dreamerProv.Complete(ctx3, req)
-		synctest.Wait()
-		if got := started.Load(); got != 2 {
-			t.Errorf("dreamer call bypassed shared profile ceiling (started=%d, want 2)", got)
-		}
-		cancel2()
-		synctest.Wait()
-		if got := started.Load(); got != 3 {
-			t.Errorf("dreamer call did not receive released slot (started=%d, want 3)", got)
-		}
-		cancel3()
-		synctest.Wait()
 	})
 }

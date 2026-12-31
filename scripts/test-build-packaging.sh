@@ -183,7 +183,7 @@ run_case() (
   label="$1" goos="$2" custom_name="$3"
   fixture="$tmp/$label"
   mkdir -p "$fixture"/{skills,server/webui/dist,config}
-  cp "$repo/build.sh" "$repo/start.sh" "$repo/start.bat" "$fixture/"
+  cp "$repo/build.sh" "$repo/start.sh" "$fixture/"
   cp "$repo/config/config.example.json" "$fixture/config/"
   printf 'fixture\n' > "$fixture/skills/fixture.txt"
   cd "$fixture"
@@ -207,10 +207,14 @@ fixture = pathlib.Path(sys.argv[1])
 goos = sys.argv[2]
 name = f"artex-fixture-{goos}-amd64"
 binary = "artex.exe" if goos == "windows" else "artex"
-launcher = "start.bat" if goos == "windows" else "start.sh"
+launcher = "start.sh"
 with zipfile.ZipFile(fixture / "packages" / f"{name}.zip") as archive:
-    assert f"{name}/{binary}" in archive.namelist(), f"missing launcher executable: {binary}"
-    assert f"{name}/{launcher}" in archive.namelist(), f"missing launcher: {launcher}"
+    names = archive.namelist()
+    assert f"{name}/{binary}" in names, f"missing launcher executable: {binary}"
+    if goos == "windows":
+        assert f"{name}/start.bat" not in names, "windows packages must not ship a launcher"
+    else:
+        assert f"{name}/{launcher}" in names, f"missing launcher: {launcher}"
     archive.extractall(fixture / "unpacked")
     # ZipFile.extractall does not apply the Unix permissions stored by zip.
     for entry in archive.infolist():

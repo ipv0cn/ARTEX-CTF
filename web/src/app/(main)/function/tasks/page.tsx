@@ -122,7 +122,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useQueryState } from "@/hooks/use-query-state";
 import { ApiError, api, UnconfirmedTaskCreationError } from "@/lib/api";
-import { COVERAGE_PROFILES } from "@/lib/coverage-frontier";
 import { formatBytes, formatTokens } from "@/lib/format";
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
 import { setVisibleInterval } from "@/lib/polling";
@@ -140,7 +139,6 @@ import {
 } from "@/lib/task-list";
 import type {
   ArchiveBatchItem,
-  CoverageProfile,
   DeleteTaskOptions,
   DeleteTaskResult,
   Task,
@@ -3311,10 +3309,8 @@ function CreateTaskSheet({
     timeoutMin,
     heartbeatMin,
     seedFirstIntent,
-    coverageEnabled,
     taskMode,
     workerMemoryProfile,
-    coverageProfile,
     interceptRules,
     targetGateMode,
     turbo,
@@ -3416,10 +3412,8 @@ function CreateTaskSheet({
         timeoutSeconds: timeoutSec,
         seedFirstIntent,
         planHeartbeatSeconds: heartbeatSec,
-        coverageEnabled,
         taskMode: taskMode === "goal" ? undefined : taskMode,
         workerMemoryProfile,
-        coverageProfile: taskMode === "coverage" ? coverageProfile : undefined,
         targetGate: targetGateMode === "auto" ? undefined : targetGateMode === "on",
         turbo, // always sent explicitly because the server defaults omitted turbo to true
         interceptRules: interceptRules
@@ -3685,7 +3679,7 @@ function CreateTaskSheet({
                 <ChevronRightIcon className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />
                 {"Advanced settings"}
                 <span className="ms-auto font-normal text-muted-foreground text-xs">
-                  {"Timeout · Heartbeat · First intent · Coverage · Target gate"}
+                  {"Timeout · Heartbeat · First intent · Target gate"}
                 </span>
               </CollapsibleTrigger>
               <CollapsibleContent className="grid gap-5 pt-5">
@@ -3739,21 +3733,6 @@ function CreateTaskSheet({
                   </p>
                 </div>
                 <div className="grid gap-2">
-                  <label htmlFor="coverage-enabled" className="flex items-center gap-2 text-sm">
-                    <Checkbox
-                      id="coverage-enabled"
-                      checked={coverageEnabled}
-                      onCheckedChange={(v) => dispatch({ type: "formFieldChanged", patch: { coverageEnabled: !!v } })}
-                    />
-                    {"Asset coverage feature"}
-                  </label>
-                  <p className="text-muted-foreground text-xs">
-                    {
-                      "On by default: computes and displays test coverage, shows testing progress on the situational graph, and automatically accumulates the test scope. When off, coverage is no longer computed or displayed, the situational graph shows assets without progress, and agents no longer receive scope-related tools."
-                    }
-                  </p>
-                </div>
-                <div className="grid gap-2">
                   <Label htmlFor="task-mode">{"Task mode"}</Label>
                   <NativeSelect
                     id="task-mode"
@@ -3764,14 +3743,11 @@ function CreateTaskSheet({
                     }
                   >
                     <NativeSelectOption value="goal">{"Goal (stop once goals are proven)"}</NativeSelectOption>
-                    <NativeSelectOption value="coverage">
-                      {"Coverage (exhaust surface x risk frontier)"}
-                    </NativeSelectOption>
                     <NativeSelectOption value="ctf">{"CTF / lab (isolated benchmark)"}</NativeSelectOption>
                   </NativeSelect>
                   <p className="text-muted-foreground text-xs">
                     {
-                      "Goal mode finishes as soon as all goals are proven. Coverage mode builds a surface x risk frontier and keeps planning until every cell is verified, vulnerable, out of scope, or waived."
+                      "Goal mode finishes as soon as all goals are proven. CTF mode keeps the goal as typed but turns off the pacing rules for production targets."
                     }
                   </p>
                   {taskMode === "ctf" && (
@@ -3807,30 +3783,6 @@ function CreateTaskSheet({
                       {
                         "Heavy tasks request a larger worker memory limit and may wait for a heavy task slot. Tools are unchanged. Standard is the default."
                       }
-                    </p>
-                  </div>
-                )}
-                {taskMode === "coverage" && (
-                  <div className="grid gap-2">
-                    <Label htmlFor="coverage-profile">{"Coverage profile"}</Label>
-                    <NativeSelect
-                      id="coverage-profile"
-                      className="w-80"
-                      value={coverageProfile}
-                      onChange={(e) =>
-                        dispatch({
-                          type: "formFieldChanged",
-                          patch: { coverageProfile: e.target.value as CoverageProfile },
-                        })
-                      }
-                    >
-                      <NativeSelectOption value="web_api">{"Web / API"}</NativeSelectOption>
-                      <NativeSelectOption value="auth_access">{"Auth & Access"}</NativeSelectOption>
-                      <NativeSelectOption value="recon_surface">{"Recon Surface"}</NativeSelectOption>
-                      <NativeSelectOption value="android_apk">{"Android APK"}</NativeSelectOption>
-                    </NativeSelect>
-                    <p className="text-muted-foreground text-xs">
-                      {`Risk classes: ${String(COVERAGE_PROFILES[coverageProfile].riskClasses.join(", "))}`}
                     </p>
                   </div>
                 )}

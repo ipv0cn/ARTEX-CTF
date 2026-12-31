@@ -146,7 +146,7 @@ func TestOrchestratorAgentsExcludeExecutionTools(t *testing.T) {
 
 	t.Run("mainagent has MainAgentTools and no Bash/Write/Edit/WebFetch", func(t *testing.T) {
 		ts := NewToolSet(nil, "human")
-		tools, _, cleanup := AugmentTools(t.Context(), "mainagent", ts.DropCoverageTools(ts.MainAgentTools()))
+		tools, _, cleanup := AugmentTools(t.Context(), "mainagent", ts.MainAgentTools())
 		defer cleanup()
 		got := toolNameSet(tools)
 		for _, want := range []string{"graph_overview", "add_hint", "add_intent", "steer_work", "set_goals", "set_constraints", "list_findings"} {

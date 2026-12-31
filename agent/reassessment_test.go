@@ -34,24 +34,9 @@ func TestSingleRouteFixationDetection(t *testing.T) {
 			},
 		},
 	}
-	frontier := []db.FrontierCell{
-		// Same route + same vector: must NOT be suggested as orthogonal.
-		{Surface: "https://router.test/wifi_settings", RiskArea: "ssrf", State: db.FrontierStateUntested},
-		// Already verified_clean: must NOT be suggested.
-		{Surface: "https://router.test/status", RiskArea: "xss", State: db.FrontierStateVerifiedClean},
-		// Running: must NOT be suggested.
-		{Surface: "https://router.test/logs", RiskArea: "file_read", State: db.FrontierStateRunning},
-		// Orthogonal untested cells.
-		{Surface: "https://router.test/api/firmware", RiskArea: "file_upload", State: db.FrontierStateUntested},
-		{Surface: "https://router.test/admin/users", RiskArea: "idor_bola", Actor: "member", State: db.FrontierStateUntested},
-		{Surface: "https://router.test/login", RiskArea: "authn_bypass", State: db.FrontierStateUntested},
-		{Surface: "https://router.test/backup", RiskArea: "lfi", Stalled: true, State: db.FrontierStateUntested},
-	}
-
 	got := detectHypothesisReassessment(ReassessmentInput{
-		DoneIntents:   done3,
-		Debriefs:      debriefs,
-		FrontierCells: frontier,
+		DoneIntents: done3,
+		Debriefs:    debriefs,
 	})
 	if got == nil {
 		t.Fatal("expected single_route_fixation reassessment, got nil")
@@ -67,14 +52,6 @@ func TestSingleRouteFixationDetection(t *testing.T) {
 	}
 	if len(got.FalsifiedClaims) != 2 {
 		t.Fatalf("falsified_claims = %+v, want 2 items", got.FalsifiedClaims)
-	}
-	if len(got.OrthogonalFrontier) != 3 {
-		t.Fatalf("orthogonal_frontier = %+v, want 3 orthogonal cells", got.OrthogonalFrontier)
-	}
-	for _, cell := range got.OrthogonalFrontier {
-		if strings.Contains(cell, "/wifi_settings") || strings.Contains(cell, "/status") || strings.Contains(cell, "/logs") {
-			t.Fatalf("non-orthogonal or non-untested cell suggested: %q", cell)
-		}
 	}
 	raw, err := json.Marshal(got)
 	if err != nil {
@@ -354,15 +331,9 @@ func TestReassessmentByteCapUnderAdversarialLengths(t *testing.T) {
 		41: {FalsifiedClaims: []DebriefClaim{{Claim: "Claim A " + longText}}},
 		42: {FalsifiedClaims: []DebriefClaim{{Claim: "Claim B " + longText}}},
 	}
-	frontier := []db.FrontierCell{
-		{Surface: "https://router.test/" + longText + "/a", RiskArea: "idor_bola", Vector: longText, Actor: "alice", State: db.FrontierStateUntested},
-		{Surface: "https://router.test/" + longText + "/b", RiskArea: "authn_bypass", Vector: longText, Actor: "bob", State: db.FrontierStateUntested},
-		{Surface: "https://router.test/" + longText + "/c", RiskArea: "file_upload", Vector: longText, Actor: "charlie", State: db.FrontierStateUntested},
-	}
 	got := detectHypothesisReassessment(ReassessmentInput{
-		DoneIntents:   done3,
-		Debriefs:      debriefs,
-		FrontierCells: frontier,
+		DoneIntents: done3,
+		Debriefs:    debriefs,
 	})
 	if got == nil {
 		t.Fatal("expected bounded single_route_fixation, got nil")
@@ -405,13 +376,6 @@ func TestGraphOverviewHypothesisReassessmentIntegration(t *testing.T) {
 	t.Run("single_route_fixation_with_debrief_and_orthogonal_frontier", func(t *testing.T) {
 		ts := guardTaskStore(t)
 		tools := NewToolSet(ts, "planner")
-		tools.frontierSummaryFn = func(int64) (*db.CoverageFrontierReport, error) {
-			return db.BuildFrontierSummary(db.TaskModeCoverage, "web_api", []string{"ssrf", "idor_bola", "authn_bypass"}, []db.FrontierCell{
-				{Surface: "https://router.test/wifi_settings", RiskArea: "ssrf", State: db.FrontierStateUntested},
-				{Surface: "https://router.test/api/devices", RiskArea: "idor_bola", State: db.FrontierStateUntested},
-				{Surface: "https://router.test/admin/login", RiskArea: "authn_bypass", State: db.FrontierStateUntested},
-			}, 25), nil
-		}
 
 		summaries := []string{
 			"Test SSRF via callback URL on https://router.test/wifi_settings",
@@ -449,8 +413,8 @@ func TestGraphOverviewHypothesisReassessmentIntegration(t *testing.T) {
 		if reassess.Mode != reassessmentModeSingleRouteFixation || reassess.Attempts != 3 {
 			t.Fatalf("unexpected reassessment: %+v", reassess)
 		}
-		if len(reassess.FalsifiedClaims) != 1 || len(reassess.OrthogonalFrontier) != 2 {
-			t.Fatalf("expected 1 falsified claim and 2 orthogonal frontier cells, got %+v", reassess)
+		if len(reassess.FalsifiedClaims) != 1 {
+			t.Fatalf("expected 1 falsified claim, got %+v", reassess)
 		}
 
 		workerView := tools.graphOverviewDataFor(context.Background(), false)

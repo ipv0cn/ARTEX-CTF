@@ -193,13 +193,11 @@ package_binary() {
   local packaged_binary=artex
   if [ "$goos" = windows ]; then packaged_binary=artex.exe; fi
   cp "$binary" "$package_root/$packaged_binary"
-  # The guardian start script is the official entry point: the page's one-click
-  # update relies on it to relaunch the process after it exits; running the artex
-  # binary directly means it never comes back up after an update. Ship only the one
-  # matching the target OS.
-  if [ "$goos" = "windows" ]; then
-    cp start.bat "$package_root/"
-  else
+  # The guardian start script is the official Unix entry point: the page's
+  # one-click update relies on it to relaunch the process after it exits;
+  # running the artex binary directly means it never comes back up after an
+  # update. Windows packages ship the binary alone.
+  if [ "$goos" != "windows" ]; then
     cp start.sh "$package_root/"
     chmod +x "$package_root/start.sh"
   fi

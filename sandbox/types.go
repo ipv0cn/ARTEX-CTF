@@ -41,8 +41,9 @@ const (
 	MaxDenyPatternBytes = 512
 )
 
-// ProxyName is the Docker container name of a task's egress proxy.
-func ProxyName(taskID string) string { return "artex-egress-" + taskID }
+// EgressProxyHost is the host name of a task's own egress proxy, exempted from
+// the target gate for that task's worker commands.
+func EgressProxyHost(taskID string) string { return "artex-egress-" + taskID }
 
 // ErrBadRequest marks malformed input to a sandbox helper.
 var ErrBadRequest = errors.New("sandbox invalid request")

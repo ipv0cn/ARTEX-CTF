@@ -372,13 +372,6 @@ VALUES ($1,repeat('a',64),'{"proposals":[{"text":"preserved note"}]}',ARRAY[9007
 			t.Errorf("%s retained %d rows after compaction: %v", table, n, err)
 		}
 	}
-	late := DreamerClaim{TaskID: task.ID, Token: "expired-fixture", InputTokens: 7, OutputTokens: 9}
-	if err := d.FinishDreamerAttempt(t.Context(), late, "canceled"); err != nil {
-		t.Error("usage after archive", err)
-	}
-	if err := d.FinishDreamerAttempt(t.Context(), late, "commit_unknown"); err == nil {
-		t.Error("ambiguous commit charged twice")
-	}
 	var nodes, assets, usage int
 	if err := d.QueryRow(`SELECT count(*) FROM exploration_nodes WHERE exploration_id=$1`, task.ExplorationID).Scan(&nodes); err != nil {
 		t.Fatal(err)
@@ -469,7 +462,7 @@ VALUES ($1,repeat('a',64),'{"proposals":[{"text":"preserved note"}]}',ARRAY[9007
 	}
 	if err := d.QueryRow(`SELECT count(*) FROM task_dreamer_state s
 JOIN task_dreamer_activity a USING(task_id) JOIN task_dreamer_batches b USING(task_id)
-WHERE s.task_id=$1 AND s.enabled AND s.passes_today=3 AND s.input_tokens=25 AND s.output_tokens=32
+	WHERE s.task_id=$1 AND s.enabled AND s.passes_today=3 AND s.input_tokens=18 AND s.output_tokens=32
 AND s.cursor_id=9007199254740993 AND a.activity_id=9007199254740993 AND s.lease_token='' AND s.lease_until IS NULL
 AND b.payload->'proposals'->0->>'text'='preserved note' AND b.record_ids[1]=9007199254740995`, task.ID).Scan(&restored); err != nil || restored != 1 {
 		t.Fatalf("restored Dreamer data mismatch: %d, %v", restored, err)

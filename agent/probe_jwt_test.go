@@ -886,40 +886,6 @@ func TestVerifyJWTMutationTakesTheLease(t *testing.T) {
 	}
 }
 
-// The pair that the note names is what the judge of a finding asks for.
-func TestVerifyJWTEvidenceSatisfiesTheJudge(t *testing.T) {
-	s := newJWTShop(t, "RS256")
-	s.publish(nil)
-	s.none, s.headerAlg = []string{"none"}, true
-	out, text := s.call(s.ctx, s.me(jwtBearer(s.issue(nil, nil))))
-	if out.Verdict != "confirmed" {
-		t.Fatal(text)
-	}
-	cited := func(role, id string) citedExchange {
-		x, err := s.tr.AccessExchange(t.Context(), 7, id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return citedExchange{role: role, AccessExchange: x}
-	}
-	control := cited("baseline", out.Signature.NegativeControl.Answers[0].ExchangeID)
-	normal := out.Signature.Baseline[0].ExchangeID
-	for _, name := range []string{"unsigned", "mismatched_alg_published_key"} {
-		proof := cited("proof", out.variant(name).Answers[1].ExchangeID)
-		for _, set := range [][]citedExchange{{proof, control}, {control, cited("baseline", normal), proof}} {
-			if v := judgeJWT(set); v != (impactVerdict{}) {
-				t.Errorf("%s, %d cited: %+v", name, len(set), v)
-			}
-		}
-		if v := judgeJWT([]citedExchange{proof, cited("baseline", normal)}); v.doubt == "" {
-			t.Errorf("%s: the normal answer alone was enough", name)
-		}
-	}
-	if v := judgeJWT([]citedExchange{cited("proof", out.variant("tampered_signature").Answers[0].ExchangeID), control}); v.refuse == "" {
-		t.Errorf("a refused variant was taken as proof: %+v", v)
-	}
-}
-
 func TestVerifyJWTIsDeterministic(t *testing.T) {
 	s := newJWTShop(t, "RS256")
 	s.publish(map[string]any{"grant_types_supported": []string{"password", "implicit"}})

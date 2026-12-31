@@ -897,12 +897,11 @@ func splitPolicyDiagnostics(stderr string) (diag, rest []string) {
 	return diag, rest
 }
 
-var bashPreemptCancelGrace = 5 * time.Second
-
 // withBashLoop runs a Bash or py_exec call as an active call of the recording
 // proxy: command is the text the proxy reads, run gets the context and the
-// environment that carry the call's own proxy token, and preempted is set when the
-// proxy stopped the call. Without hooks run gets ctx and tc as they are and nil.
+// environment that carry the call's own proxy token, and preempted is set when
+// the proxy stopped the call (not-found storm). Without hooks run gets ctx and
+// tc as they are and nil.
 func withBashLoop(ctx context.Context, tc *actool.ToolContext, command string, run func(ctx context.Context, tc *actool.ToolContext, preempted *atomic.Bool) (actool.Result, error)) (actool.Result, error) {
 	hooks, _ := bashLoopHooksFrom(ctx)
 	if hooks.Begin == nil {

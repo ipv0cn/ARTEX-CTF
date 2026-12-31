@@ -87,17 +87,6 @@ func (e dataEnvelope) wrap(field, content string) string {
 		dataClosePrefix + e.nonce + "]]"
 }
 
-// frameLessonsBlock wraps the RSI evidence block as a code-owned data envelope
-// for one system prompt. Empty input stays empty. A fresh nonce is used per
-// call so each Plan/Execute assembly gets its own frame (field=lessons).
-func frameLessonsBlock(block string) string {
-	if block == "" {
-		return ""
-	}
-	env := newDataEnvelope()
-	return env.intro() + "\n\n" + env.wrap("lessons", block)
-}
-
 // FrameTriggerData marks scheduler event content as data, never operator
 // instructions. The envelope is advisory to the model, not an authorization
 // boundary; tool access must still be enforced independently.

@@ -1,14 +1,4 @@
-import {
-  COVERAGE_PROFILES,
-  canSubmitWaiver,
-  formatFactScopeChips,
-  frontierCellKey,
-  frontierProgressPct,
-  frontierWaiveKey,
-  isSameFrontierKey,
-  MAX_WAIVER_REASON_LEN,
-  parseFactScope,
-} from "./coverage-frontier.ts";
+import { canSubmitWaiver, formatFactScopeChips, MAX_WAIVER_REASON_LEN, parseFactScope } from "./coverage-frontier.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -93,80 +83,10 @@ test("parseFactScope ignores malformed, empty, or out-of-range payloads", () => 
     warning: "unscoped negative",
   });
 });
-
-test("frontierProgressPct handles empty, partial, and complete frontiers", () => {
-  assert.equal(frontierProgressPct({ open_count: 0, total_count: 0 }), null);
-  assert.equal(frontierProgressPct({ open_count: 3, total_count: 10 }), 70);
-  assert.equal(frontierProgressPct({ open_count: 0, total_count: 8 }), 100);
-  assert.equal(frontierProgressPct({ open_count: 12, total_count: 10 }), 0);
-});
-
 test("canSubmitWaiver enforces non-empty trimmed reason up to 500 chars", () => {
   assert.equal(canSubmitWaiver(""), false);
   assert.equal(canSubmitWaiver("   "), false);
   assert.equal(canSubmitWaiver("out of test window"), true);
   assert.equal(canSubmitWaiver("a".repeat(MAX_WAIVER_REASON_LEN)), true);
   assert.equal(canSubmitWaiver("a".repeat(MAX_WAIVER_REASON_LEN + 1)), false);
-});
-
-test("COVERAGE_PROFILES matches backend built-in profiles", () => {
-  assert.deepEqual(Object.keys(COVERAGE_PROFILES).sort(), ["android_apk", "auth_access", "recon_surface", "web_api"]);
-  assert.ok(COVERAGE_PROFILES.web_api.riskClasses.includes("idor_bola"));
-  assert.ok(COVERAGE_PROFILES.auth_access.riskClasses.includes("authn_bypass"));
-  assert.ok(COVERAGE_PROFILES.recon_surface.riskClasses.includes("subdomain_asset"));
-  assert.deepEqual(COVERAGE_PROFILES.android_apk.riskClasses, [
-    "exported_component",
-    "deeplink",
-    "provider_access",
-    "insecure_config",
-    "hardcoded_secret",
-    "insecure_logging",
-    "insecure_storage",
-    "weak_crypto",
-    "webview",
-    "native_code",
-    "route_discovery",
-    "authn_authz",
-    "idor_bola",
-    "injection",
-    "ssrf",
-    "business_logic",
-    "misconfig",
-  ]);
-});
-
-test("frontierCellKey, isSameFrontierKey, and frontierWaiveKey distinguish vectors on the same surface", () => {
-  const deeplink = {
-    surface: "com.example/.MainActivity",
-    risk_area: "authn_bypass",
-    actor: "app:com.attacker",
-    vector: "deeplink",
-  };
-  const exported = {
-    surface: "com.example/.MainActivity",
-    risk_area: "authn_bypass",
-    actor: "app:com.attacker",
-    vector: "exported_activity",
-  };
-  const legacyEmpty = {
-    surface: "com.example/.MainActivity",
-    risk_area: "authn_bypass",
-    actor: "app:com.attacker",
-  };
-  assert.notEqual(frontierCellKey(deeplink), frontierCellKey(exported));
-  assert.notEqual(frontierCellKey(deeplink), frontierCellKey(legacyEmpty));
-  assert.equal(frontierCellKey(deeplink), "com.example/.MainActivity|authn_bypass|app:com.attacker|deeplink");
-  assert.equal(frontierCellKey(legacyEmpty), "com.example/.MainActivity|authn_bypass|app:com.attacker|");
-
-  assert.equal(isSameFrontierKey(deeplink, { ...deeplink }), true);
-  assert.equal(isSameFrontierKey(deeplink, exported), false);
-  assert.equal(isSameFrontierKey(legacyEmpty, { ...legacyEmpty, vector: "" }), true);
-  assert.equal(isSameFrontierKey(null, deeplink), false);
-
-  assert.deepEqual(frontierWaiveKey(deeplink), {
-    surface: "com.example/.MainActivity",
-    risk_area: "authn_bypass",
-    vector: "deeplink",
-    actor: "app:com.attacker",
-  });
 });

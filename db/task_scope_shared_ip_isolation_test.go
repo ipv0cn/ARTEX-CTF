@@ -148,33 +148,6 @@ func TestSharedIPScopeDoesNotExposeOtherTaskAssets(t *testing.T) {
 		}
 	}
 
-	// The task-scoped untested backlog and host candidate list must not expose
-	// the other task's named service either.
-	untested, _, err := assets.ListUntestedAssetsWithSources(targetTask.ID, "", 500, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	untestedIDs := map[int64]bool{}
-	for _, a := range untested {
-		untestedIDs[a.ID] = true
-	}
-	if !untestedIDs[assetIDs[0]] {
-		t.Fatalf("target task asset %d missing from untested backlog", assetIDs[0])
-	}
-	if untestedIDs[assetIDs[1]] {
-		t.Fatalf("other task's shared-IP asset %d leaked into untested backlog", assetIDs[1])
-	}
-	for _, id := range []int64{assetIDs[0], assetIDs[4], assetIDs[7], assetIDs[8], assetIDs[9], assetIDs[11], assetIDs[12], assetIDs[13], assetIDs[14], assetIDs[15], assetIDs[16]} {
-		if !untestedIDs[id] {
-			t.Fatalf("in-scope shared-IP asset %d missing from untested backlog", id)
-		}
-	}
-	for _, id := range []int64{assetIDs[1], assetIDs[5], assetIDs[6], assetIDs[10]} {
-		if untestedIDs[id] {
-			t.Fatalf("out-of-scope shared-IP asset %d leaked into untested backlog", id)
-		}
-	}
-
 	hosts, err := assets.HostsByTaskWithSources(targetTask.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -191,46 +164,6 @@ func TestSharedIPScopeDoesNotExposeOtherTaskAssets(t *testing.T) {
 	for _, want := range []string{"api." + targetRoot, exactHost, sourceOnlyIP, sourceOwnHost} {
 		if !slices.Contains(hosts, want) {
 			t.Fatalf("in-scope host %q missing from task host list: %v", want, hosts)
-		}
-	}
-
-	// The frontier selector (covTargetCTE) still associates an asset tagged
-	// only to a direct source, an IP-literal/unnamed asset on the target IP,
-	// a host with a trailing-dot imported hostname corroborated by exact_host,
-	// and a host corroborated by a source task's declared domain row with the
-	// current task's own IP scope. Source-aware asset/backlog/host reads inherit
-	// direct-source IP/CIDR grants, but the frontier's network rule comes only
-	// from the current task's own grants, so source-only IP assets stay out here.
-	frontierRows, err := d.Query(`WITH `+covTargetCTE+`
-SELECT id FROM target WHERE id=ANY($3::bigint[])`, targetTask.ID, targetTask.ExplorationID,
-		[]int64{
-			assetIDs[0], assetIDs[1], assetIDs[5], assetIDs[6], assetIDs[7], assetIDs[8],
-			assetIDs[9], assetIDs[10], assetIDs[11], assetIDs[12], assetIDs[13], assetIDs[14],
-			assetIDs[15], assetIDs[16],
-		})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer frontierRows.Close()
-	seenFrontier := map[int64]bool{}
-	for frontierRows.Next() {
-		var id int64
-		if err := frontierRows.Scan(&id); err != nil {
-			t.Fatal(err)
-		}
-		seenFrontier[id] = true
-	}
-	if err := frontierRows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []int64{assetIDs[0], assetIDs[7], assetIDs[8], assetIDs[9], assetIDs[11], assetIDs[12]} {
-		if !seenFrontier[id] {
-			t.Fatalf("in-scope asset %d missing from frontier selector", id)
-		}
-	}
-	for _, id := range []int64{assetIDs[1], assetIDs[5], assetIDs[6], assetIDs[10], assetIDs[13], assetIDs[14], assetIDs[15], assetIDs[16]} {
-		if seenFrontier[id] {
-			t.Fatalf("out-of-scope asset %d leaked into frontier selector", id)
 		}
 	}
 }

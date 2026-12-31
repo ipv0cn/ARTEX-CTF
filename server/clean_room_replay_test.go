@@ -298,17 +298,6 @@ func TestCleanRoomReplayLeavesDoubtToTheSession(t *testing.T) {
 			}
 			fx.exec(t, `UPDATE task_constraints SET created_at=now()-interval '1 hour',updated_at=now()+interval '1 second'`)
 		}, 0},
-		"banned host": {func(t *testing.T, fx *replayFixture) {
-			fx.s.m.stagnation = &stagnationLink{health: traffic.NewTargetHealthTracker()}
-			t.Cleanup(func() { fx.s.conversationWG.Wait(); fx.s.m.stagnation = nil })
-			for _, route := range []string{"/a", "/b", "/c"} {
-				fx.s.m.stagnation.health.Observe(traffic.TargetHealthSample{TaskID: strconv.FormatInt(fx.tid, 10), Host: strings.TrimPrefix(fx.target.URL, "http://"),
-					Method: "GET", Template: route, Path: route, StatusCode: 429, Header: http.Header{"Retry-After": {"3600"}}, At: time.Now()})
-			}
-			if bans, _ := fx.s.m.stagnation.health.Bans(strconv.FormatInt(fx.tid, 10)); len(bans) != 1 {
-				t.Fatalf("bans %+v", bans)
-			}
-		}, 0},
 		"call under review": {func(t *testing.T, fx *replayFixture) {
 			fx.s.m.interceptor.SetRulesForTest([]db.InterceptRule{{Name: "ask", Enabled: true, Action: "ask", MatchTarget: "tool_input", MatchType: "regex", Pattern: "/go"}}, "RawHTTP")
 		}, 0},
@@ -1130,7 +1119,6 @@ func asLink(snap *db.TrafficEvidenceSnapshot) {
 func TestReplayExchangesAreBounded(t *testing.T) {
 	t.Parallel()
 	s := cleanRoomServer(t)
-	f := &db.DBFinding{VulnClass: "open redirect"}
 	redirect := func(role string, n int, to string) db.FindingTrafficBinding {
 		return replayBinding(role, fmt.Sprintf("/v%d/go?next=%s", n, to), "Location: "+to, func(snap *db.TrafficEvidenceSnapshot) {
 			asLink(snap)
@@ -1144,11 +1132,11 @@ func TestReplayExchangesAreBounded(t *testing.T) {
 	}
 	post := redirect("supporting", 30, "/")
 	post.Snapshot.Method = "POST" // supporting traffic is neither sent nor checked
-	baselines, proofs, err := s.replayExchanges(f, append(list, post))
+	baselines, proofs, err := s.replayExchanges(append(list, post))
 	if err != nil || len(baselines) != 3 || len(proofs) != 3 || !strings.Contains(baselines[2].snap.URL, "/v2/go?") || proofs[1].role != "verification" {
 		t.Fatalf("%d baselines, %d proofs, %v", len(baselines), len(proofs), err)
 	}
-	if _, proofs, err = s.replayExchanges(f, []db.FindingTrafficBinding{list[0], post, list[1]}); err != nil || len(proofs) != 1 {
+	if _, proofs, err = s.replayExchanges([]db.FindingTrafficBinding{list[0], post, list[1]}); err != nil || len(proofs) != 1 {
 		t.Errorf("supporting traffic counts: %d proofs, %v", len(proofs), err)
 	}
 	unsaved := replayBinding("proof", "/go?next="+replayLanding, "", func(snap *db.TrafficEvidenceSnapshot) {
@@ -1156,15 +1144,14 @@ func TestReplayExchangesAreBounded(t *testing.T) {
 		snap.Status, snap.RespHead = 0, "HTTP/1.1 302 Found\r\nLocation: "+replayLanding
 		snap.RespHash, snap.RespLen = storeCleanRoomBody(t, s, "moved")
 	})
-	if _, _, err = s.replayExchanges(&db.DBFinding{VulnClass: "web", Name: "Open redirect"}, []db.FindingTrafficBinding{list[0], unsaved}); err != nil {
+	if _, _, err = s.replayExchanges([]db.FindingTrafficBinding{list[0], unsaved}); err != nil {
 		t.Errorf("a status that only the head has, a class that only the name has: %v", err)
 	}
 	for name, bad := range map[string][]db.FindingTrafficBinding{
-		"no proof":            {list[0]},
-		"no baseline":         {list[1]},
-		"nothing":             nil,
-		"effect not recorded": {list[0], redirect("proof", 20, "/home")},
-		"unsuitable":          {list[0], list[1], replayBinding("proof", "/logout", "", nil)},
+		"no proof":    {list[0]},
+		"no baseline": {list[1]},
+		"nothing":     nil,
+		"unsuitable":  {list[0], list[1], replayBinding("proof", "/logout", "", nil)},
 		"folded header": {list[0], list[1], replayBinding("baseline", "/b", "X-Name: a\r\n b", func(snap *db.TrafficEvidenceSnapshot) {
 			snap.RespHash, snap.RespLen = storeCleanRoomBody(t, s, "b")
 		})},
@@ -1175,7 +1162,7 @@ func TestReplayExchangesAreBounded(t *testing.T) {
 			snap.RespHash, snap.RespLen = storeCleanRoomBody(t, s, strings.Repeat("b", verificationReadCap+1))
 		})},
 	} {
-		if _, _, err := s.replayExchanges(f, bad); err == nil {
+		if _, _, err := s.replayExchanges(bad); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -1251,10 +1238,6 @@ func TestJudgeReplay(t *testing.T) {
 		"two proofs":                 {"open redirect", []string{location, "second text"}, []sent{base, proof, {"verification", "/go?next=3", "/home", "second text"}, base}, true},
 		"baseline moves":             {"open redirect", []string{location}, []sent{base, proof, {base.role, base.target, "/x", base.body}}, false},
 		"baseline text moves":        {"open redirect", []string{location}, []sent{base, proof, {base.role, base.target, base.to, "quite another answer of the page"}}, false},
-		"oracle silent":              {"sql injection", []string{location}, []sent{base, proof, base}, false},
-		"no effect":                  {"open redirect", []string{"evil.example now"}, []sent{base, {proof.role, proof.target, "/home", proof.body}, base}, false},
-		"not of the request":         {"open redirect", []string{location}, []sent{base, {proof.role, "/go?next=2", proof.to, proof.body}, base}, false},
-		"receipt of callback":        {"open redirect", []string{"evil.example now"}, []sent{base, {"proof", "/callback?next=" + replayLanding, replayLanding, `{"received":true,"message":"evil.example now"}`}, base}, false},
 	} {
 		var replies []replayReply
 		for _, a := range tc.sent {
@@ -1264,8 +1247,7 @@ func TestJudgeReplay(t *testing.T) {
 			}
 			replies = append(replies, r)
 		}
-		class, title, _ := strings.Cut(tc.class, ": ")
-		if err := judgeReplay(&db.DBFinding{VulnClass: class, Name: title}, tc.quotes, replies); (err == nil) != tc.ok {
+		if err := judgeReplay(tc.quotes, replies); (err == nil) != tc.ok {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

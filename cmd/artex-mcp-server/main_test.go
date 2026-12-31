@@ -100,8 +100,6 @@ func TestMCPStdioServeFullProtocolAndTools(t *testing.T) {
 			}
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(respBody)
-		case r.Method == http.MethodGet && r.URL.Path == "/api/tasks/12/coverage/frontier":
-			_, _ = w.Write([]byte(`{"task_mode":"coverage","open_count":2,"total_count":5}`))
 		case r.Method == http.MethodGet && r.URL.Path == "/api/exploration/findings":
 			_, _ = w.Write([]byte(`{"findings":[{"id":9,"severity":"high"}]}`))
 		case r.Method == http.MethodGet && r.URL.Path == "/api/exploration/findings/9/retests":
@@ -139,7 +137,7 @@ func TestMCPStdioServeFullProtocolAndTools(t *testing.T) {
 		`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`,
 		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"artex_health","arguments":{}}}`,
 		`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"artex_list_tasks","arguments":{}}}`,
-		`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"artex_create_task","arguments":{"description":"target https://app.test","goal":"audit api","task_mode":"coverage","coverage_profile":"web_api"}}}`,
+		`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"artex_list_tasks","arguments":{}}}`,
 		`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"artex_create_task","arguments":{"description":"target https://app.test","goal":"audit api","turbo":false}}}`,
 		`{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"artex_create_task","arguments":{"description":"target https://app.test","goal":"audit api","turbo":null}}}`,
 		`{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"artex_create_task","arguments":{"description":"target https://app.test","goal":"audit api","turbo":true}}}`,
@@ -171,8 +169,7 @@ func TestMCPStdioServeFullProtocolAndTools(t *testing.T) {
 		t.Errorf("bad initialize response: %s", lines[0])
 	}
 	// Verify tools/list exposes read/operator tools, exposes turbo defaulting to false, and never exposes approval bypass.
-	if !strings.Contains(lines[2], `"artex_get_task_frontier"`) ||
-		!strings.Contains(lines[2], `"artex_list_finding_retests"`) ||
+	if !strings.Contains(lines[2], `"artex_list_finding_retests"`) ||
 		!strings.Contains(lines[2], `"artex_list_active_retests"`) ||
 		!strings.Contains(lines[2], `"artex_set_finding_status"`) ||
 		!strings.Contains(lines[2], `"turbo":{"description":`) ||
@@ -185,9 +182,9 @@ func TestMCPStdioServeFullProtocolAndTools(t *testing.T) {
 	if strings.Contains(lines[4], `"isError":true`) || !strings.Contains(lines[4], `\"active\":\"12\"`) {
 		t.Errorf("unexpected artex_list_tasks response: %s", lines[4])
 	}
-	// Verify artex_create_task coverage-mode create response reflects turbo:false by default.
-	if !strings.Contains(lines[5], `\"turbo\":false`) || strings.Contains(lines[5], `"isError":true`) {
-		t.Errorf("expected default turbo:false in first create response, got %s", lines[5])
+	// Verify the second artex_list_tasks call succeeded without error.
+	if strings.Contains(lines[5], `"isError":true`) || !strings.Contains(lines[5], `\"active\":\"12\"`) {
+		t.Errorf("unexpected artex_list_tasks response: %s", lines[5])
 	}
 	// Verify create responses reflect turbo:false by default and turbo:true when opted in.
 	for _, idx := range []int{6, 7} {
@@ -231,13 +228,10 @@ func TestMCPStdioServeFullProtocolAndTools(t *testing.T) {
 	gotSeenPaths := slices.Clone(seenPaths)
 	mu.Unlock()
 
-	if len(gotCreateBodies) != 4 {
-		t.Fatalf("got %d POST /api/tasks bodies, want 4", len(gotCreateBodies))
+	if len(gotCreateBodies) != 3 {
+		t.Fatalf("got %d POST /api/tasks bodies, want 3", len(gotCreateBodies))
 	}
-	if gotCreateBodies[0]["task_mode"] != "coverage" || gotCreateBodies[0]["coverage_profile"] != "web_api" {
-		t.Errorf("unexpected first create payload: %#v", gotCreateBodies[0])
-	}
-	for i, wantTurbo := range []bool{false, false, false, true} {
+	for i, wantTurbo := range []bool{false, false, true} {
 		gotTurbo, hasTurbo := gotCreateBodies[i]["turbo"].(bool)
 		if !hasTurbo || gotTurbo != wantTurbo {
 			t.Errorf("createBodies[%d][\"turbo\"] = %#v (present=%v), want %v", i, gotCreateBodies[i]["turbo"], hasTurbo, wantTurbo)
@@ -251,11 +245,10 @@ func TestMCPStdioServeFullProtocolAndTools(t *testing.T) {
 	wantPaths := []string{
 		"GET /api/health",
 		"GET /api/tasks",
+		"GET /api/tasks",
 		"POST /api/tasks",
 		"POST /api/tasks",
 		"POST /api/tasks",
-		"POST /api/tasks",
-		"GET /api/tasks/12/coverage/frontier?limit=25",
 		"GET /api/exploration/findings?task=12",
 		"POST /api/exploration/findings/9/retests",
 		"GET /api/exploration/findings/9/retests",

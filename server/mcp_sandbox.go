@@ -10,7 +10,7 @@ import (
 
 const (
 	mcpUnconfiguredProfilePrefix = "unconfigured: "
-	mcpUnconfiguredProfileMsg    = "no administrator runtime profile configured on the sandbox runner"
+	mcpUnconfiguredProfileMsg    = "no administrator runtime profile configured"
 )
 
 func isMCPNoRuntimeProfileErr(err error) bool {

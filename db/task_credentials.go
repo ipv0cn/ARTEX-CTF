@@ -62,8 +62,7 @@ func (in TaskCredentialInput) normalize() (TaskCredentialInput, error) {
 
 // UpsertTaskCredential inserts or updates the (task, domain, username) entry: an
 // agent re-registering the same account overwrites the password in place instead
-// of piling up a second row. Updating a user credential also resets persisted
-// coverage epochs atomically because an in-place update preserves the row ID.
+// of piling up a second row.
 func (d *DB) UpsertTaskCredential(taskID int64, in TaskCredentialInput) (TaskCredential, error) {
 	in, err := in.normalize()
 	if err != nil {
@@ -77,14 +76,8 @@ func (d *DB) UpsertTaskCredential(taskID int64, in TaskCredentialInput) (TaskCre
 		return TaskCredential{}, err
 	}
 	defer tx.Rollback() //nolint:errcheck
-	if err := lockTaskForEpochs(tx, taskID); err != nil {
-		return TaskCredential{}, err
-	}
 	c, err := upsertTaskCredential(context.Background(), tx, taskID, in)
 	if err != nil {
-		return TaskCredential{}, err
-	}
-	if err := deleteCoverageEpochs(tx, taskID); err != nil {
 		return TaskCredential{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -169,17 +162,13 @@ func (d *DB) TaskCredentialsContext(ctx context.Context, taskID int64) ([]TaskCr
 }
 
 // DeleteTaskCredential removes one entry; taskID scopes the delete so a stale
-// request cannot cross tasks. Deleting a user credential also resets persisted
-// coverage epochs atomically.
+// request cannot cross tasks.
 func (d *DB) DeleteTaskCredential(taskID, id int64) error {
 	tx, err := d.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback() //nolint:errcheck
-	if err := lockTaskForEpochs(tx, taskID); err != nil {
-		return err
-	}
 	var source string
 	err = tx.QueryRow(`DELETE FROM task_credentials WHERE id = $1 AND task_id = $2 RETURNING source`, id, taskID).Scan(&source)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -188,11 +177,7 @@ func (d *DB) DeleteTaskCredential(taskID, id int64) error {
 	if err != nil {
 		return err
 	}
-	if source == "user" {
-		if err := deleteCoverageEpochs(tx, taskID); err != nil {
-			return err
-		}
-	}
+	_ = source
 	return tx.Commit()
 }
 

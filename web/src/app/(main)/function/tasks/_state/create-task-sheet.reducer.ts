@@ -6,7 +6,7 @@ import {
   requestReducer,
 } from "@/lib/reducers/request";
 import { setSlice } from "@/lib/reducers/slice";
-import type { AssetInterceptRuleInput, CoverageProfile, LLMProfile, TaskCredentialInput, TaskMode } from "@/lib/types";
+import type { AssetInterceptRuleInput, LLMProfile, TaskCredentialInput, TaskMode } from "@/lib/types";
 
 // UPLOAD_MARKER labels the auto-appended block of uploaded-file paths inside the task
 // description, so re-uploads append under the same block instead of adding a new header.
@@ -40,14 +40,10 @@ export type CreateTaskForm = {
   heartbeatMin: string;
   /** Dispatch a seed intent at creation so the worker starts without waiting for the first planner round; off by default, standard plan-then-execute. */
   seedFirstIntent: boolean;
-  /** Asset coverage feature; on by default. Off = no coverage computed/displayed, no scope accumulation, scope-related tools hidden. */
-  coverageEnabled: boolean;
-  /** Execution mode: "goal" (default) stops once goals are proven; "coverage" exhausts the surface x risk frontier; "ctf" is the goal mode for an isolated lab. */
+  /** Execution mode: "goal" (default) stops once goals are proven; "ctf" is the goal mode for an isolated lab. */
   taskMode: TaskMode;
   /** Worker memory profile; heavy is only selectable when the runner advertises it. */
   workerMemoryProfile: "standard" | "heavy";
-  /** Curated risk-class profile used when taskMode is "coverage". */
-  coverageProfile: CoverageProfile;
   /** Task-level asset intercept rules (this task only, never entering the global table). */
   interceptRules: AssetInterceptRuleInput[];
   /**
@@ -118,10 +114,8 @@ export const initialCreateTaskForm: CreateTaskForm = {
   timeoutMin: "",
   heartbeatMin: "10",
   seedFirstIntent: false,
-  coverageEnabled: true,
   taskMode: "goal",
   workerMemoryProfile: "standard",
-  coverageProfile: "web_api",
   interceptRules: [],
   targetGateMode: "auto",
   turbo: true,
@@ -157,15 +151,6 @@ export function createTaskSheetReducer(
       };
     case "formFieldChanged": {
       const next = { ...state.form, ...action.patch };
-      if (action.patch.taskMode === "coverage") {
-        next.coverageEnabled = true;
-      } else if (action.patch.taskMode === "ctf") {
-        next.coverageEnabled = false; // same default as the backend; it can be switched back on
-      } else if (action.patch.taskMode === "goal" && state.form.taskMode === "ctf") {
-        next.coverageEnabled = initialCreateTaskForm.coverageEnabled;
-      } else if (action.patch.coverageEnabled === false && next.taskMode === "coverage") {
-        next.taskMode = "goal";
-      }
       if (action.patch.workerMemoryProfile === "heavy" && !state.options.workerMemoryProfiles.heavyAvailable) {
         next.workerMemoryProfile = "standard";
       }

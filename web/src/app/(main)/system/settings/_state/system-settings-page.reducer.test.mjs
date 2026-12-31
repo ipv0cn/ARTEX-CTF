@@ -70,8 +70,8 @@ test("unsaved inputs survive the save of another setting and follow their own sa
     { type: "webSearchChanged", patch: { proxy: "socks5://draft:1080" } },
   ]);
   // Another setting is toggled: its response carries every stored value.
-  const toggled = reduce([{ type: "settingsLoaded", settings: { ...settings, noa_compaction: true } }], typed);
-  assert.equal(toggled.switches.noaCompaction, true);
+  const toggled = reduce([{ type: "settingsLoaded", settings: { ...settings, traffic_capture: true } }], typed);
+  assert.equal(toggled.switches.trafficCapture, true);
   assert.deepEqual(toggled.runtime, { workers: "8", pythonInterpreter: "/opt/venv/bin/python" });
   assert.equal(toggled.webSearch.proxy, "socks5://draft:1080");
 

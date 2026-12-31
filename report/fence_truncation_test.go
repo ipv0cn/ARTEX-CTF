@@ -208,15 +208,3 @@ func TestUncappedReportFenceAfterTaskLimit(t *testing.T) {
 	}
 	assertHasHeading(t, "combined export", md, 3, "2. [LOW] second")
 }
-
-func TestOpenFenceBeforeCoverage(t *testing.T) {
-	md := Markdown(Input{
-		Findings: []*db.Node{reportNode(1, "high", "first")},
-		Quality:  map[int64]db.FindingQuality{1: {Report: "~~~text\nsample"}},
-		Coverage: &db.CoverageLedger{},
-	})
-	if !strings.Contains(md, "sample\n~~~\n\n## Coverage gaps") {
-		t.Error("the last finding's code block should end before coverage")
-	}
-	assertHasHeading(t, "task report", md, 2, "Coverage gaps")
-}

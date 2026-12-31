@@ -3,15 +3,7 @@
 import * as React from "react";
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  CpuIcon,
-  EraserIcon,
-  FlaskConicalIcon,
-  KeyboardIcon,
-  RadioTowerIcon,
-  SearchIcon,
-  ShieldAlertIcon,
-} from "lucide-react";
+import { CpuIcon, EraserIcon, KeyboardIcon, RadioTowerIcon, SearchIcon, ShieldAlertIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { ReadErrorNotice } from "@/components/read-error-notice";
@@ -70,7 +62,7 @@ export default function SystemSettingsPage() {
     runtime,
     trafficRetention,
   } = state;
-  const { trafficCapture, agentTrafficBinding, injectPlanner, injectWorker, noaCompaction } = switches;
+  const { trafficCapture, agentTrafficBinding, injectPlanner, injectWorker } = switches;
   const { enabled: webSearch, backend, proxy: proxyInput } = webSearchState;
   const { set: braveKeySet, input: braveKeyInput } = apiKeys.brave;
   const { set: tavilyKeySet, input: tavilyKeyInput } = apiKeys.tavily;
@@ -226,24 +218,6 @@ export default function SystemSettingsPage() {
       .setSettings({ constraints_inject_worker: v })
       .then(apply)
       .catch(() => dispatch({ type: "switchChanged", key: "injectWorker", value: !v })); // revert on failure
-  };
-
-  const toggleNoaCompaction = (v: boolean) => {
-    dispatch({ type: "switchChanged", key: "noaCompaction", value: v }); // optimistic
-    api
-      .setSettings({ noa_compaction: v })
-      .then((s) => {
-        apply(s);
-        toast.success(
-          v
-            ? "Enabled noa context compaction (applies to runs started afterwards)"
-            : "Disabled noa context compaction (built-in compaction restored)",
-        );
-      })
-      .catch((e) => {
-        dispatch({ type: "switchChanged", key: "noaCompaction", value: !v }); // revert on failure
-        saveFailed(e as Error);
-      });
   };
 
   // Persist a web-search patch (enable and/or backend). Optimistic with refetch.
@@ -684,35 +658,6 @@ export default function SystemSettingsPage() {
                 onCheckedChange={toggleInjectWorker}
               />
             </div>
-          </CardContent>
-        </Card>
-
-        <Card className="mb-4 break-inside-avoid md:mb-6">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <FlaskConicalIcon className="size-4" />
-              {"Experimental features"}
-            </CardTitle>
-            <CardDescription>
-              {
-                "Mechanisms still being validated, off by default. They may change agent behavior or affect stability; enable only after understanding the impact."
-              }
-              <br />
-              {rich(
-                "<b>noa context compaction</b>: the model actively compacts long conversation history (norma v0.4.0). When enabled, the four agent types integrated into the platform (<b>planner / worker / main agent / chat</b>) switch to noa-managed context in place of the built-in compaction, and the pre-compaction originals are archived under the task working directory for later review. Switching takes effect immediately (for runs started afterwards) without rebuilding agents; when disabled, the built-in compaction is restored immediately.",
-              )}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex items-center justify-between gap-4">
-            <Label htmlFor="noa-compaction" className="text-sm font-normal text-muted-foreground">
-              {noaCompaction ? "noa context compaction · On" : "noa context compaction · Off"}
-            </Label>
-            <Switch
-              id="noa-compaction"
-              checked={noaCompaction}
-              disabled={!loaded}
-              onCheckedChange={toggleNoaCompaction}
-            />
           </CardContent>
         </Card>
 

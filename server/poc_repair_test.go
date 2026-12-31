@@ -31,7 +31,7 @@ func recordRepairExchange(t *testing.T, s *Server, taskID, query, status, body s
 }
 
 func TestWithPocRepairsBelongsToTheRun(t *testing.T) {
-	e := &Engine{work: map[int64]*workExecution{}, steerBox: map[int64][]string{}, warnBox: map[int64][]string{}}
+	e := &Engine{work: map[int64]*workExecution{}, steerBox: map[int64][]string{}}
 	cancel := func(error) {}
 	if e.withPocRepairs(context.Background(), 5); e.pocRepairs(5) != nil {
 		t.Error("a counter without a run")

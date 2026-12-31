@@ -529,8 +529,7 @@ func (s *ExplorationStore) DeleteGoal(id int64) error {
 // the takeover are one atomic UPDATE on the database clock, and clearing
 // unclaim_token fences the previous claimer out. The engine also calls this
 // periodically, so a claim that was still live at startup is taken over once it
-// expires. A crashed server never ran its deferred cell cleanup, so release
-// unfinished cells of exactly the reclaimed intents in the same statement.
+// expires.
 func (s *ExplorationStore) ResetRunningIntents() (int64, error) {
 	var n int64
 	err := s.db.QueryRow(`WITH reclaimed AS (
@@ -538,10 +537,6 @@ func (s *ExplorationStore) ResetRunningIntents() (int64, error) {
     WHERE exploration_id=$1 AND kind='intent' AND state='running'
       AND (last_heartbeat_at IS NULL OR last_heartbeat_at < now() - $2 * INTERVAL '1 second')
     RETURNING id
-), released AS (
-    UPDATE coverage_frontier SET state='untested', updated_at=now()
-    WHERE task_id=(SELECT id FROM tasks WHERE exploration_id=$1)
-      AND state='running' AND intent_id IN (SELECT id FROM reclaimed)
 )
 SELECT count(*) FROM reclaimed`, s.expID, IntentClaimTTL.Seconds()).Scan(&n)
 	return n, err
@@ -1013,6 +1008,32 @@ func (u *TokenUsage) add(other TokenUsage) {
 }
 
 const nodeCols = `id, kind, payload, priority, state, COALESCE(origin,''), COALESCE(owner,''), COALESCE(blocked_reason,''), COALESCE(delete_reason,''), created_at`
+
+// OriginTournament is the legacy origin of tournament branch intents. New
+// tournaments are no longer opened; the value is kept so existing graphs still
+// read correctly.
+const OriginTournament = "tournament"
+
+// withoutIntentRecord removes the legacy "puct" record from the payload of an
+// intent that is read as a node. The record is bookkeeping: every prompt, tool
+// result and view that shows an intent shows the payload of its node.
+func withoutIntentRecord(payload []byte) json.RawMessage {
+	if !bytes.Contains(payload, []byte(`"puct"`)) {
+		return payload
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(payload, &fields) != nil {
+		return payload
+	}
+	delete(fields, "puct")
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false) // the text is shown as it was written
+	if enc.Encode(fields) != nil {
+		return payload
+	}
+	return bytes.TrimSpace(out.Bytes())
+}
 
 func scanNode(sc interface{ Scan(...any) error }) (*Node, error) {
 	var n Node

@@ -5,8 +5,6 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
-
-	"github.com/Autumn-27/artex/db"
 )
 
 const (
@@ -373,108 +371,12 @@ func isSafeNegationRiskClass(s string) bool {
 	return true
 }
 
-func negationRiskClassFrontierAliases(rc string) []string {
-	switch rc {
-	case "sqli":
-		return []string{"sqli", "sql_injection", "injection"}
-	case "xss":
-		return []string{"xss", "injection"}
-	case "ssti":
-		return []string{"ssti", "injection"}
-	case "command_injection":
-		return []string{"command_injection", "rce", "injection"}
-	case "rce":
-		return []string{"rce", "command_injection", "injection"}
-	case "xxe":
-		return []string{"xxe", "injection"}
-	case "deserialization":
-		return []string{"deserialization", "rce", "injection"}
-	case "path_traversal":
-		return []string{"path_traversal", "lfi", "injection"}
-	case "injection":
-		return []string{"injection", "sqli", "xss", "ssti", "command_injection", "xxe"}
-	case "ssrf":
-		return []string{"ssrf"}
-	case "idor":
-		return []string{"idor", "idor_bola", "bola", "authn_authz"}
-	case "auth_bypass":
-		return []string{"auth_bypass", "authn_bypass", "authn_authz", "session_mgmt"}
-	case "csrf":
-		return []string{"csrf", "csrf_cors"}
-	case "race_condition":
-		return []string{"race_condition", "business_logic"}
-	case "privilege_escalation":
-		return []string{"privilege_escalation", "authn_authz"}
-	case "open_redirect":
-		return []string{"open_redirect", "misconfig"}
-	case "misconfig":
-		return []string{"misconfig", "insecure_config"}
-	default:
-		return []string{rc}
-	}
-}
-
-func negationClassMatchesFrontierRiskArea(riskClass, frontierRiskArea string) bool {
-	rc := strings.ToLower(strings.TrimSpace(riskClass))
-	if rc == "" {
-		return false
-	}
-	candidates := db.CanonicalCoverageRiskAreas(frontierRiskArea)
-	if raw := strings.ToLower(strings.TrimSpace(frontierRiskArea)); raw != "" {
-		candidates = append(candidates, raw)
-	}
-	if len(candidates) == 0 {
-		return false
-	}
-	allowed := negationRiskClassFrontierAliases(rc)
-	for _, cand := range candidates {
-		if cand == rc {
-			return true
-		}
-		for _, a := range allowed {
-			if cand == a {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func countOpenFrontierCellsForClass(rep *db.CoverageFrontierReport, riskClass string) int {
-	if rep == nil || strings.TrimSpace(riskClass) == "" {
-		return 0
-	}
-	count := 0
-	for _, c := range rep.TopUncovered {
-		if c.State != db.FrontierStateUntested && c.State != db.FrontierStateRunning {
-			continue
-		}
-		if negationClassMatchesFrontierRiskArea(riskClass, c.RiskArea) {
-			count++
-		}
-	}
-	return count
-}
-
-func (t *ToolSet) openFrontierCellsForRiskClass(riskClass string) int {
-	if t == nil || t.coverageDisabled || strings.TrimSpace(riskClass) == "" {
-		return 0
-	}
-	rep, err := t.loadWorkerCoverageFrontier(db.MaxFrontierCellsPerTask)
-	if err != nil || rep == nil {
-		return 0
-	}
-	return countOpenFrontierCellsForClass(rep, riskClass)
-}
-
-func formatNegationScopeWarning(res NegationAuditResult, openCells int) string {
+func formatNegationScopeWarning(res NegationAuditResult) string {
 	if !res.Overbroad {
 		return ""
 	}
 	msg := "Recorded with negation_scope=local_only: a single failed probe only falsifies the specific endpoint, parameter, or variant tested, not the whole class."
-	if res.RiskClass != "" && openCells > 0 {
-		msg += fmt.Sprintf(" Coverage frontier still has %d open cell(s) for %s.", openCells, res.RiskClass)
-	} else if res.RiskClass != "" {
+	if res.RiskClass != "" {
 		msg += fmt.Sprintf(" Other endpoints, parameters, or %s variants remain untested.", res.RiskClass)
 	}
 	return msg
@@ -485,11 +387,9 @@ func (t *ToolSet) auditFactNegation(summary string) factNegationAudit {
 	if !res.Overbroad {
 		return factNegationAudit{}
 	}
-	openCells := t.openFrontierCellsForRiskClass(res.RiskClass)
 	return factNegationAudit{
-		Result:            res,
-		OpenCellsForClass: openCells,
-		Warning:           formatNegationScopeWarning(res, openCells),
+		Result:  res,
+		Warning: formatNegationScopeWarning(res),
 	}
 }
 

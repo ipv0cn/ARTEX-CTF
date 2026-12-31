@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -16,14 +15,22 @@ import (
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/evidence"
 	"github.com/Autumn-27/artex/traffic"
-	actool "github.com/Autumn-27/norma/tool"
 )
 
 // repairX is one exchange of the site app.test. headers are pairs; "req:" marks
 // one of the request.
 func repairX(id, method, target, sent string, status int, body string, headers ...string) traffic.AccessExchange {
-	x := cite("", "https://app.test"+target, status, body, headers...).AccessExchange
-	x.ID, x.Method, x.Body = id, method, []byte(sent)
+	x := traffic.AccessExchange{ID: id, Method: method, URL: "https://app.test" + target, Body: []byte(sent),
+		Answer: traffic.AccessAnswer{Status: status, Body: []byte(body), Whole: true}}
+	for i := 0; i+1 < len(headers); i += 2 {
+		h := traffic.HARHeader{Name: headers[i], Value: headers[i+1]}
+		if name, ok := strings.CutPrefix(h.Name, "req:"); ok {
+			h.Name = name
+			x.Headers = append(x.Headers, h)
+		} else {
+			x.Answer.Headers = append(x.Answer.Headers, h)
+		}
+	}
 	return x
 }
 
@@ -861,161 +868,4 @@ func TestPocRepairsCountConcurrentReports(t *testing.T) {
 	}
 }
 
-func TestExplainReport(t *testing.T) {
-	t.Parallel()
-	const evil, normal = "https%3A%2F%2Fevil88.test%2Fpath99", "/s?u=1"
-	redirect := func(id, target string, status int, location string) traffic.AccessExchange {
-		return repairX(id, "GET", target, "", status, "", "Location", location)
-	}
-	_, r := WithPocRepairs(context.Background())
-	store := newRepairStore(redirect("n", normal, 302, "/go/1"), redirect("f", "/s?u="+evil, 302, "/go/"+evil),
-		redirect("proven", "/s?u="+evil, 302, "https://evil88.test/path99"), redirect("home", "/s?u="+evil, 302, "/home"), repairX("login", "GET", "/s?u=3", "", 302, "moved", "Location", "/login"),
-		repairX("h", "GET", "/s?u=2", "", 400, "x"), repairX("sql", "GET", "/item?id=1%27", "", 400, "You have an error in your SQL syntax; check the manual"))
-	store.base = "n"
-	taskID := int64(1)
-	finding := &db.DBFinding{ID: 5, TaskID: &taskID, VulnClass: "Open Redirect"}
-	explain := func(f *db.DBFinding, id string, refuted bool) string {
-		b := []db.FindingTrafficBinding{{Role: "proof"}, {Role: "baseline"}}
-		b[0].Snapshot.SourceTrafficID, b[1].Snapshot.SourceTrafficID = id, "n"
-		return r.ExplainReport(context.Background(), store, f, 77, &db.FindingTraffic{Bindings: b}, refuted)
-	}
-	got := explain(finding, "f", false)
-	want := "Automatic evidence check, not the planner: the exchange bound to your finding (node 77) does not show the claim; the finding stays registered. Cause: SANITIZED_REFLECTION. Characters of the sent value in the answer: : percent; / percent; . kept. " + pocRepairNext[causeSanitized] + " Repair step 1/4."
-	if got != want {
-		t.Fatalf("got  %s\nwant %s", got, want)
-	}
-	if known := explain(finding, "f", false); known != "" {
-		t.Errorf("an exchange that was explained: %s", known)
-	}
-	if none := explain(finding, "home", false); none != "" {
-		t.Errorf("no cause: %s", none)
-	}
-	if next := explain(finding, "h", false); !strings.Contains(next, "Cause: SCHEMA_REJECT. The endpoint refused") || !strings.Contains(next, "step 2/4") {
-		t.Errorf("new evidence: %s", next)
-	}
-	// The reporter copied the quote wrong: the proof is good, or the oracle does not know
-	// the class. A check that read the proof itself does not ask the oracle.
-	sql := &db.DBFinding{ID: 7, TaskID: &taskID, VulnClass: "Verbose Error"}
-	for id, f := range map[string]*db.DBFinding{"proven": finding, "sql": sql} {
-		if good := explain(f, id, false); good != "" {
-			t.Errorf("%s: %s", id, good)
-		}
-	}
-	if refuted := explain(sql, "sql", true); !strings.Contains(refuted, "Cause: SCHEMA_REJECT") || r.used != 3 {
-		t.Errorf("a refuted proof: %s, %d used", refuted, r.used)
-	}
-	if other := explain(&db.DBFinding{ID: 6, VulnClass: "Open Redirect"}, "sql", true); other != "" {
-		t.Errorf("a finding without a task: %s", other)
-	}
-	// The name can say the class, and a doubt of the oracle counts like a refusal.
-	if named := explain(&db.DBFinding{ID: 8, TaskID: &taskID, VulnClass: "web", Name: "Open Redirect on /s"}, "f", false); !strings.Contains(named, "Cause: SANITIZED_REFLECTION") {
-		t.Errorf("a class in the name: %s", named)
-	}
-	if doubted := explain(&db.DBFinding{ID: 9, TaskID: &taskID, VulnClass: "XSS"}, "login", false); !strings.Contains(doubted, "Cause: AUTH_STALE") {
-		t.Errorf("a doubted proof: %s", doubted)
-	}
-}
-
 // The whole way through report_finding, with a recorded store.
-func TestReportFindingRepairContext(t *testing.T) {
-	d := testDB(t)
-	defer d.Close()
-	ensureTestSecrets(t, d)
-	task, err := d.CreateTask("repair", "fixture", nil, 0, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		_, _ = d.DeleteFindingsByTask(task.ID)
-		_ = d.DeleteTask(task.ID)
-	}()
-	previous := FindingTrafficBindingEnabled()
-	SetFindingTrafficBindingEnabled(func() bool { return true })
-	t.Cleanup(func() { SetFindingTrafficBindingEnabled(previous) })
-	tr, err := openTestTraffic(t, t.TempDir(), "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tr.Close()
-	record := func(path, head, body string) string {
-		t.Helper()
-		id, err := tr.RecordWireExchange(traffic.WireExchange{TaskID: strconv.FormatInt(task.ID, 10), Method: "GET", URL: "https://app.test" + path,
-			RequestHead: []byte("GET " + path + " HTTP/1.1\r\nHost: app.test\r\nCookie: sid=cookie-Value-90211\r\n\r\n"), ResponseHead: []byte("HTTP/1.1 " + head + "\r\n\r\n"), ResponseBody: []byte(body)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return id
-	}
-	ts := NewToolSet(d.Exploration(task.ExplorationID), "worker-1")
-	ts.SetTaskID(task.ID)
-	ts.SetFindingRecorder(evidence.New(d, tr, t.TempDir()))
-	report := func(ctx context.Context, class, path, id string) actool.Result {
-		t.Helper()
-		var res actool.Result
-		var err error
-		args := fmt.Sprintf(`{"vulnclass":%q,"name":"%s on %s","severity":"high","summary":"GET https://app.test%s","traffic_refs":[{"traffic_id":%q,"role":"proof"}]}`, class, class, path, path, id)
-		if res, err = ts.addFinding().Call(ctx, json.RawMessage(args), nil); err != nil {
-			t.Fatal(err)
-		}
-		return res
-	}
-	normal := record("/go?next=%2Fhome", "302 Found\r\nLocation: /home", "")
-	failed := record("/go?next=https%3A%2F%2Fevil88.test%2Fa", "302 Found\r\nLocation: /home", "")
-
-	// Without the counter the refusal is the one of before.
-	plain := report(context.Background(), "Open Redirect", "/go", failed).Flatten()
-	if !strings.Contains(plain, "NOT registered") || strings.Contains(plain, "repair") {
-		t.Fatalf("without a counter: %s", plain)
-	}
-	ctx, repairs := WithPocRepairs(context.Background())
-	res := report(ctx, "Open Redirect", "/go", failed)
-	text := res.Flatten()
-	head, raw, ok := strings.Cut(text, "\nrepair: ")
-	var p pocRepair
-	if !res.IsError || !ok || head != plain || json.Unmarshal([]byte(raw), &p) != nil || p.Cause != causeSemantic || p.Step != "1/4" ||
-		!strings.Contains(p.ResponseDiff, "compared with exchange "+normal) || strings.Contains(text, "cookie-Value") || len(findingNodes(t, ts)) != 0 {
-		t.Fatalf("a refused report: %s", text)
-	}
-	if again := report(ctx, "Open Redirect", "/go", failed).Flatten(); again != text {
-		t.Fatalf("the same report again: %s", again)
-	}
-	// New evidence is still judged by the oracle alone, and a proven claim gets no
-	// context.
-	good := record("/go?next=https%3A%2F%2Fevil99.test%2Fa", "302 Found\r\nLocation: https://evil99.test/a", "")
-	proven := report(ctx, "Open Redirect", "/go", good).Flatten()
-	if !strings.Contains(proven, `"evidence_status":"bound"`) || strings.Contains(proven, `"repair"`) || repairs.used != 1 {
-		t.Fatalf("a proven claim: %s", proven)
-	}
-	if again := report(ctx, "Open Redirect", "/go", good).Flatten(); !strings.Contains(again, `"duplicate_not_registered"`) || strings.Contains(again, `"repair"`) {
-		t.Fatalf("a duplicate of a proven claim: %s", again)
-	}
-
-	// A doubt is registered and carries the context.
-	record("/orders/6", "200 OK", `{"id":6}`)
-	order := record("/orders/7", "200 OK", `<form><input type="password" name="p"></form>`)
-	doubt := report(ctx, "IDOR", "/orders/7", order).Flatten()
-	if !strings.Contains(doubt, `"impact_check":"`) || !strings.Contains(doubt, `"evidence_status":"bound"`) || !strings.Contains(doubt, `"repair":{"failed_request":"GET https://app.test/orders/7`) || !strings.Contains(doubt, `"cause":"AUTH_STALE"`) {
-		t.Fatalf("a doubted claim: %s", doubt)
-	}
-	// So does a duplicate.
-	duplicate := report(ctx, "IDOR", "/orders/7", order).Flatten()
-	if !strings.Contains(duplicate, `"duplicate_not_registered"`) || !strings.Contains(duplicate, `"cause":"AUTH_STALE"`) || repairs.used != 2 {
-		t.Fatalf("a duplicate: %s", duplicate)
-	}
-	// And one that the triage finds.
-	nodes := findingNodes(t, ts)
-	target, err := d.FindingIDByNodeID(nodes[len(nodes)-1].ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ts.SetTriageClient(dupTriageClient{target: target})
-	for _, c := range []struct {
-		ctx  context.Context
-		want bool
-	}{{ctx, true}, {context.Background(), false}} {
-		res, err = ts.addFinding().Call(c.ctx, json.RawMessage(fmt.Sprintf(`{"vulnclass":"IDOR","name":"Order read","severity":"high","summary":"Readable order","traffic_refs":[{"traffic_id":%q,"role":"proof"}]}`, order)), nil)
-		if err != nil || !strings.Contains(res.Flatten(), `"triage_confidence"`) || strings.Contains(res.Flatten(), `"repair"`) != c.want || strings.Contains(res.Flatten(), `"cause":"AUTH_STALE"`) != c.want {
-			t.Fatalf("a duplicate of the triage: %v %s", err, res.Flatten())
-		}
-	}
-}

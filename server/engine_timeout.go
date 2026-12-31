@@ -195,12 +195,6 @@ func (e *Engine) resetSettledRun(taskID string) {
 			if err := e.m.pg.ClearRunEndReason(n); err != nil {
 				log.Printf("[budget] task %s failed to clear end_reason: %v", taskID, err)
 			}
-			// ApplyTaskAdmission already resets coverage epochs atomically in the
-			// same transaction as a revival; this call is an idempotent safeguard
-			// for direct test callers.
-			if err := e.m.pg.ResetCoverageEpochs(n); err != nil {
-				log.Printf("[coverage] task %s failed to restart its coverage epochs: %v", taskID, err)
-			}
 		}
 	}
 }

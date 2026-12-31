@@ -25,8 +25,9 @@ type terminalProof struct {
 	reached  atomic.Bool // sticky: a later turn of the same run is not sent either
 }
 
-// endOnTerminalProof installs the shortcut. It must run after enableNoa, so that
-// it is the outermost provider and holds the compactor the run really uses.
+// endOnTerminalProof installs the shortcut. It must run after the compaction
+// configuration is applied, so that it is the outermost provider and holds the
+// compactor the run really uses.
 func endOnTerminalProof(opts *agentcore.Options, met func() bool) *terminalProof {
 	proof := &terminalProof{Provider: opts.Provider, met: met}
 	if opts.Compactor == nil && opts.Compaction != nil {

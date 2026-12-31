@@ -397,7 +397,7 @@ jobs:
       # shellcheck is preinstalled on the ubuntu runners. -S warning: the scripts
       # currently have only info-level notes (e.g. intentional A && B || C
       # chains in update.sh), so fail on warnings.
-      - run: shellcheck -S warning install.sh update.sh start.sh build.sh scripts/backup.sh scripts/test-backup-env.sh scripts/rotate-secrets.sh scripts/test-rotate-secrets.sh scripts/verify.sh scripts/reset-password.sh scripts/extract-changelog-section.sh scripts/test-extract-changelog-section.sh .github/scripts/bot.sh scripts/test-bot-context.sh scripts/test-bot-mention.sh scripts/test-start-sh.sh scripts/test-verify.sh scripts/test-build-packaging.sh scripts/test-reset-password.sh
+      - run: shellcheck -S warning install.sh update.sh start.sh build.sh scripts/backup.sh scripts/test-backup-env.sh scripts/rotate-secrets.sh scripts/test-rotate-secrets.sh scripts/verify.sh scripts/reset-password.sh scripts/extract-changelog-section.sh scripts/test-extract-changelog-section.sh scripts/test-start-sh.sh scripts/test-verify.sh scripts/test-build-packaging.sh scripts/test-reset-password.sh
       - run: bash scripts/test-verify.sh
       - run: bash scripts/test-backup-env.sh
       - run: bash scripts/test-rotate-secrets.sh
@@ -409,14 +409,6 @@ jobs:
       - run: bash scripts/test-build-packaging.sh
       - run: shellcheck -S warning scripts/test-backup-publication.sh
       - run: bash scripts/test-backup-publication.sh
-      # The triage bot's repository summary must expose every top-level
-      # directory; a truncated file list once made it deny that docs/ and
-      # scripts/benchmark/ exist.
-      - run: bash scripts/test-bot-context.sh
-      # The triage bot answers a mention only in the commenter's own words. Its
-      # footer names the mention, so a quote reply or a reply by email used to
-      # get an answer to a question nobody asked.
-      - run: bash scripts/test-bot-mention.sh
 
 
   web:

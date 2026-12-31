@@ -60,7 +60,6 @@ func (d *DB) UpdateFindingStatusesForTasks(ctx context.Context, ids []int64, sta
 func (d *DB) updateFindingStatuses(ctx context.Context, ids []int64, status string, taskIDs []int64) ([]FindingStatusBatchResult, error) {
 	out := make([]FindingStatusBatchResult, 0, len(ids))
 	err := d.WithEvidenceTx(ctx, func(tx *sql.Tx) error {
-		changedIDs := make([]int64, 0, len(ids))
 		for _, id := range ids {
 			if len(taskIDs) > 0 {
 				var owner sql.NullInt64
@@ -80,12 +79,9 @@ func (d *DB) updateFindingStatuses(ctx context.Context, ids []int64, status stri
 			if err != nil {
 				return err
 			}
-			if changed {
-				changedIDs = append(changedIDs, id)
-			}
 			out = append(out, FindingStatusBatchResult{ID: id, From: from, Found: found, Changed: changed})
 		}
-		return syncLessonsForFindingsTx(ctx, tx, changedIDs)
+		return nil
 	})
 	if err != nil {
 		return nil, err

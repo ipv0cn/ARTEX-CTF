@@ -1,6 +1,6 @@
 // Command artex-mcp-server exposes a running ARTEX instance over the Model
 // Context Protocol (MCP) JSON-RPC 2.0 stdio transport so external MCP clients
-// and IDEs can inspect tasks, coverage, findings, and reports or launch tasks
+// and IDEs can inspect tasks, findings, and reports or launch tasks
 // and finding retests through ARTEX's authenticated HTTP API.
 package main
 
@@ -230,14 +230,12 @@ func newMCPServer(client *apiClient) *mcpServer {
 			},
 			{
 				Name:        "artex_create_task",
-				Description: "Create a new ARTEX task with a target description, goal, and optional turbo (default false), task_mode ('goal' or 'coverage'), and coverage_profile ('web_api', 'auth_access', 'recon_surface'). Turbo mode is off by default so target-gate prompts, command intercepts, and agent-discovered scope additions require an operator in the Web UI; pass turbo: true explicitly to enable auto-acceptance of non-HumanOnly approval requests and auto-promotion of in-scope agent-discovered scope additions.",
+				Description: "Create a new ARTEX task with a target description, goal, and optional turbo (default false). Turbo mode is off by default so target-gate prompts, command intercepts, and agent-discovered scope additions require an operator in the Web UI; pass turbo: true explicitly to enable auto-acceptance of non-HumanOnly approval requests and auto-promotion of in-scope agent-discovered scope additions.",
 				InputSchema: obj(map[string]any{
-					"name":             str("optional display name for the task"),
-					"description":      str("target scope, context, and instructions"),
-					"goal":             str("primary security testing objective"),
-					"turbo":            map[string]any{"type": "boolean", "description": "optional Turbo mode switch (default false; pass true explicitly to enable auto-acceptance of non-HumanOnly approval requests and auto-promotion of in-scope agent-discovered scope additions)"},
-					"task_mode":        map[string]any{"type": "string", "enum": []string{"goal", "coverage"}, "description": "optional execution mode (default goal)"},
-					"coverage_profile": map[string]any{"type": "string", "enum": []string{"web_api", "auth_access", "recon_surface"}, "description": "optional coverage profile when task_mode is coverage"},
+					"name":        str("optional display name for the task"),
+					"description": str("target scope, context, and instructions"),
+					"goal":        str("primary security testing objective"),
+					"turbo":       map[string]any{"type": "boolean", "description": "optional Turbo mode switch (default false; pass true explicitly to enable auto-acceptance of non-HumanOnly approval requests and auto-promotion of in-scope agent-discovered scope additions)"},
 				}, "description", "goal"),
 				Annotations: wr,
 			},
@@ -245,21 +243,6 @@ func newMCPServer(client *apiClient) *mcpServer {
 				Name:        "artex_list_findings",
 				Description: "List vulnerability findings, optionally filtered to a single task_id.",
 				InputSchema: obj(map[string]any{"task_id": str("optional numeric task ID filter")}),
-				Annotations: ro,
-			},
-			{
-				Name:        "artex_get_task_coverage",
-				Description: "Get asset test coverage and coverage gaps for a task.",
-				InputSchema: obj(map[string]any{"task_id": str("numeric task ID")}, "task_id"),
-				Annotations: ro,
-			},
-			{
-				Name:        "artex_get_task_frontier",
-				Description: "Get the Active-SLAM coverage frontier report for a coverage-mode task.",
-				InputSchema: obj(map[string]any{
-					"task_id": str("numeric task ID"),
-					"limit":   map[string]any{"type": "integer", "minimum": 1, "maximum": 200, "description": "optional max uncovered cells (default 50)"},
-				}, "task_id"),
 				Annotations: ro,
 			},
 			{
@@ -411,14 +394,12 @@ func (s *mcpServer) callTool(ctx context.Context, name string, rawArgs json.RawM
 		return s.client.do(ctx, http.MethodGet, "/api/tasks/"+id, nil)
 	case "artex_create_task":
 		var a struct {
-			Name            string `json:"name"`
-			Description     string `json:"description"`
-			Goal            string `json:"goal"`
-			Turbo           *bool  `json:"turbo"`
-			TaskMode        string `json:"task_mode"`
-			CoverageProfile string `json:"coverage_profile"`
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			Goal        string `json:"goal"`
+			Turbo       *bool  `json:"turbo"`
 		}
-		if err := decodeStrictObjectArgs(rawArgs, &a, "name", "description", "goal", "turbo", "task_mode", "coverage_profile"); err != nil {
+		if err := decodeStrictObjectArgs(rawArgs, &a, "name", "description", "goal", "turbo"); err != nil {
 			return "", err
 		}
 		if strings.TrimSpace(a.Description) == "" || strings.TrimSpace(a.Goal) == "" {
@@ -430,12 +411,6 @@ func (s *mcpServer) callTool(ctx context.Context, name string, rawArgs json.RawM
 			"description": strings.TrimSpace(a.Description),
 			"goal":        strings.TrimSpace(a.Goal),
 			"turbo":       turbo,
-		}
-		if m := strings.TrimSpace(a.TaskMode); m != "" {
-			payload["task_mode"] = m
-		}
-		if p := strings.TrimSpace(a.CoverageProfile); p != "" {
-			payload["coverage_profile"] = p
 		}
 		return s.client.do(ctx, http.MethodPost, "/api/tasks", payload)
 	case "artex_list_findings":
@@ -452,38 +427,6 @@ func (s *mcpServer) callTool(ctx context.Context, name string, rawArgs json.RawM
 				return "", err
 			}
 			path += "?task=" + url.QueryEscape(id)
-		}
-		return s.client.do(ctx, http.MethodGet, path, nil)
-	case "artex_get_task_coverage":
-		var a struct {
-			TaskID string `json:"task_id"`
-		}
-		if err := json.Unmarshal(rawArgs, &a); err != nil {
-			return "", fmt.Errorf("invalid arguments: %w", err)
-		}
-		id, err := validateNumericID(a.TaskID, "task_id")
-		if err != nil {
-			return "", err
-		}
-		return s.client.do(ctx, http.MethodGet, "/api/tasks/"+id+"/coverage", nil)
-	case "artex_get_task_frontier":
-		var a struct {
-			TaskID string `json:"task_id"`
-			Limit  int    `json:"limit"`
-		}
-		if err := json.Unmarshal(rawArgs, &a); err != nil {
-			return "", fmt.Errorf("invalid arguments: %w", err)
-		}
-		id, err := validateNumericID(a.TaskID, "task_id")
-		if err != nil {
-			return "", err
-		}
-		path := "/api/tasks/" + id + "/coverage/frontier"
-		if a.Limit > 0 {
-			if a.Limit > 200 {
-				a.Limit = 200
-			}
-			path += "?limit=" + strconv.Itoa(a.Limit)
 		}
 		return s.client.do(ctx, http.MethodGet, path, nil)
 	case "artex_get_task_egress":

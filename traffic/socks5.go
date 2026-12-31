@@ -46,7 +46,7 @@ const (
 	DefaultSOCKS5IdleTimeout        = 2 * time.Minute
 	DefaultSOCKS5HandshakeTimeout   = 10 * time.Second
 	DefaultSOCKS5DialTimeout        = 30 * time.Second
-	DefaultSOCKS5PaceTimeout        = paceWaitMax
+	DefaultSOCKS5PaceTimeout        = 30 * time.Second
 	DefaultSOCKS5UDPMaxDatagrams    = 1000
 	DefaultSOCKS5UDPMaxBytes        = 4 * 1024 * 1024
 	DefaultSOCKS5UDPIdleTimeout     = 2 * time.Minute

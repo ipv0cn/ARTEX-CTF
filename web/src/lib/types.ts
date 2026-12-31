@@ -3,8 +3,7 @@
 
 export type TaskStatus = "created" | "queued" | "running" | "paused" | "done" | "failed" | "timeout";
 export type EngineMode = "exploring" | "paused" | "stalled" | "idle";
-export type TaskMode = "goal" | "coverage" | "ctf";
-export type CoverageProfile = "web_api" | "auth_access" | "recon_surface" | "android_apk";
+export type TaskMode = "goal" | "ctf";
 
 export interface Task {
   id: string;
@@ -42,11 +41,8 @@ export interface Task {
   llm_failover_reason?: string;
   source_task_ids?: string[]; // directly related tasks inherited as read-only context
   archive_blocked_by_task_id?: string; // live direct dependent that must be archived first
-  coverage_enabled?: boolean; // asset coverage feature switch (fixed at creation, on by default); false = do not compute/show coverage
-  task_mode?: TaskMode | string; // "goal" (default), "coverage" (Active-SLAM frontier mode) or "ctf" (isolated lab)
+  task_mode?: TaskMode | string; // "goal" (default) or "ctf" (isolated lab)
   worker_memory_profile?: "standard" | "heavy" | string; // immutable worker memory profile (standard default; heavy opt-in)
-  coverage_profile?: string; // built-in coverage profile name when in coverage mode
-  coverage_risk_classes?: string[]; // normalized risk classes tracked in coverage mode
   planning?: TaskPlanning; // planner recovery state; task detail only, absent without a planner_progress row
   target_gate?: boolean; // target approval gate (opt-in; defaults on for scoped tasks); off = no network-target approval and no target rule enforcement
   turbo?: boolean; // Turbo mode (on by default): the platform accepts this task's approvals automatically; block rules and network controls still apply
@@ -296,86 +292,6 @@ export interface TaskAssetScopeMutation {
   assets_existing: number;
   scopes_added: number;
   scopes_existing: number;
-}
-
-// ---- Asset coverage graph (per task) ----
-// One node of the force-directed "asset coverage graph". key is unique: asset="a:<id>",
-// root domain without an asset row="r:<domain>". in_scope=false nodes are grey context nodes used only for connecting.
-export interface CoverageGraphNode {
-  key: string;
-  kind: "root_domain" | "subdomain" | "ip" | "service" | "app" | "endpoint";
-  label: string;
-  tested: boolean;
-  in_scope: boolean;
-  asset_id?: number;
-  domain?: string;
-  root_domain?: string;
-  ip?: string;
-  url?: string;
-  port?: number;
-  service_type?: string;
-  app_name?: string;
-  page_title?: string;
-  status_code?: number;
-}
-
-export interface CoverageGraphEdge {
-  src: string;
-  dst: string;
-}
-
-export interface CoverageGraphData {
-  nodes: CoverageGraphNode[];
-  edges: CoverageGraphEdge[];
-}
-
-// Intents/facts/findings of an asset in this task's exploration graph (for the coverage graph node drawer).
-export interface CoverageAssetRef {
-  id: number;
-  kind: string;
-  state: string;
-  summary: string;
-  source_task_id?: string;
-  inherited?: boolean;
-}
-export interface CoverageAssetRefs {
-  intents: CoverageAssetRef[];
-  facts: CoverageAssetRef[];
-  findings: CoverageAssetRef[];
-}
-
-// ---- Active-SLAM coverage frontier (/tasks/{id}/coverage/frontier, /coverage/waive) ----
-export type FrontierCellState = "untested" | "running" | "verified_clean" | "vulnerable" | "waived" | "out_of_scope";
-
-export interface FrontierKey {
-  surface: string;
-  risk_area: string;
-  vector?: string;
-  actor?: string;
-}
-
-export interface FrontierCell extends FrontierKey {
-  requires_device?: boolean;
-  state: FrontierCellState | string;
-  asset_id?: number;
-  intent_id?: number;
-  evidence?: string;
-  waiver_reason?: string;
-  waived_by?: string;
-  updated_at: string;
-}
-
-export interface CoverageFrontierReport {
-  task_mode: TaskMode | string;
-  coverage_profile?: string;
-  coverage_risk_classes: string[];
-  counts_by_state: Record<string, number>;
-  open_count: number;
-  static_open_count?: number;
-  device_open_count?: number;
-  total_count: number;
-  capped?: boolean;
-  top_uncovered: FrontierCell[];
 }
 
 // ---- Scoped fact observation metadata (fact payload observation_scope) ----
@@ -1107,10 +1023,6 @@ export interface Settings {
   // Operation constraint injection scope (both on by default): splice the task's allow/deny constraints into the matching agent's system prompt.
   constraints_inject_planner?: boolean;
   constraints_inject_worker?: boolean;
-  // Experimental: noa model-driven context compression (off by default). When on, the
-  // platform's four agent kinds (planner/worker/main agent/chat) have context compression
-  // taken over by noa, replacing built-in compaction; read once per run, applying to runs started afterwards.
-  noa_compaction?: boolean;
   // Target noise profile; the stored setting wins over ARTEX_NOISE_PROFILE. Applies to the next request.
   noise_profile?: NoiseProfileName;
   // Read only: the proxy pool entry the global proxy was activated from ({id, label}, never its address);

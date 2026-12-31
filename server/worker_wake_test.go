@@ -96,35 +96,6 @@ func TestIdleWorkerPolls(t *testing.T) {
 	stop()
 }
 
-// The claim in one statement knows neither bans nor the pressure on a host.
-func TestClaimInOneStatementOnlyWithoutHostState(t *testing.T) {
-	t.Parallel()
-	f := newBanFixture(t, "Test "+banApp+" and "+banAPI)
-	f.intent(1, 5, "Check "+banAPI)
-	// The lease counts from before the statement: the database stamps it no earlier.
-	before, sent := time.Now(), time.Time{}
-	f.d.onAttempt = func() { sent = time.Now() }
-	in, token, claimedAt := f.e.claimNext(f.task, "work#1")
-	if in == nil || in.ID != 1 || token == "" || claimedAt.Before(before) || claimedAt.After(sent) {
-		t.Fatalf("claimed %+v at %v, statement at %v", in, claimedAt, sent)
-	}
-	if attempts, _ := f.looks(); attempts != 1 {
-		t.Fatalf("%d attempts in one statement, want 1", attempts)
-	}
-
-	f.intent(2, 9, "Check "+banApp)
-	f.intent(3, 5, "Check "+banAPI)
-	f.ban(banApp, 2400)
-	for _, want := range []int64{3, 0} {
-		if got := f.claim(); got != want {
-			t.Fatalf("claimed %d in a ban, want %d", got, want)
-		}
-	}
-	if attempts, _ := f.looks(); attempts != 1 {
-		t.Fatal("the claim in one statement ran in a ban")
-	}
-}
-
 // With PostgreSQL: the only ready intent is claimed although its row is locked when
 // the worker looks.
 func TestClaimNextWaitsForALockedIntent(t *testing.T) {

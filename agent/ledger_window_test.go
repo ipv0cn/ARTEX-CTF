@@ -43,11 +43,6 @@ func TestLedgerOutlivesTheFactWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := recordDiscoveryCoverageFact(s, 0, host, DiscoveryArtifact{
-		WordlistRun: DiscoveryWordlistRun{Wordlist: "api.txt", EntriesTested: 500}, NestedPaths: []string{"/a/b"},
-		ParametersTested: []string{"id"}, MethodMatrix: []string{"GET /a: 200"}, StaticDocsJSReviewed: []string{"app.js"}}); err != nil {
-		t.Fatal(err)
-	}
 	addOrdinaryFacts(t, s, 1001) // more than the 500 of the ledgers and the 1000 of unlocked_chains
 
 	ov := planner.graphOverviewDataFor(t.Context(), true)
@@ -97,9 +92,6 @@ func TestLedgerOutlivesTheFactWindow(t *testing.T) {
 	}
 	if opened, _ := planner.hypothesisOverview(); len(opened) != 0 {
 		t.Errorf("the hypothesis about the gate stays open: %v", opened)
-	}
-	if !hasCompleteDiscoveryCoverageForClaim(s, "routes exhausted on "+host) {
-		t.Error("the discovery record of the host is forgotten")
 	}
 }
 

@@ -892,12 +892,9 @@ func (s *Server) agentsForTask(t *Task) *taskAgentBundle {
 	window := workerRuntime.CompactionWindow()
 	wk := agent.NewWorker(workerRuntime, "task-router", s.m.dir, tx, window, s.agentMaxTurns("worker"))
 	wk.SetFindingRecorder(s.taskFindingRecorder())
-	wk.SetTriageClient(s.triageClient()) // advisory dedup on report_finding (nil = off)
-	s.applyTriageThreshold()             // stored suppression threshold (cheap, idempotent)
 	wk.SetCompactionWindowResolver(workerRuntime.CompactionWindow)
 	wk.SetNonStreaming(workerRuntime.nonStreaming) // per the task's currently active profile streaming switch (read every turn)
 	wk.SetMaxTokens(workerRuntime.maxTokens)       // as above, the output cap also follows the currently active profile
-	wk.SetNoaEnabled(s.m.NoaCompactionEnabled)     // experimental: noa context compaction (platform-level switch, read every run)
 	wk.SetRunTimeout(time.Duration(s.agentRunSeconds("worker")) * time.Second)
 	wk.SetProxy(s.m.ProxyAddr(), s.m.ProxyCACert())
 	if s.m.traffic != nil {
@@ -914,15 +911,12 @@ func (s *Server) agentsForTask(t *Task) *taskAgentBundle {
 	// context deadline), so a stalled provider cannot hang a round forever.
 	pl.SetRunTimeout(time.Duration(s.agentRunSeconds("planner")) * time.Second)
 	pl.SetFindingRecorder(s.taskFindingRecorder())
-	pl.SetTriageClient(s.triageClient()) // the planner registers findings too (wrap-up paths)
 	pl.SetCompactionWindowResolver(plannerRuntime.CompactionWindow)
 	pl.SetNonStreaming(plannerRuntime.nonStreaming)
 	pl.SetMaxTokens(plannerRuntime.maxTokens)
-	pl.SetNoaEnabled(s.m.NoaCompactionEnabled) // experimental: noa context compaction (platform-level switch, read every run)
 	pl.SetKillWork(s.engine.KillWork)
 	pl.SetEgressDenials(s.taskEgressDenials) // hosts the sandbox proxy refused, and which are approved since
 	passiveSignals, proxyStacks := s.plannerTraffic()
-	passiveSignals = s.notePuctSignals(passiveSignals)
 	pl.SetPassiveSignals(passiveSignals) // zero-token passive leads from recorded traffic on declared scope hosts
 	pl.SetProxyStacks(proxyStacks)       // field-aware passive proxy-stack topology on declared scope assets
 	pl.SetSteerWork(s.engine.SteerWork)
@@ -937,15 +931,11 @@ func (s *Server) agentsForTask(t *Task) *taskAgentBundle {
 	compactor.SetMaxTokens(plannerRuntime.maxTokens) // a larger profile cap leaves room for thinking (#1413)
 	compactor.SetWindow(plannerRuntime.CompactionWindow)
 	pl.SetCompactor(compactor)
-	// RSI shadow mode: select evidence-backed lessons for this task. Off by
-	// default; shadow logs what would be shown, inject appends the block.
-	s.wireTaskLessons(t, wk, pl)
 	main := agent.NewMainAgent(mainRuntime, "task-router", s.m.dir, tx, mainRuntime.CompactionWindow(), s.agentMaxTurns("mainagent"))
 	main.SetFindingRecorder(s.taskFindingRecorder())
 	main.SetCompactionWindowResolver(mainRuntime.CompactionWindow)
 	main.SetNonStreaming(mainRuntime.nonStreaming)
 	main.SetMaxTokens(mainRuntime.maxTokens)
-	main.SetNoaEnabled(s.m.NoaCompactionEnabled) // experimental: noa context compaction (platform-level switch, read every run)
 	main.SetProxy(s.m.ProxyAddr(), s.m.ProxyCACert())
 	main.SetWebSearch(s.webSearchFor("mainagent"))
 	main.SetSteerWork(s.engine.SteerWork) // steer_work: real-time course correction on running work by a human
@@ -957,20 +947,10 @@ func (s *Server) agentsForTask(t *Task) *taskAgentBundle {
 	return bundle
 }
 
-// resetTaskFrontierGate clears in-memory planner completeness-gate state for an
-// already cached task planner without constructing a bundle if none exists yet.
-func (s *Server) resetTaskFrontierGate(taskID string) {
-	n, err := strconv.ParseInt(taskID, 10, 64)
-	if err != nil || n <= 0 {
-		return
-	}
-	s.taskAgentMu.Lock()
-	bundle := s.taskAgents[taskID]
-	s.taskAgentMu.Unlock()
-	if bundle != nil && bundle.pl != nil {
-		bundle.pl.ResetFrontierGate(n)
-	}
-}
+// resetTaskFrontierGate is retained for the engine callback: the planner's
+// completeness gate (and its cached state) was removed with the coverage suite,
+// so there is nothing to reset.
+func (s *Server) resetTaskFrontierGate(string) {}
 
 func (s *Server) syncTaskLLMState(pt *db.Task) {
 	if pt == nil {

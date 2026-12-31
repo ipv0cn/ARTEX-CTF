@@ -142,9 +142,6 @@ func compactIntents(ns []*db.Node, parentsOf, yieldsOf map[int64][]int64) []map[
 		if ys := yieldsOf[n.ID]; len(ys) > 0 {
 			m["yields"] = ys // downstream: which facts/findings this intent produced
 		}
-		if n.Origin == db.OriginTournament {
-			describeBranch(m, p)
-		}
 		out = append(out, m)
 	}
 	return out
@@ -155,35 +152,19 @@ func compactIntents(ns []*db.Node, parentsOf, yieldsOf map[int64][]int64) []map[
 type ToolSet struct {
 	planningOutcome planningOutcome
 	findingRecorder FindingRecorder
-	// triage, if set, is an advisory decision-model client used for closed-list
-	// judgements (currently the duplicate check in report_finding). nil = the
-	// judgement is left to the main model, exactly as before. See agent/triage.go.
-	triage TriageClient
 	// trafficProofChecker verifies that a bound snapshot's source_traffic_id
 	// exists in the live capture store during prove_goal. Planner.Plan wires it
 	// from the finding recorder; nil or any error fails closed.
 	trafficProofChecker func(ctx context.Context, trafficID string) (bool, error)
-	// taskTrafficChecker verifies that a traffic id cited by record_coverage
-	// exists in the live capture store and is owned by taskID (rejecting
-	// unowned and cross-task exchanges).
-	taskTrafficChecker func(ctx context.Context, taskID int64, trafficID string) (bool, error)
-	as                 *db.AssetStore // asset store (optional; nil = asset tools not available)
-	ts                 *db.ExplorationStore
-	statefulGuard      *intercept.StatefulTargetGuard
-	strictGateConstant *bool
-	ctfMode            bool // task in ctf mode: no reporter agent runs
-	worker             string
-	proxyAddr          string
-	proxyCACert        string
-	taskID             int64 // PG tasks.id; 0 when unknown (tests / orchestrator cross-task reads)
-	// coverageDisabled mirrors tasks.coverage_enabled=false. Stored inverted so the
-	// zero value (all existing ToolSet constructions) means ENABLED — matching the
-	// DB default (true). When true: graphOverviewData drops the coverage block, the
-	// auto-scope hook (insertAssets) is skipped, and add_task_scope/list_untested_assets
-	// are filtered out of the agent's tool list. The scope field stays regardless.
-	coverageDisabled bool
-	// frontierSummaryFn overrides DB frontier loading in unit tests.
-	frontierSummaryFn func(int64) (*db.CoverageFrontierReport, error)
+	as                  *db.AssetStore // asset store (optional; nil = asset tools not available)
+	ts                  *db.ExplorationStore
+	statefulGuard       *intercept.StatefulTargetGuard
+	strictGateConstant  *bool
+	ctfMode             bool // task in ctf mode: no reporter agent runs
+	worker              string
+	proxyAddr           string
+	proxyCACert         string
+	taskID              int64 // PG tasks.id; 0 when unknown (tests / orchestrator cross-task reads)
 	// workBase is the data directory the run directories live in, the base of the
 	// file tools (defaultTools). ingest_bbot opens its file through the run's working
 	// directory below it; empty = the tool refuses every path.
@@ -327,42 +308,6 @@ func (t *ToolSet) statefulLeaseOverview() []intercept.LeaseStatus {
 		return nil
 	}
 	return t.statefulGuard.LeaseStatuses(strconv.FormatInt(t.taskID, 10), "")
-}
-
-// SetCoverageEnabled records whether this task has the asset-coverage feature on
-// (default enabled). Passing false makes graphOverviewData omit the coverage block
-// and DropCoverageTools filter the two coverage-only tools out of the agent's tool
-// list. It does NOT stop scope accumulation: insertAssets' auto-scope hook runs
-// either way, because task_scope is the task's range boundary (the filter basis for
-// asset queries), not merely a coverage denominator.
-func (t *ToolSet) SetCoverageEnabled(enabled bool) { t.coverageDisabled = !enabled }
-
-// CoverageDisabled reports whether the coverage feature is off for this task.
-func (t *ToolSet) CoverageDisabled() bool { return t.coverageDisabled }
-
-// coverageOnlyTools are the LLM tools that only make sense when asset coverage is
-// on. When the feature is off they are filtered out of the agent's tool list so
-// they neither pollute the prompt nor let the model build a disabled denominator.
-// add_task_scope is deliberately NOT here: task_scope is the task's range boundary
-// (the filter basis for asset queries), not merely a coverage denominator, so the
-// agents that own scope definition keep it either way — in lockstep with
-// insertAssets' auto-scope hook, which also runs regardless of the switch.
-var coverageOnlyTools = map[string]bool{"list_untested_assets": true, "record_coverage": true}
-
-// DropCoverageTools returns tools with the coverage-only ones removed when this
-// task has the feature disabled; otherwise it returns tools unchanged.
-func (t *ToolSet) DropCoverageTools(tools []actool.CoreTool) []actool.CoreTool {
-	if !t.coverageDisabled {
-		return tools
-	}
-	out := tools[:0:0]
-	for _, tool := range tools {
-		if coverageOnlyTools[tool.Name()] {
-			continue
-		}
-		out = append(out, tool)
-	}
-	return out
 }
 
 // Cross-task reuse: exported accessors returning the per-task tool logic bound to
@@ -1311,43 +1256,6 @@ func (t *ToolSet) graphOverviewDataFor(ctx context.Context, planning bool) map[s
 		putLedger(out, "closed_hypotheses", closedHyp)
 	}
 	out["related_tasks"] = t.relatedTaskOverviews()
-	// coverage: a rough reference for asset test coverage — among the assets inside
-	// the scope (task_scope), the share touched by facts + by_type (total/tested per
-	// type). To see the concrete untested assets, the agent calls list_untested_assets
-	// on demand and judges itself. Only available in a task context.
-	// When the asset-coverage feature is off (coverageDisabled): keep only host_count
-	// (awareness of the target host count) and drop the coverage metrics
-	// denominator/tested/pct/by_type/note — avoids polluting the context and doesn't
-	// invite the hidden add_task_scope/list_untested_assets.
-	if t.as != nil && t.ts != nil && t.taskID > 0 {
-		{
-			m := map[string]any{}
-			if !t.coverageDisabled {
-				if cov, err := t.as.TaskCoverageWithSources(t.taskID); err == nil {
-					m["denominator"] = cov.Denominator
-					m["tested"] = cov.Tested
-					m["by_type"] = cov.ByType
-					m["note"] = "coverage = asset test coverage (including endpoints and all kinds of related assets), a rough estimate for reference only: includes the current task's and directly related tasks' scopes and fact anchors; related scopes are read-only. Container-type assets/mass enumeration skew it low — don't take it as fully tested; use add_task_scope to extend this task's scope, list_untested_assets to see untested assets [usually no need to call list_untested_assets; just proceed with the task];"
-					if cov.Denominator == 0 {
-						m["pct"] = nil
-						m["status"] = "scope not anchored"
-					} else {
-						m["pct"] = cov.Pct
-					}
-				}
-			}
-			if hosts, err := t.as.HostsByTaskWithSources(t.taskID); err == nil {
-				// Only the host count is given; the host list is no longer flattened into
-				// graph_overview (in large-scope tasks that's a lot of repeated strings every
-				// round, of limited value to planning decisions); query concrete hosts via
-				// list_assets on demand.
-				m["host_count"] = len(hosts)
-			}
-			if len(m) > 0 {
-				out["coverage"] = m
-			}
-		}
-	}
 	if leases := t.statefulLeaseOverview(); len(leases) > 0 {
 		out["mutation_leases"] = leases
 	}
@@ -1733,14 +1641,6 @@ func (t *ToolSet) relatedTaskOverviews() []map[string]any {
 				}
 				item["asset_scope"] = scope
 				item["asset_scope_count"] = scopeCount
-			}
-			if coverage, err := t.as.TaskCoverage(source.Task.TaskID, source.Task.ExplorationID); err == nil {
-				item["asset_coverage"] = map[string]any{
-					"denominator": coverage.Denominator,
-					"tested":      coverage.Tested,
-					"pct":         coverage.Pct,
-					"by_type":     coverage.ByType,
-				}
 			}
 		}
 		if budget.truncated {
@@ -2659,16 +2559,9 @@ func (t *ToolSet) listGoals() actool.CoreTool {
 }
 
 // SetTrafficProofChecker wires a live capture-store verifier used by prove_goal
-// when checking a finding's bound traffic_ref, and by record_coverage for the
-// traffic ids its evidence cites. Returning an error fails closed.
+// when checking a finding's bound traffic_ref. Returning an error fails closed.
 func (t *ToolSet) SetTrafficProofChecker(fn func(ctx context.Context, trafficID string) (bool, error)) {
 	t.trafficProofChecker = fn
-}
-
-// SetTaskTrafficChecker wires a task-scoped live capture verifier used by
-// record_coverage so cited traffic ids must belong to the current task.
-func (t *ToolSet) SetTaskTrafficChecker(fn func(ctx context.Context, taskID int64, trafficID string) (bool, error)) {
-	t.taskTrafficChecker = fn
 }
 
 // normalizeOperatorMatchText collapses runs of whitespace and lowercases text
@@ -2779,13 +2672,6 @@ func (t *ToolSet) proveGoal() actool.CoreTool {
 					}
 				}
 				if allMet {
-					blocker, ferr := t.coverageFrontierBlocker()
-					if ferr != nil {
-						return actool.Errorf(fmt.Sprintf("goal %d marked met, but coverage frontier check failed (%v); task stays open", goal, ferr)), nil
-					}
-					if blocker != "" {
-						return actool.Text(fmt.Sprintf("goal %d marked met; task stays open because %s", goal, blocker)), nil
-					}
 					t.GoalMet = true
 					t.Reason = fmt.Sprintf("all %d goals are met (last triggered by goal %d)", len(goals), goal)
 					return actool.Text(fmt.Sprintf("goal %d marked met; all goals of this task are met — the task is automatically judged complete", goal)), nil
@@ -2919,11 +2805,6 @@ func (t *ToolSet) goalMet() actool.CoreTool {
 			_ = json.Unmarshal(in, &a)
 			// goal_met ends the task only when no goal node is open (#124, F5). A task
 			// without goal nodes keeps the old behavior.
-			if isRouteExhaustionClaim(a.Reason) {
-				if gerr := missingDiscoveryCoverageErrorForClaim(t.ts, a.Reason); gerr != nil {
-					return actool.Errorf(gerr.Error()), nil
-				}
-			}
 			goals, err := t.ts.ListByKind(db.KindGoal, 1000)
 			if err != nil {
 				return actool.Errorf("goal_met refused: the goals of this task could not be read (" + err.Error() + "); the task stays open"), nil
@@ -2937,13 +2818,6 @@ func (t *ToolSet) goalMet() actool.CoreTool {
 			}
 			if open > 0 {
 				return actool.Errorf(fmt.Sprintf("goal_met refused: %d of %d goals of this task are still open; the task stays open. Prove each one with prove_goal(goal_id, evidence_id, reason): the task completes automatically when its last goal is marked met.", open, len(goals))), nil
-			}
-			blocker, ferr := t.coverageFrontierBlocker()
-			if ferr != nil {
-				return actool.Errorf("goal_met refused (fail-closed): coverage frontier check failed (" + ferr.Error() + "); the task stays open"), nil
-			}
-			if blocker != "" {
-				return actool.Errorf("goal_met refused: " + blocker), nil
 			}
 			t.GoalMet = true
 			t.Reason = a.Reason
@@ -3018,19 +2892,6 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 				return actool.Errorf(err.Error()), nil
 			}
 		}
-		// A report that began is finished, also when a sibling branch wins meanwhile.
-		ctx, done := finishReport(ctx)
-		defer done()
-		// The cited exchanges are read before anything is recorded or granted
-		// (agent/impact_oracle.go).
-		impact := t.checkFindingImpact(ctx, db.RecordFindingInput{VulnClass: a.VulnClass, Name: a.Name}, refs)
-		repair := t.pocRepair(ctx, db.RecordFindingInput{VulnClass: a.VulnClass, Name: a.Name}, refs, impact)
-		if impact.refuse != "" {
-			return actool.Errorf(impactPrefix + impact.refuse + " The finding was NOT registered." + impactAdvice + repair.refusal()), nil
-		}
-		if impact.doubt != "" {
-			a.Counterevidence = strings.TrimSpace(a.Counterevidence + "\n" + impactPrefix + impact.doubt)
-		}
 		decoyDoubt := t.checkFindingDecoys(ctx, a.Name, refs)
 		if decoyDoubt != "" {
 			a.Counterevidence = strings.TrimSpace(a.Counterevidence + "\n" + decoyPrefix + decoyDoubt)
@@ -3051,18 +2912,10 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 			return t.grantCapabilities(a.Grants, node, pid(a.IntentID), true, a.Summary, pidList(a.AssetIDs))
 		}
 		input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: t.worker, AssetIDs: pidList(a.AssetIDs), Counterevidence: a.Counterevidence, ConfidenceRationale: a.ConfidenceRationale}
-		// Advisory dedup (agent/triage.go): a decision model answers "same defect as
-		// an already registered finding?" in one small request instead of a
-		// main-model turn. A confident duplicate is not registered a second time —
-		// the caller is told which finding to extend. Every failure path (no client,
-		// no existing findings, transport error, low confidence) falls through to
-		// the normal registration below.
-		//
-		// force_register is the way back out of a wrong suppression: without it the
-		// advice "register it again if it is distinct" is unactionable, because the
-		// retry hits the same check and is suppressed again.
+		// Deterministic dedup: a fingerprint match is not registered a second time.
+		// force_register is the way back out when the new evidence is a distinct defect.
 		if a.ForceRegister {
-			slog.Info("[triage] override: force_register set, registering without duplicate check", "candidate", a.Name)
+			slog.Info("[dedup] override: force_register set, registering without duplicate check", "candidate", a.Name)
 		} else if dup, ok := t.fingerprintDuplicate(input); ok {
 			res := map[string]any{
 				"duplicate_of_finding_id":      dup.FindingID,
@@ -3078,46 +2931,13 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 			if granted := grantOn(dup.NodeID); len(granted) > 0 {
 				res["capability_grants"] = granted
 			}
-			if impact.doubt != "" {
-				res["impact_check"] = impact.doubt
-			}
-			if repair != nil {
-				res["repair"] = repair
-			}
 			if decoyDoubt != "" {
 				res["decoy_check"] = decoyDoubt
 			}
-			bound := t.improveDuplicate(ctx, res, dup.FindingID, a.Evidence, refs, impact.doubt+decoyDoubt)
-			t.bindDuplicateTrafficForFinding(ctx, res, dup.FindingID, input, refs, impact.doubt, decoyDoubt, bound)
+			bound := t.improveDuplicate(ctx, res, dup.FindingID, a.Evidence, refs, decoyDoubt)
+			t.bindDuplicateTrafficForFinding(ctx, res, dup.FindingID, input, refs, "", decoyDoubt, bound)
 			raw, _ := json.Marshal(res)
 			return actool.Text(fmt.Sprintf("finding matched existing finding_id %d (node %d, fingerprint %s) — not registered again\n%s", dup.FindingID, dup.NodeID, dup.Fingerprint, raw)), nil
-		} else if ans, ok := t.triageDuplicate(ctx, input); ok && triageDuplicateHit(ans) {
-			res := map[string]any{
-				"duplicate_of_finding_id":      ans.DuplicateOf,
-				"duplicate_of_finding_node_id": ans.DuplicateOfNode,
-				"triage_confidence":            ans.Confidence,
-				"evidence_status":              "duplicate_not_registered",
-				"note": fmt.Sprintf("Triage matched this finding to already registered finding_id %d (exploration node %d), so no new finding was created. "+
-					"To extend that finding, call update_finding_report with finding_id=%d (it addresses the NODE id, not the findings-table id). "+
-					"If the new evidence is in fact a distinct defect (different endpoint, parameter or root cause), call report_finding again with force_register=true.",
-					ans.DuplicateOf, ans.DuplicateOfNode, ans.DuplicateOfNode),
-			}
-			if granted := grantOn(ans.DuplicateOfNode); len(granted) > 0 {
-				res["capability_grants"] = granted
-			}
-			if impact.doubt != "" {
-				res["impact_check"] = impact.doubt
-			}
-			if repair != nil {
-				res["repair"] = repair
-			}
-			if decoyDoubt != "" {
-				res["decoy_check"] = decoyDoubt
-			}
-			bound := t.improveDuplicate(ctx, res, ans.DuplicateOf, a.Evidence, refs, impact.doubt+decoyDoubt)
-			t.bindDuplicateTrafficForFinding(ctx, res, ans.DuplicateOf, input, refs, impact.doubt, decoyDoubt, bound)
-			raw, _ := json.Marshal(res)
-			return actool.Text(fmt.Sprintf("finding matched to existing finding_id %d (node %d, triage confidence %.2f) — not registered again\n%s", ans.DuplicateOf, ans.DuplicateOfNode, ans.Confidence, raw)), nil
 		}
 		var recorded *db.RecordedFinding
 		if t.findingRecorder != nil {
@@ -3151,10 +2971,8 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 			*db.RecordedFinding
 			EvidenceStatus string `json:"evidence_status"`
 			EvidenceNote   string `json:"evidence_note,omitempty"`
-			ImpactCheck    string `json:"impact_check,omitempty"`
 			DecoyCheck     string `json:"decoy_check,omitempty"`
 
-			Repair           *pocRepair       `json:"repair,omitempty"`
 			CapabilityGrants []map[string]any `json:"capability_grants,omitempty"`
 		}{RecordedFinding: recorded, EvidenceStatus: "bound", CapabilityGrants: granted}
 		if len(recorded.Traffic.Bindings) == 0 {
@@ -3174,9 +2992,7 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 				result.EvidenceNote = ignoredHintNote
 			}
 		}
-		result.ImpactCheck = impact.doubt
 		result.DecoyCheck = decoyDoubt
-		result.Repair = repair
 		raw, _ := json.Marshal(result)
 		return actool.Text(fmt.Sprintf("finding recorded: %d\n%s", recorded.NodeID, raw)), nil
 	})
@@ -3253,26 +3069,12 @@ func (t *ToolSet) bindDuplicateTrafficForFinding(ctx context.Context, res map[st
 		res["unchanged_binding_roles"] = unchanged
 		res["traffic_refs_note"] = "Existing binding roles were not changed: " + strings.Join(unchangedNotes, "; ") + ". An operator must edit the existing binding role via PATCH /api/exploration/findings/{id}/traffic/{binding_id}."
 		if hasCommittedProof {
-			if impactDoubt == "" {
-				if v := t.checkFindingImpact(ctx, in, committedRefs); v.doubt != "" {
-					impactDoubt = v.doubt
-					res["impact_check"] = impactDoubt
-				} else if v.refuse != "" {
-					impactDoubt = v.refuse
-					res["impact_check"] = impactDoubt
-				}
-			}
 			if decoyDoubt == "" {
 				if d := t.checkFindingDecoys(ctx, in.Name, committedRefs); d != "" {
 					decoyDoubt = d
 					res["decoy_check"] = decoyDoubt
 				}
 			}
-		}
-	}
-	if impactDoubt != "" && t.ts != nil {
-		if err := t.ts.AppendFindingCounterevidenceForTask(ctx, t.taskID, findingID, impactPrefix+impactDoubt); err != nil {
-			slog.Warn("[impact] failed to persist impact warning on duplicate finding", "finding_id", findingID, "err", err)
 		}
 	}
 	if decoyDoubt != "" && t.ts != nil {
@@ -3284,19 +3086,6 @@ func (t *ToolSet) bindDuplicateTrafficForFinding(ctx context.Context, res map[st
 		intentID := in.IntentID
 		if intentID <= 0 {
 			intentID = t.ownerNode
-		}
-		if t.ts != nil && hasCommittedProof {
-			var answered []string
-			if impactDoubt == "" && decoyDoubt == "" {
-				answered = FindingDoubts()
-			}
-			result, err := t.ts.BranchReported(ctx, intentID, findingID, answered...)
-			if err != nil {
-				slog.Warn("[tournament] report of a branch not noted", "intent_id", intentID, "finding_id", findingID, "err", err)
-			}
-			if result {
-				t.countWrite(&t.writes.Findings)
-			}
 		}
 		t.notifyFinding(intentID, in.Summary)
 	}
@@ -3711,13 +3500,6 @@ func (t *ToolSet) recordFact() actool.CoreTool {
 			maxOpenCells := 0
 			var granted []map[string]any
 			for i, it := range items {
-				if isRouteExhaustionClaim(it.Summary + " " + it.Detail) {
-					claimTxt := it.Summary + " " + it.Detail + " " + it.Evidence
-					if gerr := missingDiscoveryCoverageErrorForClaim(t.ts, claimTxt); gerr != nil {
-						errs[strconv.Itoa(i)] = gerr.Error()
-						continue
-					}
-				}
 				id, negAudit, err := t.recordOneFactWithAudit(it, defaultIntent)
 				if err != nil {
 					errs[strconv.Itoa(i)] = err.Error()
@@ -4457,9 +4239,6 @@ func (t *ToolSet) PlannerTools() []actool.CoreTool {
 		// add_task_scope: deliberately pull a whole root domain / a subdomain /
 		// an IP into this task's test scope (the coverage denominator).
 		t.addTaskScope(),
-		// list_untested_assets: query untested assets in this task's scope on demand
-		// (by type + paginated), and decide on supplementary testing yourself.
-		t.listUntestedAssets(),
 	}
 }
 

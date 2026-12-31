@@ -190,7 +190,7 @@ func ownProxyExemptions(ctx context.Context, ref db.TargetScopeRef) []string {
 	if !enabled || ref.TaskID <= 0 {
 		return nil
 	}
-	hosts := []string{sandbox.ProxyName(strconv.FormatInt(ref.TaskID, 10))}
+	hosts := []string{sandbox.EgressProxyHost(strconv.FormatInt(ref.TaskID, 10))}
 	if lookup, _ := ctx.Value(ownProxyHostsKey{}).(func(int64) []string); lookup != nil {
 		hosts = append(hosts, lookup(ref.TaskID)...)
 	}

@@ -171,12 +171,6 @@ func DecorateTool(t actool.CoreTool, desc string, schema map[string]any) actool.
 	if t.Name() == "record_fact" {
 		schema = RepairRecordFactSchema(schema)
 	}
-	if t.Name() == "record_coverage" {
-		if desc == legacyRecordCoverageDescription {
-			desc = t.Description()
-		}
-		schema = repairCoverageSchema(schema)
-	}
 	if t.Name() == "node_detail" {
 		if desc == legacyNodeDetailDescription || desc == legacyNodeDetailDescriptionAssets {
 			desc = t.Description()

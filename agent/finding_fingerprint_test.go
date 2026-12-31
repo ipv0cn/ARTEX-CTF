@@ -6,7 +6,6 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/Autumn-27/artex/db"
@@ -64,17 +63,7 @@ func TestFindingFingerprintDeterminismAndDistinctness(t *testing.T) {
 	}
 }
 
-type countingTriageClient struct {
-	calls atomic.Int64
-	ans   DuplicateAnswer
-}
-
-func (c *countingTriageClient) Duplicate(_ context.Context, _ TriageCandidate, _ []TriageCandidate) (DuplicateAnswer, error) {
-	c.calls.Add(1)
-	return c.ans, nil
-}
-
-func TestReportFindingFingerprintDedupWithoutTriageClientAndComplementsTriage(t *testing.T) {
+func TestReportFindingFingerprintDedup(t *testing.T) {
 	d := testDB(t)
 	t.Cleanup(func() { _ = d.Close() })
 	task, err := d.CreateTaskWithOptions("fingerprint dedup", "verify deterministic dedup", db.TaskCreateOptions{})
@@ -101,9 +90,7 @@ func TestReportFindingFingerprintDedupWithoutTriageClientAndComplementsTriage(t 
 	origFID, origNID := nodes[0].FindingID, nodes[0].ID
 
 	// 2. Re-verification with reworded summary on the same host+endpoint+param+class
-	// is suppressed deterministically even with NO triage client configured.
-	triageMock := &countingTriageClient{}
-	ts.SetTriageClient(triageMock)
+	// is suppressed deterministically.
 	dup := `{"vulnclass":"sqli","severity":"high","name":"Re-verified login SQLi","summary":"Re-confirmed SQL injection on https://TARGET.LAB.LOCAL/api/login/?user=test"}`
 	res := callGuardTool(t, ts.addFinding(), dup)
 	if res.IsError {
@@ -112,9 +99,6 @@ func TestReportFindingFingerprintDedupWithoutTriageClientAndComplementsTriage(t 
 	text := res.Flatten()
 	if !strings.Contains(text, "duplicate_not_registered") || !strings.Contains(text, `"dedup_source":"fingerprint"`) {
 		t.Fatalf("expected deterministic fingerprint suppression, got: %s", text)
-	}
-	if triageMock.calls.Load() != 0 {
-		t.Fatalf("fingerprint hit must short-circuit before LLM triage, got %d triage calls", triageMock.calls.Load())
 	}
 	var ans struct {
 		DuplicateOfFindingID int64  `json:"duplicate_of_finding_id"`
@@ -135,13 +119,10 @@ func TestReportFindingFingerprintDedupWithoutTriageClientAndComplementsTriage(t 
 	}
 
 	// 3. A distinct endpoint on the same host is NOT suppressed by fingerprint and
-	// falls through to LLM triage (which returns distinct -> registers).
+	// registers.
 	distinct := `{"vulnclass":"sqli","severity":"high","name":"Search SQLi","summary":"GET https://target.lab.local/api/search?q=abc vulnerable to UNION SQLi"}`
 	if res := callGuardTool(t, ts.addFinding(), distinct); res.IsError || strings.Contains(res.Flatten(), "duplicate_not_registered") {
 		t.Fatalf("distinct endpoint should register, got: %s", res.Flatten())
-	}
-	if triageMock.calls.Load() != 1 {
-		t.Fatalf("non-matching fingerprint must fall through to LLM triage, got %d calls", triageMock.calls.Load())
 	}
 	if got := len(findingNodes(t, ts)); got != 2 {
 		t.Fatalf("expected 2 findings after distinct endpoint, got %d", got)
@@ -160,7 +141,6 @@ func TestReportFindingFingerprintDedupWithoutTriageClientAndComplementsTriage(t 
 	if _, err := d.Exec(`UPDATE findings SET status='false_positive' WHERE task_id=$1`, task.ID); err != nil {
 		t.Fatal(err)
 	}
-	ts.SetTriageClient(nil)
 	if res := callGuardTool(t, ts.addFinding(), dup); res.IsError || strings.Contains(res.Flatten(), "duplicate_not_registered") {
 		t.Fatalf("false_positive finding must not suppress re-discovery, got: %s", res.Flatten())
 	}
@@ -512,23 +492,9 @@ func TestDuplicateReportBindsItsTrafficToTheExistingFinding(t *testing.T) {
 		t.Fatalf("after a refused bind: %d bind calls, %d planner wakes, want 2 and 2", len(rec.ids), notified)
 	}
 
-	// A report the fingerprint does not recognise (no URL, so no fingerprint)
-	// but the triage model does hands its traffic over the same way.
-	rec.bindErr = nil
-	ts.SetTriageClient(dupTriageClient{target: origFID})
-	reworded := `{"vulnclass":"sqli","severity":"high","name":"Sign-in SQL injection","summary":"The sign-in form is injectable, seen again","traffic_refs":[{"traffic_id":"x-4","role":"proof"}]}`
-	text = callGuardTool(t, ts.addFinding(), reworded).Flatten()
-	if !strings.Contains(text, "triage_confidence") || !strings.Contains(text, `"traffic_refs_status":"bound_to_existing_finding"`) {
-		t.Fatalf("triage duplicate with traffic: %s", text)
-	}
-	if len(rec.ids) != 3 || rec.ids[2] != origFID || rec.refs[2][0].TrafficID != "x-4" || notified != 3 {
-		t.Fatalf("after a triage duplicate: bind calls for findings %v, %d planner wakes, want a third call for finding %d and 3 wakes", rec.ids, notified, origFID)
-	}
-	ts.SetTriageClient(nil)
-
 	// No traffic, nothing to bind and nothing said about it.
 	text = callGuardTool(t, ts.addFinding(), dup("")).Flatten()
-	if !strings.Contains(text, "duplicate_not_registered") || strings.Contains(text, "traffic_refs_status") || len(rec.ids) != 3 {
+	if !strings.Contains(text, "duplicate_not_registered") || strings.Contains(text, "traffic_refs_status") || len(rec.ids) != 2 {
 		t.Fatalf("duplicate without traffic: %d bind calls, %s", len(rec.ids), text)
 	}
 

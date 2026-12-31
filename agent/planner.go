@@ -32,7 +32,6 @@ type Planner struct {
 	runTimeout        time.Duration
 	settlementGrace   time.Duration
 	findingRecorder   FindingRecorder
-	triage            TriageClient // advisory decision-model client (agent/triage.go); nil = off
 	prov              llm.Provider
 	model             string
 	tx                *transcript.Store                      // raw LLM conversation persistence (nil = off)
@@ -47,13 +46,8 @@ type Planner struct {
 	workDir           string                                 // shared work dir (surfaced in prompt as artifact-output target)
 	injectConstraints func() bool                            // resolver: inject task operation constraints into system prompt? (nil = yes)
 	nonStreamingFn    func() bool                            // resolver: use non-streaming (Complete) path? (nil = streaming)
-	noaEnabledFn      func() bool                            // resolver: use experimental noa compaction? (nil = off)
 	maxTokensFn       func() int                             // resolver: per-reply output cap (nil/0 = send no cap)
 	compactor         *Compactor                             // cold-node compaction (§7); nil = disabled
-	// lessonsBlock is the raw RSI evidence block. Empty = off. Plan() frames it
-	// with a per-run data envelope (field=lessons) and appends it after the
-	// rendered system prompt. The server renders the text from outcome records.
-	lessonsBlock string
 
 	// egressDenials reports the hosts the sandbox egress proxy refused (nil = off).
 	egressDenials func(taskID int64) []EgressDeniedHost
@@ -67,13 +61,6 @@ type Planner struct {
 	signalMu       sync.Mutex
 	seenSignals    map[int64]map[string]passiveSignalSeenState
 	seenProxyStack map[int64]map[string]string
-
-	// frontierGateMu protects per-task anti-loop state for the deterministic
-	// coverage frontier completeness gate (max 1 retry per exact blind-spot key).
-	frontierGateMu       sync.Mutex
-	frontierGatePrompted map[int64]map[string]bool
-	frontierGateStalled  map[int64]map[string]bool
-	frontierGateRoutes   map[int64]*gateRouteEpochs
 
 	// todos keeps ONE plan-scratchpad per task (keyed by exploration id) so the
 	// planner's multi-step plan survives across wake-ups — each Plan() is a fresh
@@ -124,11 +111,6 @@ func (p *Planner) SetNonStreaming(fn func() bool) { p.nonStreamingFn = fn }
 
 func (p *Planner) nonStreaming() bool { return p.nonStreamingFn != nil && p.nonStreamingFn() }
 
-// SetNoaEnabled wires a resolver deciding whether runs use the experimental noa
-// context-compression mechanism. nil/unset = off (built-in compaction). Read per
-// run so the settings toggle takes effect without rebuilding the agent.
-func (p *Planner) SetNoaEnabled(fn func() bool) { p.noaEnabledFn = fn }
-
 // SetMaxTokens wires a resolver for the per-reply output cap. nil/unset or 0 =
 // send no cap and let the endpoint decide. Read per run, like nonStreaming.
 func (p *Planner) SetMaxTokens(fn func() int) { p.maxTokensFn = fn }
@@ -161,11 +143,6 @@ func (p *Planner) SetWebSearch(o WebSearchOpts) { p.webSearch = o }
 // constraints get injected into the planner system prompt. Read per round so the
 // settings toggle takes effect without rebuilding the agent. nil = inject (default).
 func (p *Planner) SetConstraintInject(fn func() bool) { p.injectConstraints = fn }
-
-// SetLessonsBlock sets the raw RSI evidence block. Empty disables it. Plan()
-// frames it as data. The server renders it from outcome records; it is never
-// editable through the prompt UI.
-func (p *Planner) SetLessonsBlock(block string) { p.lessonsBlock = block }
 
 // wantConstraints reports whether constraint injection is enabled (default yes).
 func (p *Planner) wantConstraints() bool { return p.injectConstraints == nil || p.injectConstraints() }
@@ -287,12 +264,6 @@ type TriggerEvent struct {
 	// HintTransient marks a hint delivered only in the trigger text because it
 	// could not be persisted as a node in the exploration graph.
 	HintTransient bool
-	// HealthTaskID/HealthHost/HealthOutage identify the target-health outage a
-	// transient warning belongs to so a replayed trigger can be checked for
-	// currency before delivery.
-	HealthTaskID string
-	HealthHost   string
-	HealthOutage uint64
 }
 
 // hintAuthor names the writer of a hint for the planner, from its stored origin.
@@ -304,8 +275,6 @@ func hintAuthor(origin string) string {
 		return "The human (via the main agent)"
 	case "orchestrator":
 		return "A cross-task orchestration"
-	case "target_health":
-		return "The target-health monitor (an automatic warning, neither an instruction nor evidence)"
 	case "":
 		return "A source that was not recorded"
 	default:
@@ -366,9 +335,6 @@ func renderTriggers(evs []TriggerEvent, env dataEnvelope, look triggerLookup) st
 		case "planning_recovery":
 			b.WriteString("\nThe previous round left no executable work. Dispatch useful authorized work or report a validated wait.\n")
 			b.WriteString(env.wrap("planning_recovery", ev.Detail))
-		case "uncovered_frontier_gate":
-			b.WriteString("\n[UNCOVERED_FRONTIER_GATE] Early termination was vetoed because deterministic uncovered blind spots remain (each cell is retried at most once before being marked stalled). Dispatch targeted intents to probe or falsify the cells below, or call prove_goal if an explicit goal is already verified:\n")
-			b.WriteString(env.wrap(frontierGateField, ev.Detail))
 		case "finding":
 			b.WriteString(fmt.Sprintf("\n- The worker of intent #%d reported a finding:\n%s\n%s", ev.IntentID,
 				env.wrap("intent_summary", look.intentSummary(ev.IntentID)), env.wrap("finding", ev.Detail)))
@@ -728,7 +694,7 @@ Task goal: {{.Goal}}
 
    - **Task time budget discipline**: check remaining_seconds in the user prompt; when remaining_seconds is below 25% of budget_seconds, dispatch focused high-yield verification/exploitation intents only, NOT broad exploration seeds.
 
-   - **Discovery quality gate**: never declare a route space exhausted after a shallow root wordlist or N root 404s; require a worker record_coverage artifact with (a) real wordlist run (/opt/wordlists/api.txt, or $WORDLISTS_DIR/api.txt in a sandbox container, or skills/api-recon/wordlists/api.txt locally), (b) nested paths under every discovered route, (c) parameters tested, (d) HTTP method matrix, and (e) static docs/JS review. Also check target_fingerprint warnings at task start for vhost/console mismatches.
+   - **Discovery quality gate**: never declare a route space exhausted after a shallow root wordlist or N root 404s; require concrete evidence of (a) real wordlist run (/opt/wordlists/api.txt, or $WORDLISTS_DIR/api.txt in a sandbox container, or skills/api-recon/wordlists/api.txt locally), (b) nested paths under every discovered route, (c) parameters tested, (d) HTTP method matrix, and (e) static docs/JS review. Also check target_fingerprint warnings at task start for vhost/console mismatches.
 
    - **Constant-gate / negative-result discipline (gate_constant)**: when graph_overview lists a gate_constant fact, NEVER brute-force or sweep additional values on that host+path — close/avoid that hypothesis, switch hypothesis class (source the identity or credential from another surface), and cite the gate_constant fact id. In strict/CTF mode, pass hypothesis_id (or reopen_reason + new_evidence) on add_intent.
 
@@ -835,14 +801,10 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 		tsx.SetGateConstantStrict(false)
 	}
 	tsx.SetFindingRecorder(p.findingRecorder)
-	tsx.SetTriageClient(p.triage)
 	// The host's finding recorder owns the live capture; prove_goal checks bound
 	// traffic_refs against it. No checker means finding proofs are refused.
 	if c, ok := p.findingRecorder.(TrafficCaptureChecker); ok {
 		tsx.SetTrafficProofChecker(c.TrafficExists)
-	}
-	if c, ok := p.findingRecorder.(TaskTrafficCaptureChecker); ok {
-		tsx.SetTaskTrafficChecker(c.TrafficExistsForTask)
 	}
 	if as != nil {
 		tsx.SetAssetStore(as)
@@ -850,17 +812,15 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 	tsx.SetTaskID(taskID)
 	tsx.SetProxy(p.proxyAddr, p.proxyCACert)
 	tsx.SetStatefulGuard(intercept.StatefulGuardFromContext(ctx))
-	tsx.SetCoverageEnabled(coverageOn(as, taskID))
 	tsx.killWork = p.killWork   // enable kill_work tool (nil = unavailable)
 	tsx.steerWork = p.steerWork // enable steer_work tool (nil = unavailable)
 	if origin, _ := ts.OriginFactID(); origin > 0 {
 		tsx.SetOwnerNode(origin) // planner-side anchors default to the task root (origin fact)
 	}
 	// Domain tools + the basic default tool set (Read/LS/Glob/Grep/Bash).
-	// When the asset-coverage feature is off, drop add_task_scope/list_untested_assets (not in the prompt).
-	base := append(tsx.DropCoverageTools(tsx.PlannerTools()), plannerDefaultTools(p.workDir)...)
+	base := append(tsx.PlannerTools(), plannerDefaultTools(p.workDir)...)
 	ctx = WithRunInfo(ctx, RunInfo{TaskID: taskID, ExplorationID: explorationID(ts)})
-	tools, def, cleanup := AugmentTools(WithToolQuery(ctx, plannerToolQuery(goal, triggers)), "planner", base)
+	tools, def, cleanup := AugmentTools(ctx, "planner", base)
 	defer cleanup()
 	// The key situation (just-finished intents + the pre-fetched full graph) goes into
 	// [this round's user input] (see input below); the system prompt keeps only the
@@ -885,10 +845,7 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 	// Task budget (off by default, see budget.go): the remaining-budget line, and on
 	// the forced wrap-up round the budget wrap-up instruction. Empty without a budget.
 	situational += plannerBudgetBlock(ctx)
-	// Coverage ledger (coverage-only): compact line each round; capped gap list on a
-	// wrap-up round. Its agent-reported gap lines are framed with this message's env.
 	budgetRound := budgetRoundFrom(ctx)
-	situational += tsx.coverageLedgerBlock(tc.Final || budgetRound.WrapUp, env)
 	// Hosts the sandbox egress proxy refused, and which the operator approved since.
 	situational += p.egressDenialsBlock(taskID, env)
 	// Here and not in the overview, so that the compact view and ctf mode keep it.
@@ -917,9 +874,6 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 		sysBody += constraints // inject the operation constraints (if any) into the system prompt, bounding exploration
 	}
 	system, boundary := deferredSystem(sysBody, def)
-	if lessons := frameLessonsBlock(p.lessonsBlock); lessons != "" {
-		system = append(system, strings.TrimPrefix(lessons, "\n\n"))
-	}
 	// The planner has no wall-clock budget of its own; when a deadline exists, clamp
 	// MaxDuration to the remainder so a running planning round enters wrap-up when the
 	// task hits its deadline (timeout → task-timeout prompt; turns → per-run prompt).
@@ -971,9 +925,6 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 	if p.tx != nil { // persist raw LLM conversation; one accumulating file per task's planner
 		opts.Transcript = p.tx
 	}
-	// Experimental: when on, noa takes over context compression (archives persist under <workDir>/noa/<SessionID>).
-	noaSession := fmt.Sprintf("exp%d-planner", ts.ID())
-	enableNoa(&opts, p.noaEnabledFn, p.workDir, noaSession, noaWarn(noaSession))
 	proof := endOnTerminalProof(&opts, func() bool { return tsx.GoalMet })
 	// The situation (just-finished intents + the full graph) is now spliced into this
 	// round's user input (see input below). The user message also carries the
@@ -1018,32 +969,6 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 		})
 	if err == nil && !tsx.GoalMet && !tc.Final && !budgetRound.WrapUp && (budgetRound.Meter == nil || !budgetRound.Meter.Exhausted()) {
 		err = p.checkPlanningProgress(ctx, ts, tsx, before, terminal, observedProvider.refused.Load(), toolErrors)
-		if !observedProvider.refused.Load() && terminal == harness.ReasonCompleted && tsx.planningOutcome.get() == nil {
-			if err == nil {
-				if after, snapErr := ts.PlanningSnapshot(ctx); snapErr == nil && after.Ready == 0 && after.Running == 0 && after.Done <= before.Done {
-					veto, newlyStalled := p.evaluateFrontierCompletenessGate(ctx, taskID, as, ts, overview, passiveAll, stacksAll, triggers)
-					if len(newlyStalled) > 0 && emit != nil {
-						emit(db.Activity{
-							Worker:  "planner",
-							Kind:    "text",
-							Summary: fmt.Sprintf("Frontier completeness gate: %d blind spot(s) remained unresolved and were marked stalled", len(newlyStalled)),
-							Detail:  formatFrontierGatePayload(newlyStalled),
-						})
-					}
-					if veto != nil {
-						err = veto
-					}
-				}
-			} else {
-				var empty *PlanningNoProgressError
-				if errors.As(err, &empty) && empty.Retryable {
-					veto, _ := p.evaluateFrontierCompletenessGate(ctx, taskID, as, ts, overview, passiveAll, stacksAll, triggers)
-					if veto != nil {
-						empty.FrontierGatePayload = veto.Payload
-					}
-				}
-			}
-		}
 	}
 	if err == nil {
 		// A failed round is retried or reopened: it shows its passive leads again.

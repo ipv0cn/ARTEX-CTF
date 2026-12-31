@@ -757,3 +757,17 @@ func (c WireCallCoverage) TestsVhostOnAsset(vhost, asset string) bool {
 	}
 	return false
 }
+
+// urlPort returns the effective port of u, filling in the scheme default.
+func urlPort(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	switch u.Scheme {
+	case "http":
+		return "80"
+	case "https":
+		return "443"
+	}
+	return ""
+}

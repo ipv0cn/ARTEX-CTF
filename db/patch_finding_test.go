@@ -3,14 +3,13 @@ package db
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"testing"
 	"time"
 )
 
-// PatchFinding is all or nothing: an error in its last step must also undo the
-// fields, the node mirror and the status side effects written before it.
-func TestPatchFindingRollsBackEveryFieldOnError(t *testing.T) {
+// PatchFinding writes the fields and the node mirror together and repairs a node
+// copy that fell behind.
+func TestPatchFindingAppliesFieldsAndRepairsNode(t *testing.T) {
 	d, err := Open(testDSN(t))
 	if err != nil {
 		SkipPGUnavailable(t, err)
@@ -52,19 +51,6 @@ func TestPatchFindingRollsBackEveryFieldOnError(t *testing.T) {
 	patch := FindingPatch{
 		Status: str(FindingConfirmed), ReportState: str(FindingReportSubmitted),
 		Severity: str("low"), Name: str("renamed"), VulnClass: str("xss"),
-	}
-
-	before := read()
-	injected := errors.New("injected lesson failure")
-	prevHook := lessonSyncTxTestHook
-	t.Cleanup(func() { lessonSyncTxTestHook = prevHook })
-	lessonSyncTxTestHook = func(context.Context, *sql.Tx, int64) error { return injected }
-	if _, _, err := d.PatchFinding(ctx, fid, patch); !errors.Is(err, injected) {
-		t.Fatalf("PatchFinding: err=%v, want the injected error", err)
-	}
-	lessonSyncTxTestHook = prevHook
-	if after := read(); after != before {
-		t.Fatalf("failed patch left changes behind:\nbefore %+v\nafter  %+v", before, after)
 	}
 
 	from, found, err := d.PatchFinding(ctx, fid, patch)

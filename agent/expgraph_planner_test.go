@@ -1383,7 +1383,7 @@ func TestExpgraphSwitch(t *testing.T) {
 		}
 		for name, svc := range project.Services {
 			want := ""
-			if _, server := svc.Environment[db.PuctSchedulerEnv]; server {
+			if name == "artex" {
 				want = "${ARTEX_EXPGRAPH:-on}"
 			}
 			if got := svc.Environment[expgraphEnv]; got != want {

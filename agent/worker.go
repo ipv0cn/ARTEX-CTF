@@ -77,23 +77,20 @@ func (o WebSearchOpts) applyTo(opts *agentcore.Options) {
 
 type Worker struct {
 	findingRecorder FindingRecorder
-	// triage is the advisory decision-model client for closed-list judgements,
-	// handed to the per-run ToolSet (see agent/triage.go). nil = off.
-	triage       TriageClient
-	prov         llm.Provider
-	model        string
-	workDir      string
-	proxyAddr    string
-	proxyCACert  string            // recording proxy's CA cert path (for WebFetch HTTPS verify)
-	gateTraffic  GateTrafficLookup // optional traffic lookup for constant-gate detector
-	wireRecorder WireRecorder      // raw HTTP exchange recorder (nil = unavailable)
-	wireRuntime  WireRuntime       // live recorder/proxy resolver for wire tools (overrides static)
-	wireProxy    string            // operator global egress proxy for wire tools (empty = direct)
-	webSearch    WebSearchOpts     // web_search tool backend selection (off by default)
-	tx           *transcript.Store // raw LLM conversation persistence (nil = off)
-	window       int               // context window in tokens (for compaction)
-	windowFn     func() int        // optional dynamic task-chain minimum
-	maxTurns     int               // max agent turns per run (0 = unlimited)
+	prov            llm.Provider
+	model           string
+	workDir         string
+	proxyAddr       string
+	proxyCACert     string            // recording proxy's CA cert path (for WebFetch HTTPS verify)
+	gateTraffic     GateTrafficLookup // optional traffic lookup for constant-gate detector
+	wireRecorder    WireRecorder      // raw HTTP exchange recorder (nil = unavailable)
+	wireRuntime     WireRuntime       // live recorder/proxy resolver for wire tools (overrides static)
+	wireProxy       string            // operator global egress proxy for wire tools (empty = direct)
+	webSearch       WebSearchOpts     // web_search tool backend selection (off by default)
+	tx              *transcript.Store // raw LLM conversation persistence (nil = off)
+	window          int               // context window in tokens (for compaction)
+	windowFn        func() int        // optional dynamic task-chain minimum
+	maxTurns        int               // max agent turns per run (0 = unlimited)
 	// runTimeout is the wall-clock budget for the main exploration of one intent
 	// (0 = unlimited). When it fires, the run is cut and a settlement round is
 	// forced so already-identified facts get written back instead of being lost.
@@ -109,17 +106,9 @@ type Worker struct {
 	// path. Read per run so a profile/task toggle takes effect without rebuilding
 	// the agent. nil = streaming (default).
 	nonStreamingFn func() bool
-	// noaEnabledFn resolves whether this run uses the experimental noa context-
-	// compression mechanism. Read per run, like nonStreaming. nil = off (built-in
-	// compaction).
-	noaEnabledFn func() bool
 	// maxTokensFn resolves the per-reply output cap in tokens, on the same
 	// per-run basis. nil or 0 = send no cap and let the endpoint decide.
 	maxTokensFn func() int
-	// lessonsBlock is the raw RSI evidence block. Empty = off. Execute() frames
-	// it with a per-run data envelope (field=lessons) and appends it after the
-	// rendered system prompt. The server renders the text from outcome records.
-	lessonsBlock string
 }
 
 // WorkerSessionID returns the stable transcript key used by a worker intent.
@@ -153,11 +142,6 @@ func (w *Worker) SetNonStreaming(fn func() bool) { w.nonStreamingFn = fn }
 
 func (w *Worker) nonStreaming() bool { return w.nonStreamingFn != nil && w.nonStreamingFn() }
 
-// SetNoaEnabled wires a resolver deciding whether runs use the experimental noa
-// context-compression mechanism. nil/unset = off (built-in compaction). Read per
-// run so the settings toggle takes effect without rebuilding the agent.
-func (w *Worker) SetNoaEnabled(fn func() bool) { w.noaEnabledFn = fn }
-
 // SetMaxTokens wires a resolver for the per-reply output cap. nil/unset or 0 =
 // send no cap and let the endpoint decide. Read per run, like nonStreaming.
 func (w *Worker) SetMaxTokens(fn func() int) { w.maxTokensFn = fn }
@@ -172,11 +156,6 @@ func (w *Worker) maxTokens() int {
 // SetConstraintInject wires a resolver deciding whether this task's operation
 // constraints get injected into the worker system prompt. nil = inject (default).
 func (w *Worker) SetConstraintInject(fn func() bool) { w.injectConstraints = fn }
-
-// SetLessonsBlock sets the raw RSI evidence block. Empty disables it. Execute()
-// frames it as data. The server renders it from outcome records; it is never
-// editable through the prompt UI.
-func (w *Worker) SetLessonsBlock(block string) { w.lessonsBlock = block }
 
 // wantConstraints reports whether constraint injection is enabled (default yes).
 func (w *Worker) wantConstraints() bool { return w.injectConstraints == nil || w.injectConstraints() }
@@ -715,28 +694,19 @@ func renderWorkerGraphOverview(data map[string]any, env dataEnvelope) string {
 		sections
 }
 
-// writeIntentAutoScope records the intent's target assets as auto scope when
-// coverage is on. coverageEnabled is fail-open: a failed flag read is true, so
-// an outage still writes, including when the stored flag is off. A row this
-// inserts carries a reason that names the target asset and intentID, the intent
-// that targets it (#1583).
-func writeIntentAutoScope(as *db.AssetStore, taskID, intentID int64, assets []*db.Asset, coverageEnabled bool) {
-	if as == nil || !coverageEnabled {
+// writeIntentAutoScope records the intent's target assets as auto scope. A row
+// this inserts carries a reason that names the target asset and intentID, the
+// intent that targets it (#1583).
+func writeIntentAutoScope(as *db.AssetStore, taskID, intentID int64, assets []*db.Asset) {
+	if as == nil {
 		return
 	}
-	frontierAssetIDs := make([]int64, 0, len(assets))
 	for _, a := range assets {
 		if a == nil {
 			continue
 		}
 		_ = as.AddAutoScopeWithReason(taskID, a.Type, notPlatformEndpoint(a.Domain), notPlatformEndpoint(a.URL), notPlatformEndpoint(a.IP),
 			intentTargetScopeReason(a.Type, a.ID, intentID))
-		if a.ID > 0 {
-			frontierAssetIDs = append(frontierAssetIDs, a.ID)
-		}
-	}
-	if len(frontierAssetIDs) > 0 {
-		_, _, _ = as.SeedFrontierAssetsInDeclaredScope(taskID, frontierAssetIDs)
 	}
 }
 
@@ -774,19 +744,12 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		tsx.SetGateConstantStrict(false)
 	}
 	tsx.SetFindingRecorder(w.findingRecorder)
-	// record_coverage checks the traffic ids its evidence cites against the capture.
 	if c, ok := w.findingRecorder.(TrafficCaptureChecker); ok {
 		tsx.SetTrafficProofChecker(c.TrafficExists)
 	}
-	if c, ok := w.findingRecorder.(TaskTrafficCaptureChecker); ok {
-		tsx.SetTaskTrafficChecker(c.TrafficExistsForTask)
-	}
-	tsx.SetTriageClient(w.triage)
 	tsx.SetTaskID(taskID)
 	tsx.SetProxy(w.proxyAddr, w.proxyCACert)
 	tsx.SetStatefulGuard(intercept.StatefulGuardFromContext(ctx))
-	coverageEnabled := coverageOn(as, taskID)
-	tsx.SetCoverageEnabled(coverageEnabled)
 	if as != nil {
 		tsx.SetAssetStore(as)
 	}
@@ -800,7 +763,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	// base = built-in worker tools ∪ host tools (traffic) ∪ default tools (incl. Bash);
 	// then augment with the agent's visible skills/MCP. During the SDK settlement
 	// phase, Bash is hidden via Settlement.DisabledTools (no local gating needed).
-	base := append(tsx.DropUnconfiguredGhidraTools(tsx.DropCoverageTools(tsx.WorkerTools())), w.extraTools...)
+	base := append(tsx.DropUnconfiguredGhidraTools(tsx.WorkerTools()), w.extraTools...)
 	base = withWireTools(ctx, tsx, base)
 	base = withProtocolVerifiers(ctx, tsx, base)
 	// Keep Glob and MultiEdit excluded. Grep uses the same root as Read.
@@ -819,7 +782,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 			return RecordGateConstantFact(ts, intent.ID, gRec)
 		},
 	}))
-	tools, def, cleanup := AugmentTools(WithToolQuery(ctx, nodeSummary(intent)), "worker", base)
+	tools, def, cleanup := AugmentTools(ctx, "worker", base)
 	defer cleanup()
 
 	// The intent is the worker's [sole duty, an invariant across the whole run] → it
@@ -867,7 +830,6 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	staticPart, dynamicTail := workerSystemParts(w.proxyAddr, w.proxyCACert, w.workDir, runDir)
 	staticPart += workerSearchNotice(staticPart, tools)
 	dynamicTail += toolAvailabilityBlock(ctx)
-	dynamicTail += frameLessonsBlock(w.lessonsBlock)
 	if w.wantConstraints() {
 		dynamicTail += constraintBlock(ts) // inject the operation constraints (if any) into the system prompt; the worker strictly obeys them during execution
 	}
@@ -875,7 +837,6 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	// carry target-influenced fields (PageTitle, Description, etc.) and go into
 	// the launch user message inside workerEnv's data envelope (#124).
 	dynamicTail += renderIntentTask(intent)
-	dynamicTail += branchAngle(intent)
 	if as != nil {
 		if ids := intentAssetIDs(intent); len(ids) > 0 {
 			if assets, err := as.GetByIDs(ids); err == nil && len(assets) > 0 {
@@ -891,20 +852,9 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 				// ON CONFLICT DO NOTHING + the uq_task_scope unique index guarantee no
 				// duplicate additions; reruns/retries are idempotent no-ops as well.
 				// asset_ids can trace back to target content, so these auto rows count
-				// toward coverage only under a declared domain or IP root (db.declaredScopeFilter);
-				// coverage scope, not enforced.
-				// When the asset-coverage feature is off, the test scope (denominator) is no
-				// longer accumulated. A failed flag read is treated as on, so an outage
-				// still writes, including for a task whose stored flag is off.
-				writeIntentAutoScope(as, taskID, intent.ID, assets, coverageEnabled)
+				// toward the scope only under a declared domain or IP root (db.declaredScopeFilter).
+				writeIntentAutoScope(as, taskID, intent.ID, assets)
 			}
-		}
-	}
-	if frontier := tsx.workerCoverageFrontierBlock(workerEnv); frontier != "" {
-		if strings.TrimSpace(overview) == "" {
-			overview = workerEnv.intro() + frontier
-		} else {
-			overview += frontier
 		}
 	}
 	dynamicTail += "\n\nStart executing the intent above: do only it, produce only facts, assets, findings, stop when done."
@@ -997,9 +947,6 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		input += "\n\n" + limits
 	}
 
-	// Experimental: when on, noa takes over context compression (archives persist under <workDir>/noa/<SessionID>).
-	noaSession := WorkerSessionID(ts.ID(), intent.ID)
-	enableNoa(&opts, w.noaEnabledFn, w.workDir, noaSession, noaWarn(noaSession))
 	ctx = attachSideCapture(ctx, &opts)
 	s := newSession(opts)
 	defer s.Close() // release the session's background-task manager (temp dir + processes)

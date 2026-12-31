@@ -40,9 +40,8 @@ type TrafficCaptureChecker interface {
 }
 
 // TaskTrafficCaptureChecker is implemented by a FindingRecorder that can check
-// whether a captured exchange exists AND belongs to a specific task.
-// record_coverage uses it so one task cannot cite another task's or unowned
-// traffic as clean-coverage evidence.
+// whether a captured exchange exists AND belongs to a specific task, so one task
+// cannot cite another task's or unowned traffic as evidence.
 type TaskTrafficCaptureChecker interface {
 	TrafficExistsForTask(ctx context.Context, taskID int64, trafficID string) (bool, error)
 }

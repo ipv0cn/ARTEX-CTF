@@ -8,12 +8,12 @@ import (
 	"github.com/Autumn-27/artex/db"
 )
 
-// The two tools that write, with the real stores: the fact of the matrix, the leads that
-// the planner is offered, and the coverage cells of a diff. Asking again writes nothing.
+// The two tools that write, with the real stores: the fact of the matrix and the
+// leads that the planner is offered. Asking again writes nothing.
 func TestCodeToolsPG(t *testing.T) {
 	d := testDB(t)
 	t.Cleanup(func() { _ = d.Close() })
-	task, err := d.CreateTaskWithOptions("code tools", "app.code-tools.test", db.TaskCreateOptions{TaskMode: db.TaskModeCoverage, CoverageProfile: "web_api"})
+	task, err := d.CreateTaskWithOptions("code tools", "app.code-tools.test", db.TaskCreateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,15 +42,6 @@ func TestCodeToolsPG(t *testing.T) {
 		}
 		return out
 	}
-	cells := func() int {
-		t.Helper()
-		var n int
-		if err := d.QueryRow(`SELECT count(*) FROM coverage_frontier WHERE task_id=$1`, task.ID).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-
 	for i := range 2 {
 		var out matrixOut
 		f.ask("code_auth_matrix", map[string]any{"dir": "app"}, &out)
@@ -80,27 +71,19 @@ func TestCodeToolsPG(t *testing.T) {
 	in := map[string]any{"repo_dir": "repo", "base_ref": base}
 	var diff diffOut
 	f.ask("git_diff_surface", in, &diff)
-	if len(diff.EntryPoints) != 1 || cells() != 0 || len(facts()) != 1 {
-		t.Fatalf("without a target: %+v, %d cells, %d facts", diff.EntryPoints, cells(), len(facts()))
+	if len(diff.EntryPoints) != 1 || len(facts()) != 1 {
+		t.Fatalf("without a target: %+v, %d facts", diff.EntryPoints, len(facts()))
 	}
 	in["target_host"] = "https://app.code-tools.test"
-	added := 0
 	for i := range 2 {
 		diff = diffOut{}
 		f.ask("git_diff_surface", in, &diff)
-		if diff.Error != "" || diff.Ingested["already_ingested"] != (i == 1) || diff.Ingested["coverage_mode"] != true {
+		if diff.Error != "" || diff.Ingested["already_ingested"] != (i == 1) {
 			t.Fatalf("call %d: %v %s", i, diff.Ingested, diff.Error)
-		}
-		if i == 0 {
-			added = cells()
 		}
 	}
 	name := fmt.Sprintf("repo diff %s..%s", base[:12], head[:12])
-	if got := facts(); added == 0 || cells() != added || len(got) != 2 || !strings.Contains(got[0]+got[1], name) {
-		t.Fatalf("%d cells, then %d; facts %q", added, cells(), got)
-	}
-	var surface string
-	if err := d.QueryRow(`SELECT min(surface) FROM coverage_frontier WHERE task_id=$1`, task.ID).Scan(&surface); err != nil || !strings.Contains(surface, "/admin") {
-		t.Fatalf("surface %q %v", surface, err)
+	if got := facts(); len(got) != 2 || !strings.Contains(got[0]+got[1], name) {
+		t.Fatalf("facts %q", got)
 	}
 }

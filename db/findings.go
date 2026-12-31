@@ -133,7 +133,6 @@ func ValidFindingStatus(s string) bool {
 
 // Finding report stages (findings.report_state). A workflow stage after triage,
 // not a verdict: a finding can be confirmed and submitted at the same time.
-// RSI lesson extraction still reads findings.status.
 const (
 	FindingReportNone      = "none"
 	FindingReportSubmitted = "submitted"
@@ -1151,13 +1150,8 @@ func (d *DB) PatchFinding(ctx context.Context, id int64, p FindingPatch) (from s
 		if p.Status == nil {
 			return nil
 		}
-		// Last, so the lessons read the new values.
-		_, _, changed, err := setFindingStatusTx(ctx, tx, id, *p.Status, d.decoyTrafficChecker())
-		if err != nil {
+		if _, _, _, err := setFindingStatusTx(ctx, tx, id, *p.Status, d.decoyTrafficChecker()); err != nil {
 			return err
-		}
-		if changed {
-			return syncLessonsForFindingTx(ctx, tx, id)
 		}
 		return nil
 	})

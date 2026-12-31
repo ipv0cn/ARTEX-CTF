@@ -1215,6 +1215,15 @@ const previousCompanyTaskScopeDescription = "Add test scope to [this task] — c
 	"value: for company pass the company name or id (the company must already exist); for root_domain/subdomain pass a domain; for ip/cidr pass an IP or range; for icp/keyword pass an ICP number or company keyword; for app pass the Android package id (e.g. com.example.app).\n" +
 	"Always give reason explaining the basis (auditable). Use the entries array for multiple entries."
 
+// previousCoverageListTaskScopeDescription is the add_task_scope description
+// seeded before the coverage suite and its list_untested_assets tool were
+// removed. Kept verbatim as a historical migration matcher.
+const previousCoverageListTaskScopeDescription = "Add test scope to [this task] — coverage scope, not enforced: it is the denominator of asset test coverage; this tool does not grant network access. In Docker mode the proxy enforces operator-approved scope; use network_access for a network approval request.\n" +
+	"Supported kinds: root_domain (a whole root domain, including all subdomains) / subdomain (a single precise subdomain) / ip / cidr / icp / keyword / app (an Android package id declared as the APK surface coverage root; app scope never grants network egress).\n" +
+	"Note: hosts a worker touches one by one are [automatically] added to the scope by the system (precise subdomains), but they count toward coverage and list_untested_assets only under a declared domain or IP root (a root_domain/subdomain/ip/cidr goal target or scope added here or manually; an icp/keyword entry is not such a root); this tool is for [deliberate widening] — pulling in a whole root domain, or adding a specific subdomain/IP.\n" +
+	"value: for root_domain/subdomain pass a domain; for ip/cidr pass an IP or range; for icp/keyword pass an ICP number or keyword; for app pass the Android package id (e.g. com.example.app).\n" +
+	"Always give reason explaining the basis (auditable). Use the entries array for multiple entries."
+
 // seedTaskScopeDescription brings the add_task_scope description of existing
 // databases to the code text (SeedTool is first-insert only, and ToolResolve serves
 // the stored description, so without this the model would keep reading
@@ -1229,7 +1238,7 @@ func (s *Server) seedTaskScopeDescription() {
 			"it is the denominator of asset test coverage; this tool does not grant network access. In Docker mode the proxy enforces operator-approved scope; use network_access for a network approval request.",
 			"it is the denominator of asset test coverage; nothing blocks a tool call outside it.", 1)
 		_, err := s.m.pg.Exec(`UPDATE tools SET description=$1,updated_at=now()
-WHERE key='add_task_scope' AND system AND description IN ($2,$3,$4)`, seed.Desc, oldTaskScopeDescription, previousCoverageDescription, previousCompanyTaskScopeDescription)
+WHERE key='add_task_scope' AND system AND description IN ($2,$3,$4,$5)`, seed.Desc, oldTaskScopeDescription, previousCoverageDescription, previousCompanyTaskScopeDescription, previousCoverageListTaskScopeDescription)
 		if err != nil {
 			log.Printf("[tools] upgrade add_task_scope description: %v", err)
 		}

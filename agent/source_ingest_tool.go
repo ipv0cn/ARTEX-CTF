@@ -2,8 +2,6 @@ package agent
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -32,9 +29,6 @@ const (
 
 type sourceIngestBackend interface {
 	HostInDeclaredScope(taskID int64, host string) (bool, error)
-	TaskCoverageConfig(taskID int64) (mode, profile string, classes []string, err error)
-	CoverageFrontierFull(taskID int64) (bool, error)
-	IngestSourceSurfaceCells(taskID int64, targetHost string, cells []db.SourceFrontierCell, evidence string, candidatesOmitted bool) (added, ledgerAdded int, frontierFull, omitted bool, err error)
 	ListFactNodes() ([]*db.Node, error)
 	RecordFacts(facts []factItem) (written, existing int, errs []string, err error)
 }
@@ -45,18 +39,6 @@ type toolSetSourceBackend struct {
 
 func (b *toolSetSourceBackend) HostInDeclaredScope(taskID int64, host string) (bool, error) {
 	return b.t.as.HostInDeclaredScope(taskID, host)
-}
-
-func (b *toolSetSourceBackend) TaskCoverageConfig(taskID int64) (string, string, []string, error) {
-	return b.t.as.TaskCoverageConfig(taskID)
-}
-
-func (b *toolSetSourceBackend) CoverageFrontierFull(taskID int64) (bool, error) {
-	return b.t.as.CoverageFrontierFull(taskID)
-}
-
-func (b *toolSetSourceBackend) IngestSourceSurfaceCells(taskID int64, targetHost string, cells []db.SourceFrontierCell, evidence string, candidatesOmitted bool) (int, int, bool, bool, error) {
-	return b.t.as.IngestSourceSurfaceCells(taskID, targetHost, cells, evidence, candidatesOmitted)
 }
 
 func (b *toolSetSourceBackend) ListFactNodes() ([]*db.Node, error) {
@@ -132,241 +114,26 @@ func joinBaseRouteURL(baseURL, routePath string) string {
 	return strings.TrimRight(baseURL, "/") + p
 }
 
-// sourceSinkRiskArea maps a canonical sourceintel sink kind to its canonical
-// ARTEX coverage risk area.
-func sourceSinkRiskArea(kind string) string {
-	switch sourceintel.NormalizeSinkKind(kind) {
-	case sourceintel.SinkSQLi, sourceintel.SinkRCE, sourceintel.SinkSSTI,
-		sourceintel.SinkXSS, sourceintel.SinkDeserialization, sourceintel.SinkPathTraversal:
-		return "injection"
-	case sourceintel.SinkSSRF:
-		return "ssrf"
-	case sourceintel.SinkOpenRedirect:
-		return "misconfig"
-	case sourceintel.SinkHardcodedSecret:
-		return "secrets_leakage"
-	case sourceintel.SinkMemorySafety:
-		return "native_code"
-	default:
-		return "misconfig"
-	}
-}
-
-func isSourceActorScopedRisk(riskArea string) bool {
-	switch strings.ToLower(strings.TrimSpace(riskArea)) {
-	case "authn_authz", "authn_bypass", "session_mgmt", "idor_bola", "privilege_escalation", "csrf_cors":
-		return true
-	default:
-		return false
-	}
-}
-
-// sourceSurfaceCells derives deterministic coverage frontier candidates from a
-// normalized source surface. High-signal sink cells are emitted before route
-// cells so large route tables cannot crowd out dangerous sinks at
-// db.MaxFrontierCellsPerTask.
-func sourceSurfaceCells(s *sourceintel.Surface, baseURL, actor string) ([]db.SourceFrontierCell, bool) {
-	if s == nil {
-		return nil, false
-	}
-	routesByFile := map[string][]sourceintel.SourceRoute{}
-	for _, r := range s.Routes {
-		if r.File != "" {
-			routesByFile[r.File] = append(routesByFile[r.File], r)
-		}
-	}
-
-	type cellKey struct{ surface, vector, risk, actor string }
-	seen := map[cellKey]bool{}
-	var cells []db.SourceFrontierCell
-	capped := false
-
-	add := func(surface, vector, riskArea, cellActor string) bool {
-		surface = db.ClampCoverageField(db.NormalizeCoverageField(surface), db.MaxCoverageSurface)
-		vector = db.ClampCoverageField(db.NormalizeCoverageField(strings.ToLower(strings.TrimSpace(vector))), db.MaxCoverageVector)
-		riskArea = strings.ToLower(strings.TrimSpace(riskArea))
-		cellActor = db.ClampCoverageField(db.NormalizeCoverageField(cellActor), db.MaxCoverageActor)
-		if surface == "" || riskArea == "" {
-			return true
-		}
-		k := cellKey{surface: surface, vector: vector, risk: riskArea, actor: cellActor}
-		if seen[k] {
-			return true
-		}
-		if len(cells) >= db.MaxFrontierCellsPerTask {
-			capped = true
-			return false
-		}
-		seen[k] = true
-		cells = append(cells, db.SourceFrontierCell{
-			Surface:  surface,
-			Vector:   vector,
-			RiskArea: riskArea,
-			Actor:    cellActor,
-		})
-		return true
-	}
-
-	// 1. High-signal static code sinks first.
-	for _, sk := range s.Sinks {
-		if capped {
-			break
-		}
-		kind := sourceintel.NormalizeSinkKind(sk.Kind)
-		if !sourceintel.ValidSinkKind(kind) {
-			continue
-		}
-		riskArea := sourceSinkRiskArea(kind)
-		surface := baseURL
-		if fileRoutes := routesByFile[sk.File]; len(fileRoutes) > 0 && len(fileRoutes) <= 3 {
-			surface = joinBaseRouteURL(baseURL, fileRoutes[0].Path)
-		}
-		if !add(surface, "source:"+kind, riskArea, "") {
-			break
-		}
-	}
-
-	// 2. Discovered route cells.
-	for _, r := range s.Routes {
-		if capped {
-			break
-		}
-		surface := joinBaseRouteURL(baseURL, r.Path)
-		riskSet := map[string]bool{}
-		var riskOrder []string
-		addRisk := func(ra string) {
-			ra = strings.ToLower(strings.TrimSpace(ra))
-			if ra == "" || riskSet[ra] {
-				return
-			}
-			riskSet[ra] = true
-			riskOrder = append(riskOrder, ra)
-		}
-
-		if r.AuthHint != sourceintel.AuthHintPublic {
-			addRisk("authn_authz")
-		}
-		if len(r.Params) > 0 {
-			addRisk("idor_bola")
-			addRisk("injection")
-		}
-		if r.Method == "POST" || r.Method == "PUT" || r.Method == "PATCH" || r.Method == "DELETE" {
-			addRisk("injection")
-		}
-		for _, hint := range r.RiskHints {
-			switch strings.ToLower(strings.TrimSpace(hint)) {
-			case "authn_authz", "idor_bola", "injection", "ssrf", "business_logic", "misconfig", "secrets_leakage":
-				addRisk(hint)
-			}
-		}
-		if len(riskOrder) == 0 {
-			addRisk("misconfig")
-		}
-
-		for _, ra := range riskOrder {
-			cellActor := ""
-			if isSourceActorScopedRisk(ra) {
-				cellActor = actor
-			}
-			if !add(surface, db.CoverageMethodVector(r.Method, ra), ra, cellActor) {
-				break
-			}
-		}
-	}
-
-	// Keep high-signal static sink cells strictly ahead of route cells so when
-	// the database applies MaxFrontierCellsPerTask, sinks are never displaced
-	// by earlier-sorting route URLs.
-	sort.SliceStable(cells, func(i, j int) bool {
-		a, b := cells[i], cells[j]
-		aSink := strings.HasPrefix(a.Vector, "source:")
-		bSink := strings.HasPrefix(b.Vector, "source:")
-		if aSink != bSink {
-			return aSink
-		}
-		return sourceFrontierCellLess(a, b)
-	})
-	return cells, capped
-}
-
-func sourceFrontierCellLess(a, b db.SourceFrontierCell) bool {
-	if a.Surface != b.Surface {
-		return a.Surface < b.Surface
-	}
-	if a.Vector != b.Vector {
-		return a.Vector < b.Vector
-	}
-	if a.RiskArea != b.RiskArea {
-		return a.RiskArea < b.RiskArea
-	}
-	return a.Actor < b.Actor
-}
-
-func sourceFrontierCellsHash(cells []db.SourceFrontierCell) string {
-	ordered := append([]db.SourceFrontierCell(nil), cells...)
-	sort.Slice(ordered, func(i, j int) bool {
-		return sourceFrontierCellLess(ordered[i], ordered[j])
-	})
-	h := sha256.New()
-	for _, c := range ordered {
-		fmt.Fprintf(h, "%d:%s;%d:%s;%d:%s;%d:%s;\n",
-			len(c.Surface), c.Surface,
-			len(c.Vector), c.Vector,
-			len(c.RiskArea), c.RiskArea,
-			len(c.Actor), c.Actor)
-	}
-	return hex.EncodeToString(h.Sum(nil))
-}
-
-// sourceHashesForFact decides which hashes to persist on the ingest fact.
-// surfaceHash is always preserved so distinct surfaces keep distinct fact
-// identities even when the frontier adds zero cells. Frontier completion is
-// tracked separately via frontier_hash, which is persisted only when seeding
-// ran without omitting any candidates.
-func sourceHashesForFact(frontierSeeded, frontierOmitted bool, surfaceHash, frontierHash string) (recordedSurfaceHash, recordedFrontierHash string) {
-	if !frontierSeeded || frontierOmitted {
-		return surfaceHash, ""
-	}
-	return surfaceHash, frontierHash
-}
-
+// sourceSurfaceIngestMeta is the payload of a source_surface ingest fact. It
+// makes re-ingesting an identical surface idempotent.
 type sourceSurfaceIngestMeta struct {
-	TargetHost         string         `json:"target_host"`
-	BaseURL            string         `json:"base_url"`
-	RepoName           string         `json:"repo_name,omitempty"`
-	SurfaceHash        string         `json:"surface_hash,omitempty"`
-	Actor              string         `json:"actor,omitempty"`
-	Languages          []string       `json:"languages,omitempty"`
-	RoutesTotal        int            `json:"routes_total"`
-	RoutesUnprotected  int            `json:"routes_unprotected"`
-	SinksTotal         int            `json:"sinks_total"`
-	SinksByKind        map[string]int `json:"sinks_by_kind,omitempty"`
-	FrontierSeeded     *bool          `json:"frontier_seeded,omitempty"`
-	FrontierHash       string         `json:"frontier_hash,omitempty"`
-	FrontierCandidates int            `json:"frontier_candidates"`
-	UnprotectedRoutes  []string       `json:"unprotected_routes,omitempty"`
-	SinkLocations      []string       `json:"sink_locations,omitempty"`
-	EntrypointsTotal   int            `json:"entrypoints_total,omitempty"`
-	Entrypoints        []string       `json:"entrypoints,omitempty"`
+	TargetHost        string         `json:"target_host"`
+	BaseURL           string         `json:"base_url"`
+	RepoName          string         `json:"repo_name,omitempty"`
+	SurfaceHash       string         `json:"surface_hash,omitempty"`
+	Actor             string         `json:"actor,omitempty"`
+	Languages         []string       `json:"languages,omitempty"`
+	RoutesTotal       int            `json:"routes_total"`
+	RoutesUnprotected int            `json:"routes_unprotected"`
+	SinksTotal        int            `json:"sinks_total"`
+	SinksByKind       map[string]int `json:"sinks_by_kind,omitempty"`
+	UnprotectedRoutes []string       `json:"unprotected_routes,omitempty"`
+	SinkLocations     []string       `json:"sink_locations,omitempty"`
+	EntrypointsTotal  int            `json:"entrypoints_total,omitempty"`
+	Entrypoints       []string       `json:"entrypoints,omitempty"`
 }
 
-func priorSourceIngestBetter(candidate, current sourceSurfaceIngestMeta, wantedFrontierHash string) bool {
-	candSeeded := candidate.FrontierSeeded != nil && *candidate.FrontierSeeded
-	curSeeded := current.FrontierSeeded != nil && *current.FrontierSeeded
-	candMatches := candSeeded && wantedFrontierHash != "" && candidate.FrontierHash == wantedFrontierHash
-	curMatches := curSeeded && wantedFrontierHash != "" && current.FrontierHash == wantedFrontierHash
-	if candMatches != curMatches {
-		return candMatches
-	}
-	if candSeeded != curSeeded {
-		return candSeeded
-	}
-	return candidate.FrontierCandidates > current.FrontierCandidates
-}
-
-func matchPriorSourceSurfaceIngest(nodes []*db.Node, targetHost, baseURL, surfaceHash, actor, wantedFrontierHash string) (sourceSurfaceIngestMeta, bool) {
-	var best sourceSurfaceIngestMeta
-	found := false
+func matchPriorSourceSurfaceIngest(nodes []*db.Node, targetHost, baseURL, surfaceHash, actor string) (sourceSurfaceIngestMeta, bool) {
 	for _, n := range nodes {
 		rawDetail, ok := ingestFactDetail(n, sourceSurfaceIngestSummaryPrefix)
 		if !ok {
@@ -388,32 +155,12 @@ func matchPriorSourceSurfaceIngest(nodes []*db.Node, targetHost, baseURL, surfac
 		if strings.TrimSpace(meta.Actor) != actor {
 			continue
 		}
-		if !found || priorSourceIngestBetter(meta, best, wantedFrontierHash) {
-			best = meta
-			found = true
-		}
+		return meta, true
 	}
-	return best, found
+	return sourceSurfaceIngestMeta{}, false
 }
 
-func shouldShortCircuitSourceIngest(prior sourceSurfaceIngestMeta, matched, coverageMode bool, candidateCells int, candidateHash string, candidatesCapped bool) bool {
-	if !matched {
-		return false
-	}
-	if coverageMode && candidateCells > 0 {
-		if candidatesCapped {
-			return false
-		}
-		if prior.FrontierSeeded == nil || !*prior.FrontierSeeded {
-			return false
-		}
-		if candidateHash != "" {
-			return prior.FrontierHash == candidateHash
-		}
-		return prior.FrontierCandidates >= candidateCells
-	}
-	return true
-}
+func shouldShortCircuitSourceIngest(matched bool) bool { return matched }
 
 // extractSourceDirInBase opens the validated workspace root and target
 // source_dir as confined os.Root handles under the configured file tool
@@ -505,19 +252,17 @@ func extractSourceDirInBase(base, workingDir, rel string, opts sourceintel.Extra
 
 // ingestSourceSurface ingests a grey-box artex.source_surface.v1 JSON document
 // (inline via surface_json, by workspace-relative path, or extracted from a
-// local workspace source_dir) for an in-scope web target_host, records a framed
-// source_surface fact with secret-redacted file:line summaries, and seeds
-// coverage_frontier cells without overwriting existing outcomes or expanding
-// task scope.
+// local workspace source_dir) for an in-scope web target_host, and records a
+// framed source_surface fact with secret-redacted file:line summaries.
 func (t *ToolSet) ingestSourceSurface() actool.CoreTool {
 	const name = "ingest_source_surface"
 	return actool.Build(actool.Spec{
 		Name: name,
 		Description: "Ingest a grey-box web application source surface (schema artex.source_surface.v1) for an in-scope target_host.\n" +
 			"Provide target_host (hostname or http(s) base URL already in the task's declared scope; out-of-scope hosts are refused fail-closed and scope is never expanded) and exactly one source input: surface_json (inline artex.source_surface.v1 JSON, preferred from sandboxed workers), path (workspace-relative JSON file), or source_dir (workspace-relative source directory when directly accessible).\n" +
-			"Records a framed source_surface fact summarizing discovered routes, auth-unprotected routes, and bounded secret-redacted file:line sinks, and seeds coverage_frontier cells mapped to canonical ARTEX risk areas (respecting MaxFrontierCellsPerTask and preserving existing completed outcomes).\n" +
-			"Idempotent per (target_host, base_url, surface_hash, actor): re-ingesting an identical fully seeded surface short-circuits cleanly with already_ingested=true.\n" +
-			"Returns: {target_host, base_url, repo_name, surface_hash, already_ingested, languages, routes_total, routes_unprotected, sinks_total, sinks_by_kind, entrypoints_total, frontier_candidates, frontier_cells_added, ledger_entries_added, frontier_capped, frontier_omitted, frontier_skipped, coverage_mode, facts_written, facts_existing, fact_errors}",
+			"Records a framed source_surface fact summarizing discovered routes, auth-unprotected routes, and bounded secret-redacted file:line sinks.\n" +
+			"Idempotent per (target_host, base_url, surface_hash, actor): re-ingesting an identical surface short-circuits cleanly with already_ingested=true.\n" +
+			"Returns: {target_host, base_url, repo_name, surface_hash, already_ingested, languages, routes_total, routes_unprotected, sinks_total, sinks_by_kind, entrypoints_total, facts_written, facts_existing, fact_errors}",
 		Schema: obj(map[string]any{
 			"target_host": str("hostname or http(s) base URL of the running web target (must already be in declared task scope)"),
 			"surface_json": map[string]any{
@@ -535,7 +280,7 @@ func (t *ToolSet) ingestSourceSurface() actool.CoreTool {
 			"actor": map[string]any{
 				"type":        "string",
 				"maxLength":   db.MaxCoverageActor,
-				"description": "optional caller identity for actor-scoped route frontier cells (default empty)",
+				"description": "optional caller identity recorded in the ingest fact metadata (default empty)",
 			},
 		}, "target_host"),
 		Permissions: func(context.Context, json.RawMessage, acperm.Context) acperm.Decision { return acperm.Allowed() },
@@ -649,15 +394,6 @@ func (t *ToolSet) runIngestSourceSurfaceWithBackend(_ context.Context, in json.R
 			surf, func(string) bool { return true })
 	}
 
-	candidateCells, candidateCellsCapped := sourceSurfaceCells(surf, baseURL, actor)
-	candidateHash := sourceFrontierCellsHash(candidateCells)
-
-	mode, _, _, err := backend.TaskCoverageConfig(t.taskID)
-	if err != nil {
-		return actool.Errorf("coverage config: " + err.Error()), nil
-	}
-	coverageMode := mode == db.TaskModeCoverage
-
 	unprotectedCount := 0
 	var unprotectedSamples []string
 	for _, r := range surf.Routes {
@@ -688,39 +424,24 @@ func (t *ToolSet) runIngestSourceSurfaceWithBackend(_ context.Context, in json.R
 	}
 
 	factNodes, listErr := backend.ListFactNodes()
-	prior, matched := sourceSurfaceIngestMeta{}, false
+	var matched bool
 	if listErr == nil {
-		prior, matched = matchPriorSourceSurfaceIngest(factNodes, host, baseURL, surfaceHash, actor, candidateHash)
+		_, matched = matchPriorSourceSurfaceIngest(factNodes, host, baseURL, surfaceHash, actor)
 	}
-	if listErr == nil && shouldShortCircuitSourceIngest(prior, matched, coverageMode, len(candidateCells), candidateHash, candidateCellsCapped) {
-		frontierCapped := false
-		if coverageMode {
-			if full, ferr := backend.CoverageFrontierFull(t.taskID); ferr == nil {
-				frontierCapped = full
-			}
-		}
+	if listErr == nil && shouldShortCircuitSourceIngest(matched) {
 		out := map[string]any{
-			"target_host":          host,
-			"base_url":             baseURL,
-			"repo_name":            surf.RepoName,
-			"surface_hash":         surfaceHash,
-			"already_ingested":     true,
-			"languages":            surf.Languages,
-			"routes_total":         len(surf.Routes),
-			"routes_unprotected":   unprotectedCount,
-			"sinks_total":          len(surf.Sinks),
-			"sinks_by_kind":        sinksByKind,
-			"frontier_candidates":  len(candidateCells),
-			"frontier_cells_added": 0,
-			"ledger_entries_added": 0,
-			"frontier_capped":      frontierCapped,
-			"frontier_omitted":     false,
-			"coverage_mode":        coverageMode,
-			"facts_written":        0,
-			"facts_existing":       1,
-		}
-		if len(candidateCells) > 0 && !coverageMode {
-			out["frontier_skipped"] = "task is not in coverage mode"
+			"target_host":        host,
+			"base_url":           baseURL,
+			"repo_name":          surf.RepoName,
+			"surface_hash":       surfaceHash,
+			"already_ingested":   true,
+			"languages":          surf.Languages,
+			"routes_total":       len(surf.Routes),
+			"routes_unprotected": unprotectedCount,
+			"sinks_total":        len(surf.Sinks),
+			"sinks_by_kind":      sinksByKind,
+			"facts_written":      0,
+			"facts_existing":     1,
 		}
 		if n := len(surf.Entrypoints); n > 0 {
 			out["entrypoints_total"] = n
@@ -728,60 +449,26 @@ func (t *ToolSet) runIngestSourceSurfaceWithBackend(_ context.Context, in json.R
 		return jsonResult(out)
 	}
 
-	frontierAdded, ledgerAdded := 0, 0
-	frontierFull, frontierOmitted, frontierSeeded := false, false, false
-	frontierSkipped := ""
-	switch {
-	case len(candidateCells) == 0:
-		// No route or sink candidates to seed.
-	case !coverageMode:
-		frontierSkipped = "task is not in coverage mode"
-	default:
-		evidence := "source_surface sha256=" + surfaceHash
-		frontierAdded, ledgerAdded, frontierFull, frontierOmitted, err = backend.IngestSourceSurfaceCells(
-			t.taskID, host, candidateCells, evidence, candidateCellsCapped,
-		)
-		if errors.Is(err, db.ErrSourceHostNotInDeclaredScope) {
-			return actool.Errorf(fmt.Sprintf("target_host %q is not in the task's declared scope; ingest_source_surface never expands scope", host)), nil
-		}
-		if err != nil {
-			return actool.Errorf("ingest source frontier: " + err.Error()), nil
-		}
-		frontierSeeded = true
-		if candidateCellsCapped {
-			frontierOmitted = true
-			frontierFull = true
-		}
-	}
-
-	recordedSurfaceHash, recordedFrontierHash := sourceHashesForFact(
-		frontierSeeded, frontierOmitted, surfaceHash, candidateHash,
-	)
-
-	seededFlag := frontierSeeded
 	meta := sourceSurfaceIngestMeta{
-		TargetHost:         host,
-		BaseURL:            baseURL,
-		RepoName:           surf.RepoName,
-		SurfaceHash:        recordedSurfaceHash,
-		Actor:              actor,
-		Languages:          surf.Languages,
-		RoutesTotal:        len(surf.Routes),
-		RoutesUnprotected:  unprotectedCount,
-		SinksTotal:         len(surf.Sinks),
-		SinksByKind:        sinksByKind,
-		FrontierSeeded:     &seededFlag,
-		FrontierHash:       recordedFrontierHash,
-		FrontierCandidates: len(candidateCells),
-		UnprotectedRoutes:  unprotectedSamples,
-		SinkLocations:      sinkSamples,
-		EntrypointsTotal:   len(surf.Entrypoints),
-		Entrypoints:        entrypointSamples,
+		TargetHost:        host,
+		BaseURL:           baseURL,
+		RepoName:          surf.RepoName,
+		SurfaceHash:       surfaceHash,
+		Actor:             actor,
+		Languages:         surf.Languages,
+		RoutesTotal:       len(surf.Routes),
+		RoutesUnprotected: unprotectedCount,
+		SinksTotal:        len(surf.Sinks),
+		SinksByKind:       sinksByKind,
+		UnprotectedRoutes: unprotectedSamples,
+		SinkLocations:     sinkSamples,
+		EntrypointsTotal:  len(surf.Entrypoints),
+		Entrypoints:       entrypointSamples,
 	}
 
 	fact := factItem{
-		Summary: fmt.Sprintf("%s %s (%d routes, %d unprotected, %d sinks, %d frontier candidates)",
-			sourceSurfaceIngestSummaryPrefix, host, len(surf.Routes), unprotectedCount, len(surf.Sinks), len(candidateCells)),
+		Summary: fmt.Sprintf("%s %s (%d routes, %d unprotected, %d sinks)",
+			sourceSurfaceIngestSummaryPrefix, host, len(surf.Routes), unprotectedCount, len(surf.Sinks)),
 		Detail: quotedJSON(meta),
 		Source: factSourceToolOutput,
 	}
@@ -791,27 +478,18 @@ func (t *ToolSet) runIngestSourceSurfaceWithBackend(_ context.Context, in json.R
 	}
 
 	out := map[string]any{
-		"target_host":          host,
-		"base_url":             baseURL,
-		"repo_name":            surf.RepoName,
-		"surface_hash":         surfaceHash,
-		"already_ingested":     false,
-		"languages":            surf.Languages,
-		"routes_total":         len(surf.Routes),
-		"routes_unprotected":   unprotectedCount,
-		"sinks_total":          len(surf.Sinks),
-		"sinks_by_kind":        sinksByKind,
-		"frontier_candidates":  len(candidateCells),
-		"frontier_cells_added": frontierAdded,
-		"ledger_entries_added": ledgerAdded,
-		"frontier_capped":      frontierFull,
-		"frontier_omitted":     frontierOmitted,
-		"coverage_mode":        coverageMode,
-		"facts_written":        written,
-		"facts_existing":       existing,
-	}
-	if frontierSkipped != "" {
-		out["frontier_skipped"] = frontierSkipped
+		"target_host":        host,
+		"base_url":           baseURL,
+		"repo_name":          surf.RepoName,
+		"surface_hash":       surfaceHash,
+		"already_ingested":   false,
+		"languages":          surf.Languages,
+		"routes_total":       len(surf.Routes),
+		"routes_unprotected": unprotectedCount,
+		"sinks_total":        len(surf.Sinks),
+		"sinks_by_kind":      sinksByKind,
+		"facts_written":      written,
+		"facts_existing":     existing,
 	}
 	if n := len(surf.Entrypoints); n > 0 {
 		out["entrypoints_total"] = n

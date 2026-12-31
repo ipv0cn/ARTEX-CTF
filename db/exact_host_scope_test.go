@@ -102,8 +102,8 @@ func TestExactHostScopeSupport(t *testing.T) {
 	if scopeRowCovers(TaskScope{Kind: "exact_host", Domain: "api.example.com"}, TaskScope{Kind: "subdomain", Domain: "api.example.com"}) {
 		t.Fatal("exact_host must not cover subdomain")
 	}
-	if !strings.Contains(declaredScopeFilter, "ts.kind = 'exact_host'") || !strings.Contains(coverageScopeMatches, normAssetDomain) || !strings.Contains(scopeTargetCTE, "ts.kind='exact_host'") {
-		t.Fatal("coverage and scopeTarget CTE predicates must guard exact_host kind and normalize domain equality")
+	if !strings.Contains(declaredScopeFilter, "ts.kind = 'exact_host'") || !strings.Contains(scopeTargetCTE, "ts.kind='exact_host'") {
+		t.Fatal("scope and scopeTarget CTE predicates must guard exact_host kind and normalize domain equality")
 	}
 
 	conn := &exactHostConnector{}
@@ -173,40 +173,6 @@ func TestExactHostCoverageIsolation(t *testing.T) {
 
 	wantIDs := []int64{idExact, idTrailing}
 	slices.Sort(wantIDs)
-
-	cov, err := assets.TaskCoverage(task.ID, task.ExplorationID)
-	if err != nil || cov.Denominator != len(wantIDs) || cov.Tested != 0 {
-		t.Fatalf("TaskCoverage = %+v err=%v, want denominator=%d tested=0", cov, err, len(wantIDs))
-	}
-	untested, total, err := assets.ListUntestedAssets(task.ID, task.ExplorationID, "", 20, 0)
-	if err != nil || total != len(wantIDs) {
-		t.Fatalf("ListUntestedAssets total=%d rows=%+v err=%v, want %d", total, untested, err, len(wantIDs))
-	}
-	gotIDs := make([]int64, 0, len(untested))
-	for _, a := range untested {
-		gotIDs = append(gotIDs, a.ID)
-	}
-	slices.Sort(gotIDs)
-	if !slices.Equal(gotIDs, wantIDs) {
-		t.Fatalf("ListUntestedAssets IDs = %v, want %v", gotIDs, wantIDs)
-	}
-
-	covSrc, err := assets.TaskCoverageWithSources(task.ID)
-	if err != nil || covSrc.Denominator != len(wantIDs) || covSrc.Tested != 0 {
-		t.Fatalf("TaskCoverageWithSources = %+v err=%v, want denominator=%d tested=0", covSrc, err, len(wantIDs))
-	}
-	untestedSrc, totalSrc, err := assets.ListUntestedAssetsWithSources(task.ID, "", 20, 0)
-	if err != nil || totalSrc != len(wantIDs) {
-		t.Fatalf("ListUntestedAssetsWithSources total=%d rows=%+v err=%v, want %d", totalSrc, untestedSrc, err, len(wantIDs))
-	}
-	gotSrcIDs := make([]int64, 0, len(untestedSrc))
-	for _, a := range untestedSrc {
-		gotSrcIDs = append(gotSrcIDs, a.ID)
-	}
-	slices.Sort(gotSrcIDs)
-	if !slices.Equal(gotSrcIDs, wantIDs) {
-		t.Fatalf("ListUntestedAssetsWithSources IDs = %v, want %v", gotSrcIDs, wantIDs)
-	}
 
 	listed, err := assets.QueryDSLInScope("", "", task.ID, 50, 0)
 	if err != nil {

@@ -11,7 +11,6 @@ import (
 	"io"
 	"maps"
 	"net"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -43,7 +42,6 @@ const (
 type binaryIngestBackend interface {
 	sourceIngestBackend
 	AppInDeclaredScope(taskID int64, pkg string) (bool, error)
-	IngestAndroidSurfaceCells(taskID int64, pkg string, cells []db.AndroidFrontierCell, evidence string, candidatesOmitted bool) (added, ledgerAdded int, capped bool, err error)
 	// InsertAssets is insertAndroidAssets.
 	InsertAssets(ctx context.Context, assets []assetInputItem, out map[string]any) (r actool.Result, failed int, seedErr string, err error)
 }
@@ -54,24 +52,20 @@ func (b *toolSetBinaryBackend) AppInDeclaredScope(taskID int64, pkg string) (boo
 	return b.t.as.AppInDeclaredScope(taskID, pkg)
 }
 
-func (b *toolSetBinaryBackend) IngestAndroidSurfaceCells(taskID int64, pkg string, cells []db.AndroidFrontierCell, evidence string, candidatesOmitted bool) (int, int, bool, error) {
-	return b.t.as.IngestAndroidSurfaceCells(taskID, pkg, cells, evidence, candidatesOmitted)
-}
-
 func (b *toolSetBinaryBackend) InsertAssets(ctx context.Context, assets []assetInputItem, out map[string]any) (actool.Result, int, string, error) {
 	return b.t.insertAndroidAssets(ctx, assets, out)
 }
 
 // ingestBinarySurface reads the metadata of a compiled program in the server
 // process (package binaryintel; nothing is run), records it as one fact and the
-// hosts outside the scope as a second one, registers its in-scope addresses as
-// assets, and opens at most four cells for a declared target the program belongs to.
+// hosts outside the scope as a second one, and registers its in-scope addresses
+// as assets.
 func (t *ToolSet) ingestBinarySurface() actool.CoreTool {
 	const name = "ingest_binary_surface"
 	return actool.Build(actool.Spec{
 		Name: name,
 		Description: "Read the metadata of a compiled program or library (ELF, PE, Mach-O) without running it: architecture, toolchain, hardening checks, imports by risk category, unusual sections, embedded addresses, secret previews.\n" +
-			"Records one fact, and a second one for hosts outside the scope; registers embedded in-scope URLs and hosts as assets. With target_host or android_package (the declared scope entry the file belongs to) a coverage task also gets a few frontier cells.\n" +
+			"Records one fact, and a second one for hosts outside the scope; registers embedded in-scope URLs and hosts as assets.\n" +
 			"Unpack a library from an APK or archive first. Files up to 256 MiB; call it once per file.",
 		Schema: obj(map[string]any{
 			"path":            str("the file, relative to your working directory, or ../shared/<file>"),
@@ -231,12 +225,10 @@ type binarySurfaceMeta struct {
 	EndpointsInScope int      `json:"endpoints_in_scope"`
 	Truncated        []string `json:"truncated,omitempty"`
 
-	// Incomplete is set when the time limit cut the reading, FrontierSeeded when
-	// every cell was stored, AssetsHash when every asset was. A later call is
-	// skipped only when it could add nothing.
-	Incomplete     bool   `json:"incomplete,omitempty"`
-	FrontierSeeded bool   `json:"frontier_seeded,omitempty"`
-	AssetsHash     string `json:"assets_hash,omitempty"`
+	// Incomplete is set when the time limit cut the reading, AssetsHash when every
+	// asset was stored. A later call is skipped only when it could add nothing.
+	Incomplete bool   `json:"incomplete,omitempty"`
+	AssetsHash string `json:"assets_hash,omitempty"`
 }
 
 // commonlyAbsent are checks that most sound programs do not pass, or that say
@@ -331,27 +323,6 @@ func (m binarySurfaceMeta) summary(s *binaryintel.Surface) string {
 		len(m.Weak), len(m.Imports), m.EndpointsTotal, m.SecretsTotal, m.SHA256[:12])
 }
 
-// cells asks one question per risk area about the file, never one per import: a
-// seeded cell stays open until a worker decides it. The vectors are those of the
-// Android ingest, so for an app both tools mean the same cell.
-func (m binarySurfaceMeta) cells(target binaryTarget) []db.SourceFrontierCell {
-	surface := target.name()
-	if target.host != "" {
-		surface = joinBaseRouteURL(target.baseURL, url.PathEscape(target.file))
-	}
-	var cells []db.SourceFrontierCell
-	add := func(when bool, vector, risk string) {
-		if when {
-			cells = append(cells, db.SourceFrontierCell{Surface: db.ClampCoverageField(surface, db.MaxCoverageSurface), Vector: vector, RiskArea: risk})
-		}
-	}
-	add(len(m.Weak) > 0 || len(m.Imports["unbounded_copy"]) > 0, "static:native", db.AndroidRiskNativeCode)
-	add(len(m.Weak) > 0, "static:hardening", db.AndroidRiskInsecureConfig)
-	add(m.SecretsTotal > 0, "static:secrets", db.AndroidRiskHardcodedSecret)
-	add(len(m.Imports["weak_crypto"]) > 0, "static:crypto", db.AndroidRiskWeakCrypto)
-	return cells
-}
-
 // binaryAddresses splits the addresses of the file into assets, for hosts in the
 // declared scope, and the names of all other hosts.
 func binaryAddresses(endpoints []binaryintel.Endpoint, checkScope func(host string) (bool, error)) (assets []assetInputItem, others []string, err error) {
@@ -392,10 +363,6 @@ func binaryAddresses(endpoints []binaryintel.Endpoint, checkScope func(host stri
 }
 
 func (t *ToolSet) recordBinarySurface(ctx context.Context, s *binaryintel.Surface, target binaryTarget, backend binaryIngestBackend) (actool.Result, error) {
-	mode, _, _, err := backend.TaskCoverageConfig(t.taskID)
-	if err != nil {
-		return actool.Errorf("coverage config: " + err.Error()), nil
-	}
 	assets, others, err := binaryAddresses(s.Endpoints, func(host string) (bool, error) {
 		return backend.HostInDeclaredScope(t.taskID, host)
 	})
@@ -409,22 +376,10 @@ func (t *ToolSet) recordBinarySurface(ctx context.Context, s *binaryintel.Surfac
 	}
 	meta := describeBinary(s, target)
 	meta.EndpointsInScope = len(assets)
-	cells := meta.cells(target)
 	out := map[string]any{
-		"target": meta.Target, "already_ingested": false, "coverage_mode": mode == db.TaskModeCoverage,
-		"frontier_candidates": len(cells), "frontier_cells_added": 0, "ledger_entries_added": 0, "frontier_capped": false,
+		"target": meta.Target, "already_ingested": false,
 		"endpoints_in_scope": len(assets), "hosts_external": len(others),
 		"assets_written": 0, "facts_written": 0, "facts_existing": 0,
-	}
-	seed := false
-	switch {
-	case len(cells) == 0:
-	case mode != db.TaskModeCoverage:
-		out["frontier_skipped"] = "task is not in coverage mode"
-	case meta.Target == "":
-		out["frontier_skipped"] = "no target given; to open frontier cells call again with target_host or android_package, a declared scope entry this file belongs to"
-	default:
-		seed = true
 	}
 
 	nodes, err := backend.ListFactNodes()
@@ -436,20 +391,12 @@ func (t *ToolSet) recordBinarySurface(ctx context.Context, s *binaryintel.Surfac
 		var prior binarySurfaceMeta
 		return ok && json.Unmarshal([]byte(raw), &prior) == nil &&
 			prior.SHA256 == meta.SHA256 && prior.Target == meta.Target && prior.Actor == meta.Actor &&
-			!prior.Incomplete && (!seed || prior.FrontierSeeded) && prior.AssetsHash == assetsHash
+			!prior.Incomplete && prior.AssetsHash == assetsHash
 	}) {
 		out["already_ingested"], out["facts_existing"] = true, 1
 		return t.binaryResult(out, s)
 	}
 
-	if seed {
-		added, ledger, omitted, err := t.seedBinaryCells(cells, target, "binary sha256="+meta.SHA256, backend)
-		if err != nil {
-			return actool.Errorf("ingest binary frontier: " + err.Error()), nil
-		}
-		out["frontier_cells_added"], out["ledger_entries_added"], out["frontier_capped"] = added, ledger, omitted
-		meta.FrontierSeeded = !omitted
-	}
 	if len(assets) > 0 {
 		r, failed, seedErr, err := backend.InsertAssets(ctx, assets, out)
 		if err != nil || r.IsError {
@@ -477,20 +424,6 @@ func (t *ToolSet) recordBinarySurface(ctx context.Context, s *binaryintel.Surfac
 		out["fact_errors"] = factErrs
 	}
 	return t.binaryResult(out, s)
-}
-
-// seedBinaryCells stores the cells through the ingest of the target's kind,
-// which checks the scope and the coverage mode again.
-func (t *ToolSet) seedBinaryCells(cells []db.SourceFrontierCell, target binaryTarget, evidence string, backend binaryIngestBackend) (added, ledger int, omitted bool, err error) {
-	if target.pkg == "" {
-		added, ledger, _, omitted, err = backend.IngestSourceSurfaceCells(t.taskID, target.host, cells, evidence, false)
-		return added, ledger, omitted, err
-	}
-	var app []db.AndroidFrontierCell
-	for _, c := range cells {
-		app = append(app, db.AndroidFrontierCell{Surface: c.Surface, Vector: c.Vector, RiskArea: c.RiskArea})
-	}
-	return backend.IngestAndroidSurfaceCells(t.taskID, target.pkg, app, evidence, false)
 }
 
 // binaryResult frames the outcome and the surface as data: both can quote the

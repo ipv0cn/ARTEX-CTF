@@ -83,18 +83,89 @@ type assetRow struct {
 	ownPortOnly bool
 }
 
-func (a *assetRow) coverageNode() CoverageGraphNode {
-	return CoverageGraphNode{
+// assetTreeNode is the subset of an asset row the finding asset tree needs to
+// derive labels, host/port and containment.
+type assetTreeNode struct {
+	Key         string
+	Kind        string
+	Domain      string
+	RootDomain  string
+	IP          string
+	URL         string
+	Port        int
+	ServiceType string
+	AppName     string
+}
+
+// assetKey is the node key of an asset row in the finding asset tree.
+func assetKey(id int64) string { return "a:" + strconv.FormatInt(id, 10) }
+
+// assetNodeHostPort returns the (host, port) a service / endpoint node hangs
+// off — the domain if set, otherwise the URL host, otherwise the IP. A missing
+// port comes from the URL, also when the domain is set.
+func assetNodeHostPort(n *assetTreeNode) (string, int) {
+	host, port := n.Domain, n.Port
+	if n.URL != "" && (host == "" || port == 0) {
+		h, p, _ := parseURL(normalizeURL(n.URL))
+		if host == "" {
+			host = h
+		}
+		if port == 0 {
+			port = p
+		}
+	}
+	if host == "" {
+		host = n.IP
+	}
+	return host, port
+}
+
+// assetNodeServicePort returns the port of the service an endpoint belongs to.
+// A ws or wss URL without a port belongs to port 80 or 443.
+func assetNodeServicePort(n *assetTreeNode) int {
+	_, port := assetNodeHostPort(n)
+	if port == 0 {
+		switch _, _, scheme := parseURL(normalizeURL(n.URL)); scheme {
+		case "WS":
+			return 80
+		case "WSS":
+			return 443
+		}
+	}
+	return port
+}
+
+// assetNodeLabel picks the human label for a tree node.
+func assetNodeLabel(n *assetTreeNode) string {
+	switch n.Kind {
+	case "endpoint", "service":
+		if n.URL != "" {
+			return n.URL
+		}
+	case "app":
+		if n.AppName != "" {
+			return n.AppName
+		}
+	}
+	for _, v := range []string{n.URL, n.Domain, n.IP, n.AppName, n.RootDomain} {
+		if v != "" {
+			return v
+		}
+	}
+	return n.Key
+}
+
+func (a *assetRow) coverageNode() assetTreeNode {
+	return assetTreeNode{
 		Kind: a.kind, Domain: a.domain, RootDomain: a.rootDomain, IP: a.ip,
 		URL: a.url, Port: a.port, ServiceType: a.serviceType, AppName: a.appName,
 	}
 }
 
-// label reuses the coverage graph's label rule (URL > domain > ip > app_name >
-// root_domain), but services without a URL (SMB, non-HTTP ports, etc.) get the
-// port appended: otherwise their label would be identical to the host
-// IP/domain row, and the parent-child pair would look fully duplicated on the
-// tree.
+// label follows the rule URL > domain > ip > app_name > root_domain, but services
+// without a URL (SMB, non-HTTP ports, etc.) get the port appended: otherwise
+// their label would be identical to the host IP/domain row, and the parent-child
+// pair would look fully duplicated on the tree.
 func (a *assetRow) label() string {
 	if a.kind == "service" && a.url == "" {
 		if host, port := a.hostPort(); host != "" && port > 0 {
@@ -102,20 +173,18 @@ func (a *assetRow) label() string {
 		}
 	}
 	n := a.coverageNode()
-	n.Key = assetKey(a.id)
-	return coverageNodeLabel(&n)
+	return assetNodeLabel(&n)
 }
 
-// hostPort matches the coverage graph: domain first, then the host in the URL,
-// then ip.
+// hostPort: domain first, then the host in the URL, then ip.
 func (a *assetRow) hostPort() (string, int) {
 	n := a.coverageNode()
-	return hostPortOf(&n)
+	return assetNodeHostPort(&n)
 }
 
 func (a *assetRow) servicePort() int {
 	n := a.coverageNode()
-	return servicePort(&n)
+	return assetNodeServicePort(&n)
 }
 
 const findingAssetSelectCols = `a.id, a.type,
