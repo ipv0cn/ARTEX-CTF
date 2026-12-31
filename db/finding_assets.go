@@ -39,12 +39,11 @@ const findingAssetTreeMaxNodes = 3000
 // coverage graph: an asset row is "a:<id>", a root domain without an asset row
 // is a synthesized "r:<domain>", and the unlinked bucket is "__none__".
 type FindingAssetNode struct {
-	Key       string `json:"key"`
-	Parent    string `json:"parent,omitempty"`
-	Kind      string `json:"kind"` // root_domain|subdomain|ip|service|app|endpoint|none
-	Label     string `json:"label"`
-	AssetID   int64  `json:"asset_id,omitempty"`
-	CompanyID int64  `json:"company_id,omitempty"`
+	Key     string `json:"key"`
+	Parent  string `json:"parent,omitempty"`
+	Kind    string `json:"kind"` // root_domain|subdomain|ip|service|app|endpoint|none
+	Label   string `json:"label"`
+	AssetID int64  `json:"asset_id,omitempty"`
 	// Self is the number of findings attached directly to this asset; Total
 	// includes all descendants, deduplicated by finding (a finding attached to
 	// multiple assets is counted only once, on the common ancestor).
@@ -72,7 +71,6 @@ type FindingAssetTree struct {
 type assetRow struct {
 	id          int64
 	kind        string
-	companyID   int64
 	domain      string
 	rootDomain  string
 	ip          string
@@ -120,7 +118,7 @@ func (a *assetRow) servicePort() int {
 	return servicePort(&n)
 }
 
-const findingAssetSelectCols = `a.id, a.type, COALESCE(a.company_id,0),
+const findingAssetSelectCols = `a.id, a.type,
        COALESCE(a.domain,''), COALESCE(a.root_domain,''), COALESCE(a.ip,''),
        COALESCE(a.url,''), COALESCE(a.port,0), COALESCE(a.service_type,''),
        COALESCE(a.app_name,'')`
@@ -135,7 +133,7 @@ func scanAssetRows(rows interface {
 	var out []*assetRow
 	for rows.Next() {
 		a := &assetRow{}
-		if err := rows.Scan(&a.id, &a.kind, &a.companyID, &a.domain, &a.rootDomain,
+		if err := rows.Scan(&a.id, &a.kind, &a.domain, &a.rootDomain,
 			&a.ip, &a.url, &a.port, &a.serviceType, &a.appName); err != nil {
 			return nil, err
 		}
@@ -156,10 +154,6 @@ type findingAssetHit struct {
 // AssetScope itself does not participate (otherwise the tree would collapse
 // into a single chain around the selected node).
 func (d *DB) BuildFindingAssetTree(f FindingFilter) (*FindingAssetTree, error) {
-	f, err := d.resolveCompany(f)
-	if err != nil {
-		return nil, err
-	}
 	return d.buildFindingAssetTree(f, findingAssetTreeMaxNodes)
 }
 
@@ -524,7 +518,7 @@ func (d *DB) assembleFindingAssetNodes(byID map[int64]*assetRow) (map[string]*Fi
 		key := assetKey(a.id)
 		nodes[key] = &FindingAssetNode{
 			Key: key, Kind: a.kind, Label: a.label(),
-			AssetID: a.id, CompanyID: a.companyID,
+			AssetID: a.id,
 		}
 		switch a.kind {
 		case "root_domain":
@@ -708,11 +702,4 @@ func assetIDContainments(ids []int64) []string {
 		out = append(out, "["+strconv.FormatInt(id, 10)+"]")
 	}
 	return out
-}
-
-// resolveCompany is retained for the findings API while company management is
-// removed: it no longer resolves companies, so no company clause is applied.
-func (d *DB) resolveCompany(f FindingFilter) (FindingFilter, error) {
-	f.companyID, f.companyAssetIDs, f.companyMiss = 0, nil, false
-	return f, nil
 }

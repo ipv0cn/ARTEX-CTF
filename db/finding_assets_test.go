@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 // cleanupTreeFixtures deletes the assets and findings created by one test case.
@@ -241,60 +240,5 @@ func TestFindingAssetScopeFilter(t *testing.T) {
 	none := nodeByKey(tree, FindingUnassignedAsset)
 	if none == nil || none.Total != 2 {
 		t.Fatalf("unassigned bucket count: want 2, got %+v", none)
-	}
-}
-
-// TestFindingCompanyFilterIsInert pins the post-removal behavior: company
-// management is gone, so FindingFilter.Company no longer narrows the list and
-// FindingStatsForCompany returns the global stats regardless of its argument.
-func TestFindingCompanyFilterIsInert(t *testing.T) {
-	d, err := Open(testDSN(t))
-	if err != nil {
-		SkipPGUnavailable(t, err)
-	}
-	t.Cleanup(func() { d.Close() })
-
-	stamp := time.Now().UnixNano()
-	task, err := d.CreateTask("company filter inert", "goal", nil, 0, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { d.DeleteFindingsByTask(task.ID); d.DeleteTask(task.ID) }) //nolint:errcheck
-
-	for _, name := range []string{"inert-one", "inert-two"} {
-		if _, err := d.AddFinding(task.ID, 0, name, name, "high", "s", "e", "w", nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	taskFilter := strconv.FormatInt(task.ID, 10)
-	base, baseTotal, err := d.ListFindingsPage(FindingFilter{TaskID: taskFilter}, 1, 50)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if baseTotal != 2 || len(base) != 2 {
-		t.Fatalf("baseline task findings: total=%d rows=%d, want 2", baseTotal, len(base))
-	}
-	for _, company := range []string{"999000444", "abc"} {
-		items, total, err := d.ListFindingsPage(FindingFilter{TaskID: taskFilter, Company: company}, 1, 50)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if total != baseTotal || len(items) != len(base) {
-			t.Fatalf("Company=%q narrowed findings: got total=%d rows=%d, want %d", company, total, len(items), baseTotal)
-		}
-	}
-	all, err := d.FindingStatsForCompany("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, company := range []string{"999000444", "abc"} {
-		st, err := d.FindingStatsForCompany(company)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if st.Total != all.Total {
-			t.Fatalf("FindingStatsForCompany(%q).Total=%d, want global %d", company, st.Total, all.Total)
-		}
 	}
 }

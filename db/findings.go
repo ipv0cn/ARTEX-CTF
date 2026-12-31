@@ -286,29 +286,16 @@ type FindingFilter struct {
 	TaskID             string // task id (in string form; empty/invalid = do not filter by task)
 	Query              string // fuzzy search keyword over name/class/summary/evidence/report body
 	Sort               string // "severity" | "time"
-	// AssetScope is a node key of the asset tree (a:<id> / c:<id> / r:<domain> /
-	// __none__); selecting a node means selecting its whole subtree.
+	// AssetScope is a node key of the asset tree (a:<id> / r:<domain> / __none__);
+	// selecting a node means selecting its whole subtree.
 	// Empty = do not filter by asset.
 	AssetScope string
-	// Company narrows to one company (the sidebar switcher), independent of
-	// AssetScope so the asset tree keeps it. A finding belongs to company C when
-	// one of its live assets has company_id = C, or, when it has no live asset,
-	// when its task has a task_scope row of kind 'company' for C. A finding with
-	// no live asset and no such task scope shows only under "all companies".
-	// A company id that does not exist, or is not a number, matches nothing.
-	// Empty = do not filter by company. An AssetScope of c:<id> means the same.
-	Company string
 
 	// The three below are resolved from AssetScope by applyAssetScope; callers
 	// do not set them.
 	assetIDs  []int64 // all asset ids in the subtree
 	assetNone bool    // only findings with "unlinked assets"
 	assetMiss bool    // the selected node does not exist under the current filter → result is always empty
-
-	// The three below are resolved from Company by resolveCompany.
-	companyID       int64   // > 0 once resolved to an existing company
-	companyAssetIDs []int64 // the assets that company owns
-	companyMiss     bool    // unknown or non-numeric company → result is always empty
 }
 
 // FindingUnassignedTask is the task filter sentinel for findings whose task is
@@ -370,30 +357,6 @@ func (f FindingFilter) where() (string, []any) {
 	case len(f.assetIDs) > 0:
 		args = append(args, assetIDContainments(f.assetIDs))
 		conds = append(conds, fmt.Sprintf("f.asset_ids @> ANY($%d::jsonb[])", len(args)))
-	}
-	// Company filter, ANDed with the asset filter above.
-	switch {
-	case f.companyMiss:
-		conds = append(conds, "FALSE")
-	case f.companyID > 0:
-		anchored := "FALSE" // a company that owns no asset yet
-		if len(f.companyAssetIDs) > 0 {
-			args = append(args, assetIDContainments(f.companyAssetIDs))
-			anchored = fmt.Sprintf("f.asset_ids @> ANY($%d::jsonb[])", len(args))
-		}
-		// No live asset: attributed through the task's company scope only.
-		args = append(args, f.companyID)
-		conds = append(conds, fmt.Sprintf(`(%s
-			OR ((
-				jsonb_array_length(COALESCE(f.asset_ids, '[]'::jsonb)) = 0
-				OR NOT EXISTS (
-					SELECT 1 FROM jsonb_array_elements_text(f.asset_ids) e(v)
-					JOIN assets a ON a.id = e.v::bigint
-				)
-			) AND EXISTS (
-				SELECT 1 FROM task_scope ts
-				WHERE ts.task_id = f.task_id AND ts.kind = 'company' AND ts.company_id = $%d
-			)))`, anchored, len(args)))
 	}
 	if query := strings.TrimSpace(f.Query); query != "" {
 		args = append(args, likeContains(query))
@@ -764,20 +727,8 @@ type FindingTaskOption struct {
 // FindingStats returns whole-table counts (by severity, pending, and report
 // stage) and the sorted set of distinct vuln classes.
 func (d *DB) FindingStats() (*FindingStats, error) {
-	return d.FindingStatsForCompany("")
-}
-
-// FindingStatsForCompany is FindingStats narrowed by the Company rule of
-// FindingFilter, so the stat cards count the same findings as the list. Empty
-// company = whole table. A company view leaves out archived (cold) tasks: their
-// aggregates carry no asset or company attribution.
-func (d *DB) FindingStatsForCompany(company string) (*FindingStats, error) {
-	f, err := d.resolveCompany(FindingFilter{Company: company})
-	if err != nil {
-		return nil, err
-	}
 	return readArchiveDashboard(d, func(tx *sql.Tx) (*FindingStats, error) {
-		return findingStats(tx, f)
+		return findingStats(tx, FindingFilter{})
 	})
 }
 
@@ -836,9 +787,6 @@ func findingStats(tx *sql.Tx, f FindingFilter) (*FindingStats, error) {
 	}
 	if err := trows.Err(); err != nil {
 		return nil, err
-	}
-	if strings.TrimSpace(f.Company) != "" {
-		return st, nil
 	}
 	archived, err := archivedTaskAggregates(tx)
 	if err != nil {

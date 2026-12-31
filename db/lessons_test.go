@@ -94,214 +94,7 @@ func TestRenderLessonsCapsRunesNotBytes(t *testing.T) {
 	}
 }
 
-func TestTaskLessonsUsesTaskScopeAndRanksCompanyFirst(t *testing.T) {
-	d, err := Open(testDSN(t))
-	if err != nil {
-		SkipPGUnavailable(t, err)
-	}
-	t.Cleanup(func() { d.Close() })
-
-	stamp := time.Now().UnixNano()
-	companyA := legacyCompany(t, d, fmt.Sprintf("LessonCoA %d", stamp))
-	companyB := legacyCompany(t, d, fmt.Sprintf("LessonCoB %d", stamp))
-
-	taskA, err := d.CreateTaskWithOptions("lesson scope A", "goal", TaskCreateOptions{
-		Name: fmt.Sprintf("lesson-a-%d", stamp),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupErr(t, "task A", d.DeleteTask(taskA.ID)) })
-	addLegacyTaskCompanyScope(t, d, taskA.ID, companyA)
-	taskB, err := d.CreateTaskWithOptions("lesson scope B", "goal", TaskCreateOptions{
-		Name: fmt.Sprintf("lesson-b-%d", stamp),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupErr(t, "task B", d.DeleteTask(taskB.ID)) })
-	addLegacyTaskCompanyScope(t, d, taskB.ID, companyB)
-
-	genericKey := fmt.Sprintf("lesson-generic-%d", stamp)
-	aKey := fmt.Sprintf("lesson-a-%d", stamp)
-	bKey := fmt.Sprintf("lesson-b-%d", stamp)
-	var genericID, aID, bID int64
-	if err := d.QueryRow(`
-		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,company_id)
-		VALUES ($1,'positive','xss','company A prior',$2) RETURNING id`, aKey, companyA).Scan(&aID); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM rsi_lessons WHERE id=$1`, aID) })
-	if err := d.QueryRow(`
-		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,company_id)
-		VALUES ($1,'positive','xss','company B prior',$2) RETURNING id`, bKey, companyB).Scan(&bID); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM rsi_lessons WHERE id=$1`, bID) })
-	// Generic last: without the company rank term, id DESC would put this first.
-	if err := d.QueryRow(`
-		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,company_id)
-		VALUES ($1,'positive','xss','generic prior',NULL) RETURNING id`, genericKey).Scan(&genericID); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM rsi_lessons WHERE id=$1`, genericID) })
-
-	got, err := d.TaskLessons(t.Context(), taskA.ID, 8)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var sawGeneric, sawA, sawB bool
-	if len(got) == 0 {
-		t.Fatal("task A saw no lessons")
-	}
-	if got[0].ID != aID {
-		t.Fatalf("company-scoped lesson should rank first, got id=%d company=%d (want %d)", got[0].ID, got[0].CompanyID, aID)
-	}
-	for _, l := range got {
-		switch l.ID {
-		case genericID:
-			sawGeneric = true
-		case aID:
-			sawA = true
-		case bID:
-			sawB = true
-		}
-	}
-	if !sawA || sawGeneric {
-		t.Fatalf("task A should see its company lesson only, sawA=%v sawGeneric=%v", sawA, sawGeneric)
-	}
-	if sawB {
-		t.Fatal("task A saw company B's lesson")
-	}
-
-	bare, err := d.CreateTaskWithOptions("lesson scope none", "goal", TaskCreateOptions{
-		Name: fmt.Sprintf("lesson-none-%d", stamp),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupErr(t, "task none", d.DeleteTask(bare.ID)) })
-	gotNone, err := d.TaskLessons(t.Context(), bare.ID, 8)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sawGeneric = false
-	for _, l := range gotNone {
-		switch l.ID {
-		case genericID:
-			sawGeneric = true
-		case aID, bID:
-			t.Fatalf("company-less task saw company lesson %d", l.ID)
-		}
-	}
-	if !sawGeneric {
-		t.Fatal("company-less task should see the generic lesson")
-	}
-
-	gotB, err := d.TaskLessons(t.Context(), taskB.ID, 8)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, l := range gotB {
-		if l.ID == aID {
-			t.Fatal("task B saw company A's lesson")
-		}
-	}
-}
-
-func TestExtractLessonsScopesSingleCompanyFromTaskScope(t *testing.T) {
-	d, err := Open(testDSN(t))
-	if err != nil {
-		SkipPGUnavailable(t, err)
-	}
-	t.Cleanup(func() { d.Close() })
-
-	stamp := time.Now().UnixNano()
-	companyID := legacyCompany(t, d, fmt.Sprintf("LessonExtract %d", stamp))
-	task, err := d.CreateTaskWithOptions("extract scope", "goal", TaskCreateOptions{
-		Name: fmt.Sprintf("lesson-extract-%d", stamp),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupErr(t, "extract task", d.DeleteTask(task.ID)) })
-	addLegacyTaskCompanyScope(t, d, task.ID, companyID)
-	var extractedFID int64
-	if err := d.QueryRow(`
-		INSERT INTO findings(task_id,vulnclass,name,summary,severity,status)
-		VALUES ($1,'xss','Reflected XSS','reflected in search','high','confirmed')
-		RETURNING id`, task.ID).Scan(&extractedFID); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM findings WHERE id=$1`, extractedFID) })
-	n, err := d.ExtractLessonsForTask(t.Context(), task.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n != 1 {
-		t.Fatalf("extracted=%d, want 1", n)
-	}
-	lessons, err := d.TaskLessons(t.Context(), task.ID, 8)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(lessons) == 0 {
-		t.Fatal("no lessons after extract")
-	}
-	var scoped *Lesson
-	for i := range lessons {
-		if lessons[i].CompanyID == companyID {
-			scoped = &lessons[i]
-			break
-		}
-	}
-	if scoped == nil {
-		t.Fatalf("extracted lesson was not scoped to company %d: %+v", companyID, lessons)
-	}
-	t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM rsi_lessons WHERE id=$1`, scoped.ID) })
-}
-
-func TestExtractLessonsSkipsMultiCompanyTask(t *testing.T) {
-	d, err := Open(testDSN(t))
-	if err != nil {
-		SkipPGUnavailable(t, err)
-	}
-	t.Cleanup(func() { d.Close() })
-
-	stamp := time.Now().UnixNano()
-	companyA := legacyCompany(t, d, fmt.Sprintf("LessonMultiA %d", stamp))
-	companyB := legacyCompany(t, d, fmt.Sprintf("LessonMultiB %d", stamp))
-
-	task, err := d.CreateTaskWithOptions("extract multi company", "goal", TaskCreateOptions{
-		Name: fmt.Sprintf("lesson-multi-%d", stamp),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupErr(t, "multi-company task", d.DeleteTask(task.ID)) })
-	addLegacyTaskCompanyScope(t, d, task.ID, companyA)
-	addLegacyTaskCompanyScope(t, d, task.ID, companyB)
-	findingID := insertLessonFinding(t, d, task.ID, "confirmed")
-
-	n, err := d.ExtractLessonsForTask(t.Context(), task.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n != 0 {
-		t.Fatalf("extracted=%d, want 0 for a multi-company task", n)
-	}
-	var evidence int
-	if err := d.QueryRow(`
-		SELECT COUNT(*) FROM rsi_lesson_evidence
-		WHERE source_kind='finding' AND source_id=$1`, findingID).Scan(&evidence); err != nil {
-		t.Fatal(err)
-	}
-	if evidence != 0 {
-		t.Fatalf("multi-company extract wrote %d evidence rows", evidence)
-	}
-}
-
-func TestExtractLessonsGenericWhenTaskHasNoCompany(t *testing.T) {
+func TestExtractLessonsWritesNoCompanyID(t *testing.T) {
 	d, err := Open(testDSN(t))
 	if err != nil {
 		SkipPGUnavailable(t, err)
@@ -995,61 +788,9 @@ func TestNegativeStatusReplacesPriorNegativeLesson(t *testing.T) {
 	}
 }
 
-func TestMultiCompanyExtractStillRetracts(t *testing.T) {
-	d, err := Open(testDSN(t))
-	if err != nil {
-		t.Skipf("postgres unavailable (%v) — skipping", err)
-	}
-	t.Cleanup(func() { d.Close() })
-
-	stamp := time.Now().UnixNano()
-	companyA := legacyCompany(t, d, fmt.Sprintf("LessonRetractA %d", stamp))
-	companyB := legacyCompany(t, d, fmt.Sprintf("LessonRetractB %d", stamp))
-	task, err := d.CreateTaskWithOptions("extract then multi", "goal", TaskCreateOptions{
-		Name: fmt.Sprintf("lesson-retract-multi-%d", stamp),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupErr(t, "task", d.DeleteTask(task.ID)) })
-	addLegacyTaskCompanyScope(t, d, task.ID, companyA)
-	cue := fmt.Sprintf("xss-multi-retract-%d", stamp)
-	label := fmt.Sprintf("reflected in search %d", stamp)
-	var fid int64
-	if err := d.QueryRow(`
-		INSERT INTO findings(task_id,vulnclass,name,summary,severity,status)
-		VALUES ($1,$2,'Reflected XSS',$3,'high','confirmed')
-		RETURNING id`, task.ID, cue, label).Scan(&fid); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.ExtractLessonsForTask(t.Context(), task.ID); err != nil {
-		t.Fatal(err)
-	}
-	pos := findLessonByAction(t, d, task.ID, "positive", "Confirmed", label)
-	t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM rsi_lessons WHERE id=$1`, pos.ID) })
-
-	if _, err := d.Exec(`INSERT INTO task_scope(task_id, kind, company_id, source, approved_by_operator) VALUES ($1,'company',$2,'manual',true)`, task.ID, companyB); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.SetFindingStatus(fid, FindingFalsePositive); err != nil {
-		t.Fatal(err)
-	}
-	n, err := d.ExtractLessonsForTask(t.Context(), task.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n != 0 {
-		t.Fatalf("multi-company extract wrote %d lessons", n)
-	}
-	status, support := lessonStatusSupport(t, d, pos.ID)
-	if status != "retired" || support != 0 {
-		t.Fatalf("lesson after the task gained a second company: status=%s support=%d", status, support)
-	}
-}
-
-// A second company stops new writes, but the disposition did not change: the
-// negative lesson written while the task had one company keeps its evidence.
-func TestMultiCompanyExtractKeepsUnchangedNegative(t *testing.T) {
+// An unchanged disposition keeps the negative lesson's evidence, so a repeat
+// extraction does not retire and restore an adopted row.
+func TestExtractLessonsKeepsUnchangedNegative(t *testing.T) {
 	d, err := Open(testDSN(t))
 	if err != nil {
 		SkipPGUnavailable(t, err)
@@ -1057,16 +798,13 @@ func TestMultiCompanyExtractKeepsUnchangedNegative(t *testing.T) {
 	t.Cleanup(func() { d.Close() })
 
 	stamp := time.Now().UnixNano()
-	companyA := legacyCompany(t, d, fmt.Sprintf("LessonKeepNegA %d", stamp))
-	companyB := legacyCompany(t, d, fmt.Sprintf("LessonKeepNegB %d", stamp))
-	task, err := d.CreateTaskWithOptions("negative then multi", "goal", TaskCreateOptions{
+	task, err := d.CreateTaskWithOptions("negative then repeat", "goal", TaskCreateOptions{
 		Name: fmt.Sprintf("lesson-keep-neg-%d", stamp),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cleanupErr(t, "task", d.DeleteTask(task.ID)) })
-	addLegacyTaskCompanyScope(t, d, task.ID, companyA)
 	cue := fmt.Sprintf("xss-keep-neg-%d", stamp)
 	label := fmt.Sprintf("reflected in search %d", stamp)
 	t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM rsi_lessons WHERE cue=$1`, cue) })
@@ -1087,19 +825,12 @@ func TestMultiCompanyExtractKeepsUnchangedNegative(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := d.Exec(`INSERT INTO task_scope(task_id, kind, company_id, source, approved_by_operator) VALUES ($1,'company',$2,'manual',true)`, task.ID, companyB); err != nil {
+	if _, err := d.ExtractLessonsForTask(t.Context(), task.ID); err != nil {
 		t.Fatal(err)
-	}
-	n, err := d.ExtractLessonsForTask(t.Context(), task.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n != 0 {
-		t.Fatalf("multi-company extract wrote %d lessons", n)
 	}
 	status, support := lessonStatusSupport(t, d, neg.ID)
 	if status != "adopted" || support != 1 {
-		t.Fatalf("unchanged negative after a second company: status=%s support=%d, want adopted 1", status, support)
+		t.Fatalf("unchanged negative: status=%s support=%d, want adopted 1", status, support)
 	}
 
 	// A status change inside the negative group still withdraws it.
@@ -1920,36 +1651,36 @@ func TestSelectTaskLessonsCueRankingAndScopeIsolation(t *testing.T) {
 		}
 	})
 
-	t.Run("scope_tier_precedes_cue_and_strictly_isolates_companies", func(t *testing.T) {
+	t.Run("scope_tier_precedes_cue_and_strictly_isolates_categories", func(t *testing.T) {
 		candidates := []Lesson{
-			{ID: 1, Kind: "positive", Cue: "xss", CompanyID: 10, CategoryID: 5, Status: "candidate", Support: 1},
-			{ID: 2, Kind: "positive", Cue: "sqli", CompanyID: 10, CategoryID: 0, Status: "candidate", Support: 50},
-			{ID: 3, Kind: "positive", Cue: "sqli", CompanyID: 20, CategoryID: 5, Status: "candidate", Support: 99},
-			{ID: 4, Kind: "positive", Cue: "sqli", CompanyID: 0, CategoryID: 5, Status: "candidate", Support: 99},
-			{ID: 5, Kind: "positive", Cue: "sqli", CompanyID: 10, CategoryID: 99, Status: "candidate", Support: 99},
-			{ID: 6, Kind: "positive", Cue: "sqli", CompanyID: 10, CategoryID: 5, Status: "retired", Support: 99},
+			{ID: 1, Kind: "positive", Cue: "xss", CategoryID: 5, Status: "candidate", Support: 1},
+			{ID: 2, Kind: "positive", Cue: "sqli", CategoryID: 0, Status: "candidate", Support: 50},
+			{ID: 3, Kind: "positive", Cue: "sqli", CategoryID: 7, Status: "candidate", Support: 99},
+			{ID: 4, Kind: "positive", Cue: "sqli", CategoryID: 5, Status: "candidate", Support: 99},
+			{ID: 5, Kind: "positive", Cue: "sqli", CategoryID: 99, Status: "candidate", Support: 99},
+			{ID: 6, Kind: "positive", Cue: "sqli", CategoryID: 5, Status: "retired", Support: 99},
 		}
 
-		// Company 10 + Category 5 task: sees only company 10 + (category 5 or 0), never company 20, never generic, never wrong category, never retired.
-		gotCo := selectTaskLessons(candidates, taskLessonContext{
-			CompanyIDs: []int64{10},
+		// Category 5 task: sees only category 5 + generic, never another category
+		// or a retired lesson; a category match ranks ahead of the generic row.
+		gotCat := selectTaskLessons(candidates, taskLessonContext{
 			CategoryID: 5,
 			Goal:       "Find SQL Injection",
 		}, 8)
-		if len(gotCo) != 2 {
-			t.Fatalf("company task got %d lessons (%+v), want 2", len(gotCo), gotCo)
+		if len(gotCat) != 3 {
+			t.Fatalf("category task got %d lessons (%+v), want 3", len(gotCat), gotCat)
 		}
-		if gotCo[0].ID != 1 || gotCo[1].ID != 2 {
-			t.Fatalf("category match must rank ahead of generic company lesson: got IDs %d,%d want 1,2", gotCo[0].ID, gotCo[1].ID)
+		if gotCat[0].ID != 4 || gotCat[1].ID != 1 || gotCat[2].ID != 2 {
+			t.Fatalf("category match must rank ahead of generic: got IDs %d,%d,%d want 4,1,2",
+				gotCat[0].ID, gotCat[1].ID, gotCat[2].ID)
 		}
 
-		// Unscoped task: sees only generic (CompanyID == 0), never any company-scoped lesson.
-		gotUnscoped := selectTaskLessons(candidates, taskLessonContext{
-			CategoryID: 5,
-			Goal:       "Find SQL Injection",
+		// Task without a category sees only generic lessons.
+		gotGeneric := selectTaskLessons(candidates, taskLessonContext{
+			Goal: "Find SQL Injection",
 		}, 8)
-		if len(gotUnscoped) != 1 || gotUnscoped[0].ID != 4 {
-			t.Fatalf("unscoped task leaked company lessons or missed generic: %+v", gotUnscoped)
+		if len(gotGeneric) != 1 || gotGeneric[0].ID != 2 {
+			t.Fatalf("uncategorized task leaked category lessons or missed generic: %+v", gotGeneric)
 		}
 	})
 }
@@ -2102,7 +1833,6 @@ func TestTaskLessonsCueRankingAndNoStarvationPG(t *testing.T) {
 	t.Cleanup(func() { d.Close() })
 
 	stamp := time.Now().UnixNano()
-	companyID := legacyCompany(t, d, fmt.Sprintf("LessonRankCo %d", stamp))
 
 	task, err := d.CreateTaskWithOptions(
 		"Inspect checkout API for SQL Injection",
@@ -2115,7 +1845,6 @@ func TestTaskLessonsCueRankingAndNoStarvationPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cleanupErr(t, "rank task", d.DeleteTask(task.ID)) })
-	addLegacyTaskCompanyScope(t, d, task.ID, companyID)
 
 	var assetID int64
 	if err := d.QueryRow(`
@@ -2130,12 +1859,11 @@ func TestTaskLessonsCueRankingAndNoStarvationPG(t *testing.T) {
 	for i := 1; i <= 8; i++ {
 		var lid int64
 		if err := d.QueryRow(`
-			INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,company_id)
-			VALUES ($1,'positive',$2,$3,$4) RETURNING id`,
+			INSERT INTO rsi_lessons(dedupe_key,kind,cue,action)
+			VALUES ($1,'positive',$2,$3) RETURNING id`,
 			fmt.Sprintf("rank-pos-%d-%d", stamp, i),
 			fmt.Sprintf("unrelated%d", i),
-			fmt.Sprintf("Confirmed unrelated%d: noise", i),
-			companyID).Scan(&lid); err != nil {
+			fmt.Sprintf("Confirmed unrelated%d: noise", i)).Scan(&lid); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM rsi_lessons WHERE id=$1`, lid) })
@@ -2147,9 +1875,9 @@ func TestTaskLessonsCueRankingAndNoStarvationPG(t *testing.T) {
 	// Insert 1 high-support negative lesson (support=10) with unrelated cue.
 	var negID int64
 	if err := d.QueryRow(`
-		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,company_id)
-		VALUES ($1,'negative','banner','Do not re-report without new mechanics: version banner (prior false_positive)',$2)
-		RETURNING id`, fmt.Sprintf("rank-neg-%d", stamp), companyID).Scan(&negID); err != nil {
+		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action)
+		VALUES ($1,'negative','banner','Do not re-report without new mechanics: version banner (prior false_positive)')
+		RETURNING id`, fmt.Sprintf("rank-neg-%d", stamp)).Scan(&negID); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM rsi_lessons WHERE id=$1`, negID) })
@@ -2162,9 +1890,9 @@ func TestTaskLessonsCueRankingAndNoStarvationPG(t *testing.T) {
 	// Insert 2 cue-matching lessons (support=1): synonym "sqli" and asset-matched "graphql".
 	var sqliID, gqlID int64
 	if err := d.QueryRow(`
-		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,company_id)
-		VALUES ($1,'positive','sqli','Confirmed sqli: union in checkout filter',$2) RETURNING id`,
-		fmt.Sprintf("rank-sqli-%d", stamp), companyID).Scan(&sqliID); err != nil {
+		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action)
+		VALUES ($1,'positive','sqli','Confirmed sqli: union in checkout filter') RETURNING id`,
+		fmt.Sprintf("rank-sqli-%d", stamp)).Scan(&sqliID); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM rsi_lessons WHERE id=$1`, sqliID) })
@@ -2172,9 +1900,9 @@ func TestTaskLessonsCueRankingAndNoStarvationPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := d.QueryRow(`
-		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,company_id)
-		VALUES ($1,'positive','graphql','Confirmed graphql: introspection exposes mutations',$2) RETURNING id`,
-		fmt.Sprintf("rank-gql-%d", stamp), companyID).Scan(&gqlID); err != nil {
+		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action)
+		VALUES ($1,'positive','graphql','Confirmed graphql: introspection exposes mutations') RETURNING id`,
+		fmt.Sprintf("rank-gql-%d", stamp)).Scan(&gqlID); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM rsi_lessons WHERE id=$1`, gqlID) })

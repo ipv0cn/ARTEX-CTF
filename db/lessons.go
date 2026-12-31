@@ -23,15 +23,13 @@ import (
 // Apache-2.0, arXiv 2610.14224), whose Library refuses a write without
 // cue + lesson + evidence; see docs/rsi-lessons.md.
 
-// Lesson is one evidence-gated lesson, scoped by company and task category
-// when those exist.
+// Lesson is one evidence-gated lesson, scoped by task category when one exists.
 type Lesson struct {
 	ID         int64    `json:"id"`
 	Kind       string   `json:"kind"` // positive | negative | caution
 	Cue        string   `json:"cue"`
 	Action     string   `json:"action"`
 	CategoryID int64    `json:"category_id"`
-	CompanyID  int64    `json:"company_id"`
 	Status     string   `json:"status"`
 	Support    int      `json:"support"`
 	CueScore   int      `json:"cue_score,omitempty"`
@@ -84,8 +82,11 @@ func lessonText(s string, limit int) string {
 	return s
 }
 
-func lessonDedupeKey(kind string, categoryID, companyID int64, cue, action string) string {
-	raw := fmt.Sprintf("%s|%d|%d|%s|%s", kind, categoryID, companyID,
+// lessonDedupeKey builds the idempotency key for one lesson. The third field is
+// the retired company slot: it stays a literal 0 so lessons written while a task
+// had no company keep matching their existing key.
+func lessonDedupeKey(kind string, categoryID int64, cue, action string) string {
+	raw := fmt.Sprintf("%s|%d|0|%s|%s", kind, categoryID,
 		strings.ToLower(cue), strings.ToLower(action))
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
@@ -133,58 +134,18 @@ var lessonSyncTxTestHook func(ctx context.Context, tx *sql.Tx, taskID int64) err
 // task's findings and before it writes or withdraws any lesson evidence.
 var lessonSyncAfterFindingsReadHook func(ctx context.Context, tx *sql.Tx, taskID int64) error
 
-// taskCompanyIDsQ reads the operator-approved company scope of a task. Agent/
-// auto rows are coverage-only and must not widen lesson reads.
-func taskCompanyIDsQ(ctx context.Context, q sqlExecQuerier, taskID int64) ([]int64, error) {
-	rows, err := q.QueryContext(ctx, `
-SELECT company_id FROM task_scope
-WHERE task_id=$1 AND kind='company' AND company_id IS NOT NULL AND approved_by_operator=true
-ORDER BY id`, taskID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
-}
-
-func taskLessonScopeQ(ctx context.Context, q sqlExecQuerier, taskID int64) (categoryID int64, companyIDs []int64, err error) {
+func taskLessonScopeQ(ctx context.Context, q sqlExecQuerier, taskID int64) (int64, error) {
 	var cat sql.NullInt64
-	err = q.QueryRowContext(ctx,
+	err := q.QueryRowContext(ctx,
 		`SELECT category_id FROM tasks WHERE id=$1 AND deleted_at IS NULL`, taskID).
 		Scan(&cat)
 	if err != nil {
-		return 0, nil, err
+		return 0, err
 	}
 	if cat.Valid {
-		categoryID = cat.Int64
+		return cat.Int64, nil
 	}
-	companyIDs, err = taskCompanyIDsQ(ctx, q, taskID)
-	if err != nil {
-		return 0, nil, err
-	}
-	if companyIDs == nil {
-		companyIDs = []int64{}
-	}
-	return categoryID, companyIDs, nil
-}
-
-// lessonExtractCompanyID is the company written onto a new lesson. The row has
-// one company_id. Scope only when the task has exactly one company. Zero
-// companies → generic (NULL). ExtractLessonsForTask still retracts when there
-// are several, and it does not write a new lesson in that case.
-func lessonExtractCompanyID(companyIDs []int64) int64 {
-	if len(companyIDs) == 1 {
-		return companyIDs[0]
-	}
-	return 0
+	return 0, nil
 }
 
 // ExtractLessonsForTask derives candidate lessons from one task's findings and
@@ -206,8 +167,6 @@ func lessonExtractCompanyID(companyIDs []int64) int64 {
 // is set), completed retest verdicts on pending/in_progress findings also
 // extract under source_kind='retest'.
 //
-// A task with more than one company does not gain a lesson, but a reversed
-// disposition still withdraws evidence written while it had one company.
 // Returns the number of distinct lessons written.
 func (d *DB) ExtractLessonsForTask(ctx context.Context, taskID int64) (int, error) {
 	return d.ExtractLessonsForTaskWithOptions(ctx, taskID, LessonExtractOptions{
@@ -366,9 +325,9 @@ func planFindingLessons(fr findingLessonRow, opts LessonExtractOptions, hasLiveH
 		// different lesson. Withdraw this finding from every negative lesson
 		// with another action, and leave lessons with this action alone so an
 		// adopted row is not retired and restored on a repeat run. The match is
-		// on the action, not the dedupe key: the key carries the company, and a
-		// task with several companies cannot rebuild the key it was written
-		// under, though its disposition is unchanged.
+		// on the action, not the dedupe key: a lesson written under an earlier
+		// key (for example a retired company-scoped key) keeps its evidence when
+		// its disposition is unchanged.
 		action := negativeLessonAction(label, fr.status)
 		plan.retractFindingNeg = true
 		plan.retractFindingNegKeep = action
@@ -461,14 +420,10 @@ func extractLessonsForTaskTx(ctx context.Context, tx *sql.Tx, taskID int64, opts
 	if err := lockLessonSyncTaskTx(ctx, tx, taskID); err != nil {
 		return 0, err
 	}
-	categoryID, companyIDs, err := taskLessonScopeQ(ctx, tx, taskID)
+	categoryID, err := taskLessonScopeQ(ctx, tx, taskID)
 	if err != nil {
 		return 0, err
 	}
-	// Several companies: retract only. A new row cannot name one company, and a
-	// NULL company_id is not a scope.
-	write := len(companyIDs) <= 1
-	companyID := lessonExtractCompanyID(companyIDs)
 	// Only a completed retest with a verdict is an outcome. A pending, running,
 	// failed or stopped retest can carry a staged verdict that never finished.
 	// Buffer rows before writing so a single-connection *sql.Tx is never busy.
@@ -534,28 +489,26 @@ func extractLessonsForTaskTx(ctx context.Context, tx *sql.Tx, taskID int64, opts
 			}
 		}
 
-		if write {
-			for _, cand := range plan.add {
-				action := lessonText(cand.action, lessonActionMax)
-				cue := lessonText(cand.cue, lessonCueMax)
-				if cue == "" || action == "" || cand.sourceID == 0 {
-					continue // evidence gate: no write without cue + action + source
-				}
-				id, err := upsertLessonQ(ctx, tx, lessonDedupeKey(cand.kind, categoryID, companyID, cue, action),
-					cand.kind, cue, action, categoryID, companyID)
-				if err != nil {
-					return 0, err
-				}
-				if _, err := tx.ExecContext(ctx, `
-					INSERT INTO rsi_lesson_evidence(lesson_id,source_kind,source_id,detail)
-					VALUES($1,$2,$3,$4)
-					ON CONFLICT (lesson_id, source_kind, source_id) WHERE withdrawn_at IS NULL
-					DO UPDATE SET detail=EXCLUDED.detail`,
-					id, cand.sourceKind, cand.sourceID, lessonText(cand.detail, lessonDetailMax)); err != nil {
-					return 0, err
-				}
-				touched[id] = true
+		for _, cand := range plan.add {
+			action := lessonText(cand.action, lessonActionMax)
+			cue := lessonText(cand.cue, lessonCueMax)
+			if cue == "" || action == "" || cand.sourceID == 0 {
+				continue // evidence gate: no write without cue + action + source
 			}
+			id, err := upsertLessonQ(ctx, tx, lessonDedupeKey(cand.kind, categoryID, cue, action),
+				cand.kind, cue, action, categoryID)
+			if err != nil {
+				return 0, err
+			}
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO rsi_lesson_evidence(lesson_id,source_kind,source_id,detail)
+				VALUES($1,$2,$3,$4)
+				ON CONFLICT (lesson_id, source_kind, source_id) WHERE withdrawn_at IS NULL
+				DO UPDATE SET detail=EXCLUDED.detail`,
+				id, cand.sourceKind, cand.sourceID, lessonText(cand.detail, lessonDetailMax)); err != nil {
+				return 0, err
+			}
+			touched[id] = true
 		}
 
 		if plan.retractFindingNeg && plan.retractFindingNegKeep == "" {
@@ -592,11 +545,11 @@ func extractLessonsForTaskTx(ctx context.Context, tx *sql.Tx, taskID int64, opts
 	return len(touched), nil
 }
 
-func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action string, categoryID, companyID int64) (int64, error) {
+func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action string, categoryID int64) (int64, error) {
 	var id int64
 	err := q.QueryRowContext(ctx, `
-		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,category_id,company_id)
-		VALUES($1,$2,$3,$4,NULLIF($5,0),NULLIF($6,0))
+		INSERT INTO rsi_lessons(dedupe_key,kind,cue,action,category_id)
+		VALUES($1,$2,$3,$4,NULLIF($5,0))
 		ON CONFLICT (dedupe_key) DO UPDATE SET
 			updated_at=now(),
 			status=CASE
@@ -608,7 +561,7 @@ func upsertLessonQ(ctx context.Context, q sqlExecQuerier, key, kind, cue, action
 				THEN 'candidate'
 				ELSE rsi_lessons.status
 			END
-		RETURNING id`, key, kind, cue, action, categoryID, companyID).Scan(&id)
+		RETURNING id`, key, kind, cue, action, categoryID).Scan(&id)
 	return id, err
 }
 
@@ -705,19 +658,11 @@ func retireLessonsIfEmptyQ(ctx context.Context, q sqlExecQuerier, ids []int64) e
 // classes) used to rank lessons for a task without any LLM call.
 type taskLessonContext struct {
 	CategoryID  int64
-	CompanyIDs  []int64
 	Name        string
 	Goal        string
 	Description string
 	AssetHints  []string
 	VulnClasses []string
-}
-
-func (tc taskLessonContext) hasCompany(companyID int64) bool {
-	if companyID == 0 {
-		return false
-	}
-	return slices.Contains(tc.CompanyIDs, companyID)
 }
 
 func loadTaskLessonContext(ctx context.Context, q sqlExecQuerier, taskID int64) (taskLessonContext, error) {
@@ -778,14 +723,6 @@ func loadTaskLessonContext(ctx context.Context, q sqlExecQuerier, taskID int64) 
 			return taskLessonContext{}, err
 		}
 	}
-	companyIDs, err := taskCompanyIDsQ(ctx, q, taskID)
-	if err != nil {
-		return taskLessonContext{}, err
-	}
-	if companyIDs == nil {
-		companyIDs = []int64{}
-	}
-	tc.CompanyIDs = companyIDs
 	return tc, nil
 }
 
@@ -1012,11 +949,10 @@ func lessonKindTiebreak(kind string) int {
 
 // selectTaskLessons filters, scores, ranks, and balances a candidate lesson
 // pool for one task. Scope isolation matches TaskLessons SQL as defense in
-// depth: unscoped tasks only see unscoped lessons, company-scoped tasks only
-// see lessons of those companies, and retired lessons are excluded.
+// depth: a category-scoped task only sees lessons of its category or generic
+// lessons, and retired lessons are excluded.
 //
-// Within each scope tier (company match > unscoped, category match > generic),
-// lessons rank by:
+// Within each scope tier (category match > generic), lessons rank by:
 //  1. deterministic cue relevance score against taskCtx
 //  2. support DESC (higher evidence count always beats lower, regardless of kind)
 //  3. kind tiebreaker (negative / positive / caution) and id DESC
@@ -1034,24 +970,14 @@ func selectTaskLessons(candidates []Lesson, taskCtx taskLessonContext, limit int
 	}
 
 	ctxTokens, ctxText := buildTaskLessonMatchContext(taskCtx)
-	unscoped := len(taskCtx.CompanyIDs) == 0
 
 	type scoredLesson struct {
 		lesson        Lesson
-		companyMatch  bool
 		categoryMatch bool
 	}
 	eligible := make([]scoredLesson, 0, len(candidates))
 	for _, c := range candidates {
 		if c.Status == "retired" {
-			continue
-		}
-		companyMatch := taskCtx.hasCompany(c.CompanyID)
-		if unscoped {
-			if c.CompanyID != 0 {
-				continue
-			}
-		} else if !companyMatch {
 			continue
 		}
 		categoryMatch := taskCtx.CategoryID != 0 && c.CategoryID == taskCtx.CategoryID
@@ -1061,7 +987,6 @@ func selectTaskLessons(candidates []Lesson, taskCtx taskLessonContext, limit int
 		c.CueScore = lessonCueScore(c, ctxTokens, ctxText)
 		eligible = append(eligible, scoredLesson{
 			lesson:        c,
-			companyMatch:  companyMatch,
 			categoryMatch: categoryMatch,
 		})
 	}
@@ -1070,12 +995,6 @@ func selectTaskLessons(candidates []Lesson, taskCtx taskLessonContext, limit int
 	}
 
 	slices.SortStableFunc(eligible, func(a, b scoredLesson) int {
-		if a.companyMatch != b.companyMatch {
-			if a.companyMatch {
-				return -1
-			}
-			return 1
-		}
 		if a.categoryMatch != b.categoryMatch {
 			if a.categoryMatch {
 				return -1
@@ -1160,12 +1079,10 @@ func selectTaskLessons(candidates []Lesson, taskCtx taskLessonContext, limit int
 	return out
 }
 
-// TaskLessons selects lessons visible to one task. A lesson with no company is
-// visible only to a task that also has no company. A task with one or more
-// companies sees only lessons of those companies. Category NULL still matches
-// any category inside that company filter. Scope matches rank first, then
-// deterministic cue relevance, then support DESC, with balanced kind
-// representation when limit >= 3.
+// TaskLessons selects lessons visible to one task. A lesson with no category
+// matches any task; a category-bound lesson is visible only to tasks of that
+// category. Category matches rank first, then deterministic cue relevance, then
+// support DESC, with balanced kind representation when limit >= 3.
 func (d *DB) TaskLessons(ctx context.Context, taskID int64, limit int) ([]Lesson, error) {
 	taskCtx, err := loadTaskLessonContext(ctx, d.DB, taskID)
 	if err != nil {
@@ -1185,37 +1102,28 @@ func (d *DB) TaskLessons(ctx context.Context, taskID int64, limit int) ([]Lesson
 	} else if perKindPool > maxPerKindPool {
 		perKindPool = maxPerKindPool
 	}
-	// A separate flag, not CARDINALITY of the array: an empty company list can
-	// arrive as SQL NULL, and CARDINALITY(NULL) is NULL.
-	unscoped := len(taskCtx.CompanyIDs) == 0
 	rows, err := d.QueryContext(ctx, `
 		WITH scoped AS (
 			SELECT l.id, l.kind, l.cue, l.action,
 			       COALESCE(l.category_id,0) AS category_id,
-			       COALESCE(l.company_id,0) AS company_id,
 			       l.status,
 			       (SELECT COUNT(*) FROM rsi_lesson_evidence e
 			        WHERE e.lesson_id=l.id AND e.withdrawn_at IS NULL) AS support,
-			       (l.company_id IS NOT NULL AND l.company_id = ANY($1::bigint[])) AS company_match,
-			       (l.category_id IS NOT NULL AND l.category_id=$2) AS category_match
+			       (l.category_id IS NOT NULL AND l.category_id=$1) AS category_match
 			FROM rsi_lessons l
 			WHERE l.status <> 'retired'
-			  AND (
-			        ($3::bool AND l.company_id IS NULL)
-			        OR l.company_id = ANY($1::bigint[])
-			      )
-			  AND (l.category_id IS NULL OR l.category_id=$2)
+			  AND (l.category_id IS NULL OR l.category_id=$1)
 		),
 		ranked AS (
 			SELECT s.*,
 			       ROW_NUMBER() OVER (
 			           PARTITION BY s.kind
-			           ORDER BY s.company_match DESC, s.category_match DESC, s.support DESC, s.id DESC
+			           ORDER BY s.category_match DESC, s.support DESC, s.id DESC
 			       ) AS kind_rn
 			FROM scoped s
 		)
 		SELECT r.id, r.kind, r.cue, r.action,
-		       r.category_id, r.company_id, r.status, r.support,
+		       r.category_id, r.status, r.support,
 		       COALESCE((
 		           SELECT jsonb_agg(e.source_kind || ':' || e.source_id::text ||
 		                  CASE WHEN e.detail <> '' THEN ' (' || e.detail || ')' ELSE '' END
@@ -1224,9 +1132,9 @@ func (d *DB) TaskLessons(ctx context.Context, taskID int64, limit int) ([]Lesson
 		           WHERE e.lesson_id=r.id AND e.withdrawn_at IS NULL
 		       ), '[]'::jsonb)
 		FROM ranked r
-		WHERE r.kind_rn <= $4
-		ORDER BY r.company_match DESC, r.category_match DESC, r.support DESC, r.id DESC`,
-		taskCtx.CompanyIDs, taskCtx.CategoryID, unscoped, perKindPool)
+		WHERE r.kind_rn <= $2
+		ORDER BY r.category_match DESC, r.support DESC, r.id DESC`,
+		taskCtx.CategoryID, perKindPool)
 	if err != nil {
 		return nil, err
 	}
@@ -1236,7 +1144,7 @@ func (d *DB) TaskLessons(ctx context.Context, taskID int64, limit int) ([]Lesson
 		var l Lesson
 		var evidence []byte
 		if err := rows.Scan(&l.ID, &l.Kind, &l.Cue, &l.Action,
-			&l.CategoryID, &l.CompanyID, &l.Status, &l.Support, &evidence); err != nil {
+			&l.CategoryID, &l.Status, &l.Support, &evidence); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(evidence, &l.Evidence); err != nil {

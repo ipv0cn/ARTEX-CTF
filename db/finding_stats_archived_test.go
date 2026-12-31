@@ -31,8 +31,8 @@ func TestMergeArchivedFindingTaskOptions(t *testing.T) {
 	}
 }
 
-// FindingStatsForCompany reads archived task options from the archive row so a
-// task whose findings live only in a cold archive still reaches the filter.
+// FindingStats reads archived task options from the archive row so a task whose
+// findings live only in a cold archive still reaches the filter.
 func TestFindingStatsIncludesArchivedTaskOptions(t *testing.T) {
 	d, err := Open(testDSN(t))
 	if err != nil {
@@ -51,7 +51,7 @@ VALUES ($1,$2,$3,$4::jsonb)`, task.ID, "cold task", "cold description", `{"findi
 	if _, err := d.Exec(`UPDATE tasks SET archived_at=now(), deleted_at=now() WHERE id=$1`, task.ID); err != nil {
 		t.Fatal(err)
 	}
-	st, err := d.FindingStatsForCompany("")
+	st, err := d.FindingStats()
 	if err != nil {
 		t.Fatal(err)
 	}
