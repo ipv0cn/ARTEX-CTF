@@ -49,25 +49,6 @@ func bashLoopHooksFrom(ctx context.Context) (BashLoopHooks, bool) {
 	return h, ok && h.Begin != nil
 }
 
-type bashSandboxExecMeta struct {
-	callToken string
-	execID    string
-}
-
-type bashSandboxExecMetaKey struct{}
-
-func withBashSandboxExecMeta(ctx context.Context, meta bashSandboxExecMeta) context.Context {
-	return context.WithValue(ctx, bashSandboxExecMetaKey{}, meta)
-}
-
-func bashSandboxExecMetaFrom(ctx context.Context) bashSandboxExecMeta {
-	if ctx == nil {
-		return bashSandboxExecMeta{}
-	}
-	meta, _ := ctx.Value(bashSandboxExecMetaKey{}).(bashSandboxExecMeta)
-	return meta
-}
-
 func newBashExecID() string {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {

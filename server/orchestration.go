@@ -71,9 +71,6 @@ func (s *Server) hostTools(ctx context.Context) ([]actool.CoreTool, map[string][
 	}
 	tools = append(tools, s.findingRetestTools()...)
 	tools = append(tools, s.platformTools()...) // platform operation tools (create/edit skills/tools/MCP, for Auto)
-	if agent.SandboxContextMissing(ctx) {
-		return tools, nil
-	}
 	custom, err := s.customTools()
 	if err != nil {
 		log.Printf("[custom-tool] load failed: %v", err)

@@ -139,7 +139,6 @@ func (t *ToolSet) attackState(ctx context.Context, about []string) *attackState 
 	if err != nil {
 		return unread("assets", err)
 	}
-	assets = slices.DeleteFunc(assets, func(a *db.Asset) bool { return isSandboxProxy(t.taskID, a.Domain) || isSandboxProxy(t.taskID, a.IP) })
 	return buildAttackState(held, assets, creds, about, inScope)
 }
 
@@ -168,7 +167,7 @@ func (t *ToolSet) declaredScope() (func(host string) bool, error) {
 		}
 	}
 	return func(host string) bool {
-		if host == "" || isSandboxProxy(t.taskID, host) {
+		if host == "" {
 			return false
 		}
 		if addr, err := netip.ParseAddr(host); err == nil {

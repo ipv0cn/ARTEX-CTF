@@ -238,15 +238,9 @@ func stagedUploadFailure(root *os.Root, staged string) string {
 	return "could not be promoted"
 }
 
-// workerUploadPath is the reference a worker can reach for a promoted upload. In
-// sandbox mode the run directory is mounted at /workspace and main is the main
-// agent's run directory. Outside sandbox mode there is no mount at all and the
-// agent works on the host paths (promptWorkDir makes the same distinction), so
-// the host path is the one that resolves.
+// workerUploadPath is the reference a worker can reach for a promoted upload.
+// The agent works on the host paths, so the host path is the one that resolves.
 func workerUploadPath(destDir, name string) string {
-	if agent.SandboxRequired() {
-		return "/workspace/main/uploads/" + name
-	}
 	return filepath.Join(destDir, name)
 }
 

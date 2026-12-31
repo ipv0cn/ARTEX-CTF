@@ -25,7 +25,7 @@ func TestComposeHeavyMemoryAndConcurrencyWiring(t *testing.T) {
 			// Worker-container memory limits belong to the removed runner and
 			// must not linger on any service in single-container mode.
 			for name, svc := range project.Services {
-				for _, k := range []string{EnvWorkerHeavyMemoryMiB, "ARTEX_MCP_MEMORY_BUDGET_MIB"} {
+				for _, k := range []string{"ARTEX_WORKER_HEAVY_MEMORY_MIB", "ARTEX_MCP_MEMORY_BUDGET_MIB"} {
 					if got, present := svc.Environment[k]; present {
 						t.Errorf("service %s unexpectedly receives runner setting %s = %q", name, k, got)
 					}

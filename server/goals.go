@@ -13,7 +13,6 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/sandbox"
 )
 
 type goalSpec struct {
@@ -157,9 +156,7 @@ func (s *Server) occupiesConcurrencySlot(t *Task) bool {
 	stopped := lifecycle.Queued || lifecycle.Paused || isTerminalStatus(lifecycle.Status)
 	readyOrActive := false
 	if !stopped && !deleting && !barrier {
-		// The runner can still be executing commands after the provider
-		// goes offline. Keep each slot until its own cleanup is confirmed.
-		readyOrActive = (s.engine.sandboxMode == sandbox.ModeRequired && s.engine.Started(t.ID)) || s.engine.ReadyFor(t) || s.engine.ActiveLLMCalls(t.ID) > 0
+		readyOrActive = s.engine.ReadyFor(t) || s.engine.ActiveLLMCalls(t.ID) > 0
 	}
 	if s.occupiesSlotCheckpoint != nil {
 		s.occupiesSlotCheckpoint(t)
@@ -169,8 +166,7 @@ func (s *Server) occupiesConcurrencySlot(t *Task) bool {
 	}
 	if stopped {
 		// Terminal publication precedes cancellation of sibling workers.
-		return isTerminalStatus(lifecycle.Status) && t.isHeavy() && (s.engine.inflightCount(t.ID) > 0 ||
-			s.engine.sandboxMode == sandbox.ModeRequired && t.terminalStopPending.Load())
+		return isTerminalStatus(lifecycle.Status) && t.isHeavy() && s.engine.inflightCount(t.ID) > 0
 	}
 	if deleting {
 		return true
@@ -387,14 +383,7 @@ func (s *Server) admitTaskWhen(t *Task, mode string, requirePaused, blockTimeout
 	if shouldQueue || wasTerminal || wasPaused || wasQueued || pendingCleanup {
 		cause := agent.Causef("queued_for_admission", "task waiting for admission to run",
 			"the task is waiting on the concurrency queue or for its admission status to commit; this execution has stopped, and intents are claimed again only once it holds a run slot")
-		// A held queue entry has already stopped its worker. Started also
-		// includes parked engines, so a follow-up must not require a second
-		// Kill during a runner outage.
-		held := wasQueued && engineWasPaused && !lifecycle.Paused && lifecycle.Status != "paused"
-		fresh := !wasPaused && !s.engine.Started(t.ID)
-		if (fresh || held) && !wasTerminal && !pendingCleanup && !s.isTaskChatBusy(t.ID) && s.engine.sandboxMode == sandbox.ModeRequired {
-			s.engine.holdExecution(t.ID, cause)
-		} else if err := s.engine.pause(t.ID, cause); err != nil {
+		if err := s.engine.pause(t.ID, cause); err != nil {
 			// Cleanup could not confirm the predecessor run's
 			// processes stopped. Record it like an explicit Pause does
 			// and refuse admission: persisting running and lifting the
@@ -471,10 +460,8 @@ func (s *Server) admitTaskWhen(t *Task, mode string, requirePaused, blockTimeout
 		if !wasQueued {
 			summary := fmt.Sprintf("Queued: concurrency limit %d reached; starts automatically once a slot frees up", limit)
 			switch {
-			case readiness.err != nil:
-				summary = "Queued: sandbox runner unavailable. Execution will start when the runner recovers."
 			case unavailable:
-				summary = "Queued: heavy worker memory profile is unavailable on the sandbox runner; starts automatically once the profile is available"
+				summary = "Queued: heavy worker memory profile is unavailable without the sandbox runner"
 			case heavyAtCapacity:
 				summary = fmt.Sprintf("Queued: heavy task concurrency limit %d reached; starts automatically once a heavy slot frees up", heavyLimit)
 			case !ready:
@@ -543,26 +530,6 @@ func (s *Server) startAdmittedTask(t *Task, mode string) bool {
 	return true
 }
 
-// A failed automatic stop retains its slot and its execution barrier.
-// Only persist the queue entry once the runner confirms the stop, so
-// another panel restart cannot mistake a live worker for a safe waiter.
-// Caller holds concMu.
-func (s *Server) parkSandboxTask(ctx context.Context, t *Task, mode string, cause error) error {
-	state := t.lifecycleSnapshot()
-	t.localPauseIncomplete, t.sandboxParkPending = true, true
-	s.engine.holdExecution(t.ID, cause)
-	if err := s.engine.killSandboxTaskContext(ctx, t.ID); err != nil {
-		return err
-	}
-	t.localPauseIncomplete, t.sandboxParkPending = false, false
-	if !state.stopped() {
-		// Cleanup is confirmed. Retry only the database write, including
-		// reconciliation with a persisted pause that won the update.
-		s.queueHeldTask(t, state.Status, mode)
-	}
-	return nil
-}
-
 func taskIDLess(a, b string) bool {
 	left, errA := strconv.ParseInt(a, 10, 64)
 	right, errB := strconv.ParseInt(b, 10, 64)
@@ -616,38 +583,12 @@ func (s *Server) reconcileConcurrencyLocked(readiness *sandboxReadiness) []*Task
 	// A task whose provider chain becomes unavailable cannot do useful work and
 	// must not reserve a limited running slot forever. Park it persistently so a
 	// later profile edit/recovery can re-enter through the same FIFO path.
-	remote := s.engine.sandboxMode == sandbox.ModeRequired
 	tasks := s.m.List()
-	if enabled || heavyLimit > 0 || remote {
+	if enabled || heavyLimit > 0 {
 		for offset := range tasks {
-			// Rotate past failed remote stops so one unavailable worker
-			// cannot starve other cleanup attempts.
-			i := (s.sandboxStopCursor + offset) % len(tasks)
+			i := offset
 			task := tasks[i]
 			lifecycle := task.lifecycleSnapshot()
-			terminal := isTerminalStatus(lifecycle.Status) && task.terminalStopPending.Load()
-			if remote && (task.localPauseIncomplete || terminal) {
-				if s.heavyChatActive(task) || s.engine.IsDeleting(task.ID) || task.mirroredStopCleanupOwed() ||
-					terminal && s.engine.inflightCount(task.ID) > 0 {
-					continue
-				}
-				if terminal || lifecycle.Paused || lifecycle.Status == "paused" {
-					if s.engine.killSandboxTask(task.ID) == nil {
-						task.localPauseIncomplete, task.sandboxParkPending = false, false
-						if terminal {
-							task.terminalStopPending.Store(false)
-						}
-					}
-				} else if task.sandboxParkPending {
-					if err := s.parkSandboxTask(context.Background(), task, s.resumeAdmissionMode(task), agent.AbortPausedOnReload); err != nil {
-						log.Printf("[concurrency] task %s pending stop: %v", task.ID, err)
-					}
-				} else {
-					continue // operator pause failed to persist
-				}
-				s.sandboxStopCursor = i + 1
-				break
-			}
 			if !enabled && (heavyLimit == 0 || !task.isHeavy()) {
 				continue
 			}
@@ -663,21 +604,10 @@ func (s *Server) reconcileConcurrencyLocked(readiness *sandboxReadiness) []*Task
 			if task.mirroredStopCleanupOwed() {
 				continue
 			}
-			// Limit remote parking to one bounded Kill per scheduler pass.
-			// Remaining tasks retain their slots until their turn.
 			mode := s.resumeAdmissionMode(task)
 			cause := agent.Causef("llm_unavailable_queued", "LLM unavailable, task moved to the wait queue",
 				"the task cannot resolve a runnable Planner/Worker LLM and will continue in queue order when its configuration recovers")
-			if remote {
-				s.sandboxStopCursor = i + 1
-				if err := s.parkSandboxTask(context.Background(), task, mode, cause); err != nil {
-					log.Printf("[concurrency] task %s pending stop: %v", task.ID, err)
-					break
-				}
-				if task.pendingQueueMode != "" {
-					break // the queue write has not committed yet
-				}
-			} else if err := s.engine.pause(task.ID, cause); err != nil {
+			if err := s.engine.pause(task.ID, cause); err != nil {
 				task.localPauseIncomplete = true
 				continue
 			} else if err := s.m.EnqueueTask(task.ID, mode); err != nil {
@@ -687,9 +617,6 @@ func (s *Server) reconcileConcurrencyLocked(readiness *sandboxReadiness) []*Task
 			}
 			s.engine.emitActivity(task, db.Activity{Worker: "system", Kind: "text",
 				Summary: "Queued: no runnable LLM configuration right now; starts automatically once one is available"})
-			if remote {
-				break
-			}
 		}
 	}
 

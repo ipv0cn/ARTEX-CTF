@@ -284,11 +284,6 @@ func (s *Server) pgDeleteTask(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, err.Error())
 		return
 	}
-	if err := s.releaseTaskSandbox(r.Context(), id); err != nil {
-		slog.Warn("[task-delete] sandbox cleanup failed", "task_id", id, "err", err)
-		writeErr(w, http.StatusServiceUnavailable, "sandbox cleanup failed; retry task deletion when the runner is available")
-		return
-	}
 	result, err := s.m.DeleteTask(id, opts)
 	if err != nil {
 		var committed *taskDeleteCommittedError

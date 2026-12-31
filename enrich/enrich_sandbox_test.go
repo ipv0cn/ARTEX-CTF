@@ -16,9 +16,9 @@ import (
 	"github.com/Autumn-27/artex/sandbox"
 )
 
-// A probe scheduled while ARTEX_SANDBOX=required must use the task egress policy,
-// not the recording proxy: loopback, IMDS and RFC1918 are refused even when the
-// target name is in scope and resolves there.
+// A probe with a task egress policy must use it, not the recording proxy:
+// loopback, IMDS and RFC1918 are refused even when the target name is in scope
+// and resolves there.
 func TestSandboxPolicyBlocksInternalProbes(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

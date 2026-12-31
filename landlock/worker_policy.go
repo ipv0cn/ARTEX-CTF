@@ -6,11 +6,10 @@ import (
 	"strings"
 )
 
-// The allowlist ARTEX applies to agent commands inside an artex-worker
-// container, as data: which paths a command may read, write and execute, and
-// nothing else. artex-exec-wrap applies it with Restrict, and artex-runner
-// selects the mode; keeping the decision itself separate lets a reviewer read
-// the whole of it - every path, every right - line by line.
+// The allowlist ARTEX supports for agent command filesystem confinement, as
+// data: which paths a command may read, write and execute, and nothing else.
+// Keeping the decision itself separate lets a reviewer read the whole of it -
+// every path, every right - line by line.
 
 // workerWritableDirs are the normal working directories the worker policy lets
 // the agent write. They are what denial messages and documentation name first;

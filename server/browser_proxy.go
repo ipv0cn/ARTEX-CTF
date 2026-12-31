@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -11,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/internal/managementnet"
 	"github.com/Autumn-27/artex/sandbox"
@@ -59,28 +57,18 @@ func browserResolveAllowedTarget(ctx context.Context, host string, gateways brow
 
 // browserProxyForTask returns a browser proxy listener dedicated to one task.
 // When traffic capture is on, it pins connections through the recording proxy.
-// When ARTEX_SANDBOX=required and traffic capture is off, it still starts a
-// policy-only (non-recording) BrowserProxy enforcing browserTaskPinDial so
-// Chromium cannot bypass connect-time egress checks. Outside required sandbox
-// mode with capture off, it returns nil so the browser keeps its normal proxy
+// With capture off, it returns nil so the browser keeps its normal proxy
 // configuration.
 func (s *Server) browserProxyForTask(taskID string) (*traffic.BrowserProxy, error) {
-	sandboxReq := agent.SandboxRequired()
 	if s == nil || s.m == nil {
-		if sandboxReq {
-			return nil, errors.New("task manager unavailable for sandbox browser proxy")
-		}
 		return nil, nil
 	}
 	taskID = strings.TrimSpace(taskID)
 	if taskID == "" || taskID == "0" {
-		if sandboxReq {
-			return nil, fmt.Errorf("sandbox browser proxy requires a valid task id (got %q)", taskID)
-		}
 		return nil, nil
 	}
 	captureOn := s.m.traffic != nil && s.m.TrafficEnabled()
-	if !captureOn && !sandboxReq {
+	if !captureOn {
 		return nil, nil
 	}
 	cfg := traffic.BrowserProxyConfig{
@@ -184,7 +172,7 @@ func (m *Manager) browserRetestDialContext(ctx context.Context, convID int64, ta
 
 // browserTaskPinDial is the upstream policy decision for every target a
 // task's (or finding retest's) browser opens through the recording proxy. It
-// applies the task's sandbox egress policy when ARTEX_SANDBOX=required and the
+// applies the task's egress policy and the
 // task/conversation TargetGate for every browser hop, and refuses
 // localhost/platform/LLM hosts outright so a rendered SPA request, XHR or
 // WebSocket handshake cannot reach panel-local services or an LLM gateway.
@@ -212,12 +200,9 @@ func (m *Manager) browserTaskPinDial(taskID string) traffic.PinDial {
 		if browserHardDeniedHostName(host) || gateways.matchesHost(host) {
 			return nil, fmt.Errorf("browser egress denied: %s is a local or platform host", host)
 		}
-		var (
-			scopeTaskID string
-			scope       intercept.TargetScope
-		)
+		var scope intercept.TargetScope
 		if convID, isRetest := parseRetestTaskID(taskID); isRetest {
-			scopeTaskID, scope, err = m.browserRetestDialContext(ctx, convID, taskID)
+			_, scope, err = m.browserRetestDialContext(ctx, convID, taskID)
 			if err != nil {
 				return nil, err
 			}
@@ -226,47 +211,18 @@ func (m *Manager) browserTaskPinDial(taskID string) traffic.PinDial {
 			if !ok || task == nil {
 				return nil, fmt.Errorf("browser egress denied: task %s not found", taskID)
 			}
-			scopeTaskID = taskID
 			scope = task.targetScope(0)
 		}
 		var pinnedIPs []netip.Addr
-		if agent.SandboxRequired() {
-			var info agent.SandboxRunInfo
-			if scopeTaskID != "" {
-				info, err = browserTaskSandboxInfo(ctx, m.pg, m.dir, scopeTaskID)
-				if err != nil {
-					return nil, fmt.Errorf("browser egress denied: %w", err)
-				}
-			} else {
-				info = agent.SandboxRunInfo{TaskID: taskID}
-			}
-			sbCtx := agent.WithSandboxRunInfo(ctx, info)
-			pol := agent.SandboxEgressPolicy(sbCtx)
-			pol.Resolver = browserLookupNetIP
-			pinnedIP, err := pol.Check(sbCtx, host, port, "browser")
-			if err != nil {
-				return nil, fmt.Errorf("browser egress denied: %w", err)
-			}
-			pinnedIP = pinnedIP.Unmap().WithZone("")
-			if !pinnedIP.IsValid() {
-				return nil, fmt.Errorf("browser egress denied: no validated address for %s", host)
-			}
-			if browserHardDeniedHostName(pinnedIP.String()) || gateways.matchesAddr(pinnedIP) {
-				return nil, fmt.Errorf("browser egress denied: %s resolves to a local or platform address", host)
-			}
-			pinnedIPs = []netip.Addr{pinnedIP}
-			ctx = intercept.WithSandboxIdentity(sbCtx, host, pinnedIP)
-		} else {
-			ips, err := browserResolveAllowedTarget(ctx, host, gateways)
-			if err != nil {
-				return nil, fmt.Errorf("browser egress denied: %w", err)
-			}
-			pinnedIPs = ips
-			// Keep the hostname in the target-gate context while dialing only the
-			// validated addresses, so domain approvals and asset rules still match
-			// and a name that rebinds after this lookup cannot redirect the connection.
-			ctx = intercept.WithSandboxIdentities(ctx, host, ips)
+		ips, err := browserResolveAllowedTarget(ctx, host, gateways)
+		if err != nil {
+			return nil, fmt.Errorf("browser egress denied: %w", err)
 		}
+		pinnedIPs = ips
+		// Keep the hostname in the target-gate context while dialing only the
+		// validated addresses, so domain approvals and asset rules still match
+		// and a name that rebinds after this lookup cannot redirect the connection.
+		ctx = intercept.WithSandboxIdentities(ctx, host, ips)
 		portStr = strconv.Itoa(port)
 		addr := net.JoinHostPort(pinnedIPs[0].String(), portStr)
 		// A browser connection cannot block for the tool-call wait bound: gate

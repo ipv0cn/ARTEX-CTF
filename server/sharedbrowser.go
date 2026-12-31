@@ -22,7 +22,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/traffic"
 )
 
@@ -431,18 +430,9 @@ func (b *sharedBrowser) Ensure(ctx context.Context, scope, proxy, caCertPath, ho
 // browser is single-profile at a time; changing task switches the Chromium
 // process to the new task-scoped proxy and closes the previous listener after
 // the new browser is up. A factory error fails closed rather than falling back
-// to an unscoped capture route; in ARTEX_SANDBOX=required mode, a task-scoped
-// policy proxy is mandatory and missing taskID, factory, or proxy fails closed.
+// to an unscoped capture route.
 func (b *sharedBrowser) EnsureTask(ctx context.Context, scope, proxy, caCertPath, holder, taskID string) error {
 	taskID = strings.TrimSpace(taskID)
-	if agent.SandboxRequired() {
-		if taskID == "" || taskID == "0" {
-			return errors.New("task browser proxy: ARTEX_SANDBOX=required requires a task-scoped browser proxy")
-		}
-		if b.cfg.TaskProxy == nil {
-			return errors.New("task browser proxy: ARTEX_SANDBOX=required requires a task proxy factory")
-		}
-	}
 	if taskID == "" || b.cfg.TaskProxy == nil {
 		return b.Ensure(ctx, scope, proxy, caCertPath, holder)
 	}
@@ -466,9 +456,6 @@ func (b *sharedBrowser) EnsureTask(ctx context.Context, scope, proxy, caCertPath
 		return fmt.Errorf("task browser proxy: %w", err)
 	}
 	if tp == nil {
-		if agent.SandboxRequired() {
-			return errors.New("task browser proxy: ARTEX_SANDBOX=required refuses to launch shared browser without a task policy proxy")
-		}
 		if err := b.Ensure(ctx, scope, proxy, caCertPath, holder); err != nil {
 			return err
 		}

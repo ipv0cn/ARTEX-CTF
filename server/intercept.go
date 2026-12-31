@@ -17,7 +17,6 @@ import (
 	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/llmrec"
-	"github.com/Autumn-27/artex/sandbox"
 	"github.com/Autumn-27/norma/llm"
 )
 
@@ -486,9 +485,6 @@ func (s *Server) interceptDecide(w http.ResponseWriter, r *http.Request) {
 		s.resetTaskFrontierGate(strconv.FormatInt(grantedTaskID, 10))
 	}
 	resp := map[string]any{"ok": true}
-	if req.Decision == "allowed" && s.sandboxMode == sandbox.ModeRequired {
-		resp["sandbox_egress_note"] = sandboxGateApprovalNote
-	}
 	if req.AllowEgress && req.Decision == "allowed" {
 		applyEgressGrant(resp, granted, grantErr)
 	}
@@ -496,8 +492,6 @@ func (s *Server) interceptDecide(w http.ResponseWriter, r *http.Request) {
 }
 
 // maxBatchDecide bounds one batch decision request.
-
-const sandboxGateApprovalNote = "Target-gate approval clears the tool approval gate only; in ARTEX_SANDBOX=required mode, worker egress still requires an operator-approved Task Scope entry (POST /api/tasks/{id}/scope) or task allow rule."
 
 const maxBatchDecide = 100
 
@@ -577,9 +571,6 @@ func (s *Server) interceptBatchDecide(w http.ResponseWriter, r *http.Request) {
 		results = append(results, res)
 	}
 	resp := map[string]any{"decided": decided, "failed": len(ids) - decided, "results": results}
-	if req.Decision == "allowed" && decided > 0 && s.sandboxMode == sandbox.ModeRequired {
-		resp["sandbox_egress_note"] = sandboxGateApprovalNote
-	}
 	writeJSON(w, 200, resp)
 }
 

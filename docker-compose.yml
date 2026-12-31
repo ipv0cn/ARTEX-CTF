@@ -4,9 +4,7 @@
 #   artex    — the panel and the agent runtime. Agent commands execute inside
 #              this container as a restricted uid (the container is the
 #              security boundary); no per-task worker containers, egress proxy
-#              or host Docker socket are involved. The code-level sandbox
-#              default stays fail-closed (ARTEX_SANDBOX=required); this file
-#              sets ARTEX_SANDBOX=off for the single-container mode.
+#              or host Docker socket are involved.
 #
 # Prebuilt image: set ARTEX_IMAGE to its ghcr.io/baarai/artex:... value, then
 # `docker compose pull && docker compose up -d`; otherwise artex builds from
@@ -168,11 +166,9 @@ services:
       ARTEX_HYPOTHESIS_TOURNAMENT: ${ARTEX_HYPOTHESIS_TOURNAMENT:-}
       ARTEX_HYPOTHESIS_LLM_PROFILES: ${ARTEX_HYPOTHESIS_LLM_PROFILES:-}
       ARTEX_POC_REPAIR_STEPS: ${ARTEX_POC_REPAIR_STEPS:-}
-      # DNS-enrichment resolvers (empty = /etc/resolv.conf, off = disabled),
-      # paused-sandbox idle grace (empty = 30m) and RSI lessons mode
-      # (empty/off default; shadow|inject). See .env.example.
+      # DNS-enrichment resolvers (empty = /etc/resolv.conf, off = disabled) and
+      # RSI lessons mode (empty/off default; shadow|inject). See .env.example.
       ARTEX_DNS_RESOLVERS: ${ARTEX_DNS_RESOLVERS:-}
-      ARTEX_PAUSED_SANDBOX_IDLE_WAIT: ${ARTEX_PAUSED_SANDBOX_IDLE_WAIT:-}
       ARTEX_RSI_LESSONS: ${ARTEX_RSI_LESSONS:-}
       # Tool projection: send workers and planners only the tools closest to their intent (empty = off), and how
       # many besides the essential ones (empty = 12). See docs/OPS.md.
@@ -214,20 +210,13 @@ services:
       OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT: ${OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT:-}
       ARTEX_OTEL_CAPTURE_REASONING: ${ARTEX_OTEL_CAPTURE_REASONING:-}
       OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT: ${OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT:-}
-      # Single-container mode: agent commands execute inside this container as
-      # a restricted uid, and the container is the boundary. The code default
-      # stays fail-closed (required); set ARTEX_SANDBOX=required in .env only
-      # when you run your own external sandbox runner.
-      ARTEX_SANDBOX: ${ARTEX_SANDBOX:-off}
+      # Agent commands execute inside this container as a restricted uid, and
+      # the container is the security boundary.
       ARTEX_HEAVY_TASK_CONCURRENCY: ${ARTEX_HEAVY_TASK_CONCURRENCY:-}
       ARTEX_STATEFUL_GUARD: ${ARTEX_STATEFUL_GUARD:-on}
       ARTEX_STATEFUL_LEASE_TTL_S: ${ARTEX_STATEFUL_LEASE_TTL_S:-}
       ARTEX_PUCT_SCHEDULER: ${ARTEX_PUCT_SCHEDULER:-on}
       ARTEX_EXPGRAPH: ${ARTEX_EXPGRAPH:-on}
-      # Opt-in tmux-backed interactive PTY sessions inside the container (off by default).
-      # Note: container isolation and target gate remain active, but Bash-only
-      # argv rules and the built-in "Pipe into a shell" rule do not inspect shell_send input.
-      ARTEX_SANDBOX_INTERACTIVE_SHELL: ${ARTEX_SANDBOX_INTERACTIVE_SHELL:-}
       # Optional Ghidra sidecar (profile "ghidra"). Empty (the default) drops
       # the ghidra_* tools, so an agent never gets them unless the operator sets
       # ARTEX_GHIDRA_URL explicitly (e.g. http://ghidra:9090 with the profile on).

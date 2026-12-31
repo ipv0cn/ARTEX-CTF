@@ -491,24 +491,6 @@ func (s *Server) FingerprintTarget(ctx context.Context, t *Task, goalURL string)
 	sanitizedURL := cleanRoot.String()
 
 	var sandboxPolicy *sandbox.EgressPolicy
-	if agent.SandboxRequired() {
-		if _, ok := agent.SandboxRunInfoFromContext(reqCtx); !ok {
-			if s.m != nil && s.m.pg != nil {
-				info, infoErr := taskSandboxRunInfoChecked(s.m.pg, s.m.dir, t.ID)
-				if infoErr != nil {
-					return nil, 0, fmt.Errorf("sandbox target_fingerprint blocked: %w", infoErr)
-				}
-				reqCtx = agent.WithSandboxRunInfo(reqCtx, info)
-			}
-		}
-		sandboxPolicy = agent.SandboxEgressPolicy(reqCtx)
-		if sandboxPolicy == nil {
-			return nil, 0, fmt.Errorf("sandbox target_fingerprint blocked: missing task egress policy")
-		}
-		if err := sandboxPolicy.CheckURL(reqCtx, sanitizedURL); err != nil {
-			return nil, 0, fmt.Errorf("sandbox target_fingerprint blocked: %w", err)
-		}
-	}
 
 	// The URL as written and the URL that is sent can differ (credentials,
 	// encoding): a URL rule may name either.

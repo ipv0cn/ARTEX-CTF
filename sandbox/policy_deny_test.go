@@ -125,30 +125,6 @@ func TestSetDenyRejectsInvalidRules(t *testing.T) {
 	}
 }
 
-// TestScopeFingerprintIncludesDenyRules is the regression for the stale-proxy
-// case: saving a block rule while a worker exists must change the fingerprint,
-// otherwise ensureTask keeps the old proxy and the rule silently does nothing.
-func TestScopeFingerprintIncludesDenyRules(t *testing.T) {
-	without := scopeFingerprint([]string{"example.com"}, []string{"203.0.113.0/24"}, nil)
-	with := scopeFingerprint([]string{"example.com"}, []string{"203.0.113.0/24"}, []DenyRule{
-		{Kind: "exact_domain", Pattern: "admin.example.com"},
-	})
-	if without == with {
-		t.Fatal("scopeFingerprint ignored the deny rules")
-	}
-	a := scopeFingerprint(nil, nil, []DenyRule{
-		{Kind: "domain_suffix", Pattern: "b.example"},
-		{Kind: "exact_domain", Pattern: "a.example"},
-	})
-	b := scopeFingerprint(nil, nil, []DenyRule{
-		{Kind: "exact_domain", Pattern: "a.example"},
-		{Kind: "domain_suffix", Pattern: "b.example"},
-	})
-	if a != b {
-		t.Fatalf("scopeFingerprint is order-dependent: %q != %q", a, b)
-	}
-}
-
 // TestDenyDomainCanonicalizesIDNA keeps both sides of the comparison on the
 // same spelling: the intercept layer stores punycode, while a URL or rule may
 // arrive in Unicode or vice versa.
@@ -324,33 +300,6 @@ func TestDenyDomainRejectsNonHostPatterns(t *testing.T) {
 		if err := pol.SetDeny([]DenyRule{tc}); err == nil {
 			t.Errorf("SetDeny(%+v) = nil, want an error", tc)
 		}
-	}
-}
-
-// TestScopeFingerprintIsUnambiguous: two different policies must not share a
-// fingerprint just because a value contains the old field separator.
-func TestScopeFingerprintIsUnambiguous(t *testing.T) {
-	type fp struct {
-		domains, cidrs []string
-		deny           []DenyRule
-		label          string
-	}
-	cases := []fp{
-		{[]string{"a,b"}, nil, nil, `domains ["a,b"]`},
-		{[]string{"a", "b"}, nil, nil, `domains ["a","b"]`},
-		{[]string{"a"}, []string{"b,c"}, nil, `cidr "b,c"`},
-		{[]string{"a"}, []string{"b", "c"}, nil, `cidrs "b","c"`},
-		{[]string{"a|b"}, nil, nil, `domain "a|b"`},
-		{[]string{"a"}, nil, []DenyRule{{Kind: "exact_domain", Pattern: "b"}}, `deny kind/pattern split`},
-		{[]string{"a"}, nil, []DenyRule{{Kind: "exact_domain:b", Pattern: "c"}}, `deny kind with colon`},
-	}
-	seen := map[string]string{}
-	for _, c := range cases {
-		got := scopeFingerprint(c.domains, c.cidrs, c.deny)
-		if prev, ok := seen[got]; ok {
-			t.Fatalf("fingerprint collision between %s and %s", prev, c.label)
-		}
-		seen[got] = c.label
 	}
 }
 

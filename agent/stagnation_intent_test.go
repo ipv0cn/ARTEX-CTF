@@ -7,15 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Autumn-27/artex/sandbox"
 	actool "github.com/Autumn-27/norma/tool"
 )
-
-type instantBashRunner struct{ *blockingBashRunner }
-
-func (instantBashRunner) Exec(context.Context, string, sandbox.ExecRequest) (sandbox.ExecResponse, error) {
-	return sandbox.ExecResponse{}, nil
-}
 
 // The tools that send requests say which intent they run for.
 func TestToolCallsNameTheirIntent(t *testing.T) {
@@ -31,8 +24,6 @@ func TestToolCallsNameTheirIntent(t *testing.T) {
 		t.Fatalf("exchanges = %+v, want one of intent 41", rec.exchanges)
 	}
 
-	SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired, Runner: instantBashRunner{&blockingBashRunner{}}})
-	t.Cleanup(func() { SetSandboxExecutor(nil) })
 	var task string
 	var intent int64
 	ctx = WithSandboxRunInfo(ctx, SandboxRunInfo{TaskID: "7", TaskDir: "/data/tasks/7"})
@@ -40,7 +31,10 @@ func TestToolCallsNameTheirIntent(t *testing.T) {
 		task, intent = taskID, intentID
 		return BashLoopSession{}
 	}})
-	if _, err := (&sandboxBashTool{}).Call(ctx, json.RawMessage(`{"command":"true"}`), &actool.ToolContext{WorkingDir: "/data/tasks/7"}); err != nil {
+	tool := &sandboxBashTool{CoreTool: &fakeLocalBashCoreTool{callFn: func(context.Context, json.RawMessage, *actool.ToolContext) (actool.Result, error) {
+		return actool.Text("ok"), nil
+	}}}
+	if _, err := tool.Call(ctx, json.RawMessage(`{"command":"true"}`), &actool.ToolContext{WorkingDir: "/data/tasks/7"}); err != nil {
 		t.Fatal(err)
 	}
 	if task != "7" || intent != 41 {

@@ -3,10 +3,7 @@ package agent
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,8 +21,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/sandbox"
-	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -41,30 +36,20 @@ const pyExecToolName = "py_exec"
 const PyExecEnv = "ARTEX_PY_EXEC"
 
 const (
-	pyExecMaxCode     = 64 * 1024
-	pyExecMaxOutput   = 512 * 1024
-	pyExecMaxStatus   = 8 * 1024 // an honest status line has at most half of it
-	pyExecMaxSessions = 4
-	pyExecDefTimeout  = 60000
-	pyExecMaxTimeout  = 300000
-	// pyExecRunnerMargin is added to the timeout of the runner, which answers its
-	// own timeout by removing the container. It covers the start of the
-	// interpreter (10 seconds at most) and the kill after the real deadline.
-	pyExecRunnerMargin = 20000
+	pyExecMaxCode      = 64 * 1024
+	pyExecMaxOutput    = 512 * 1024
+	pyExecMaxStatus    = 8 * 1024 // an honest status line has at most half of it
+	pyExecMaxSessions  = 4
+	pyExecDefTimeout   = 60000
+	pyExecMaxTimeout   = 300000
 	pyExecStartTimeout = 10 * time.Second
-	// pyExecSpare is how many processes a worker container, which has 512 and counts
-	// threads too, needs for the next commands of the workers.
-	pyExecSpare = 64
 )
 
 var (
 	pyExecSessionRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 	// pyExecBusyWait is how long a call waits for the session of another call.
 	pyExecBusyWait = 5 * time.Second
-	// pyExecPids begins the names of the files with the process limit of a container
-	// (cgroup v2).
-	pyExecPids  = "/sys/fs/cgroup/pids."
-	pyExecFlags = []string{"-I", "-B", "-u"}
+	pyExecFlags    = []string{"-I", "-B", "-u"}
 	// pyExecRequestEnv are the variables each request carries, ENV in py_exec.py.
 	pyExecRequestEnv = []string{
 		"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
@@ -110,7 +95,7 @@ func taskLifetimeFrom(ctx context.Context) context.Context {
 // dropUnavailablePyExec removes py_exec from a run that cannot use it. The catalog
 // row stays, as for the ghidra tools.
 func dropUnavailablePyExec(ctx context.Context, tools []actool.CoreTool) []actool.CoreTool {
-	if PyExecEnabled() && taskLifetimeFrom(ctx) != nil && !SandboxContextMissing(ctx) && (runtime.GOOS != "windows" || SandboxRequired()) {
+	if PyExecEnabled() && taskLifetimeFrom(ctx) != nil && runtime.GOOS != "windows" {
 		return tools
 	}
 	return slices.DeleteFunc(slices.Clone(tools), func(t actool.CoreTool) bool { return t.Name() == pyExecToolName })
@@ -179,6 +164,19 @@ func parsePyExecInput(input json.RawMessage) (pyExecCall, error) {
 	return call, nil
 }
 
+func clampInt(v, def, lo, hi int) int {
+	if v <= 0 {
+		return def
+	}
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
 // pyExecSaid is the status line of the interpreter. The code of the call can write
 // one itself, so nothing else is read from it.
 type pyExecSaid struct {
@@ -216,18 +214,15 @@ func runPyExec(ctx context.Context, input json.RawMessage, tc *actool.ToolContex
 	}
 	call.who = strconv.FormatInt(RunInfoFrom(ctx).IntentID, 10)
 	return withBashLoop(ctx, tc, call.code, func(ctx context.Context, tc *actool.ToolContext, preempted *atomic.Bool) (actool.Result, error) {
-		var python []string
-		if !SandboxRequired() {
-			// Before the session is opened: a host without Python uses up no name.
-			var err error
-			if python, err = localPyExecCommand("-", "local"); err != nil {
-				return actool.Errorf("Error: " + err.Error()), nil
-			}
-			// A running interpreter compiles the code itself before it runs any of it.
-			if call.reset || !pyInterpreterRuns(taskID, call.session) {
-				if problem := checkPyExecCode(ctx, call.code); problem != "" {
-					return call.result(tc, problem+"\n", pyExecStatus{pyExecSaid: pyExecSaid{Exit: 1}}, false), nil
-				}
+		// Before the session is opened: a host without Python uses up no name.
+		python, err := localPyExecCommand("-", "local")
+		if err != nil {
+			return actool.Errorf("Error: " + err.Error()), nil
+		}
+		// A running interpreter compiles the code itself before it runs any of it.
+		if call.reset || !pyInterpreterRuns(taskID, call.session) {
+			if problem := checkPyExecCode(ctx, call.code); problem != "" {
+				return call.result(tc, problem+"\n", pyExecStatus{pyExecSaid: pyExecSaid{Exit: 1}}, false), nil
 			}
 		}
 		s, err := openPySession(ctx, life, taskID, call)
@@ -235,16 +230,7 @@ func runPyExec(ctx context.Context, input json.RawMessage, tc *actool.ToolContex
 			return actool.Errorf("Error: " + err.Error()), nil
 		}
 		defer func() { <-s.slot }()
-		var out string
-		var st pyExecStatus
-		if python != nil {
-			out, st = s.runLocal(ctx, call, tc, python)
-		} else {
-			var failed *actool.Result
-			if out, st, failed = call.runInSandbox(ctx, taskID, tc, preempted); failed != nil {
-				return *failed, nil
-			}
-		}
+		out, st := s.runLocal(ctx, call, tc, python)
 		if st.Error != "" {
 			return actool.Errorf("Error: the code did not run: " + st.Error), nil
 		}
@@ -353,9 +339,7 @@ func openPySession(ctx, life context.Context, taskID string, call pyExecCall) (*
 	}
 	s := t.sessions[call.session]
 	if s == nil {
-		// In the sandbox the container counts its interpreters: a name of this map can
-		// belong to one that ended with an earlier container.
-		if !SandboxRequired() && len(t.sessions) >= pyExecMaxSessions {
+		if len(t.sessions) >= pyExecMaxSessions {
 			names := slices.Sorted(maps.Keys(t.sessions))
 			pyExecMu.Unlock()
 			return nil, pyExecFullError(names)
@@ -409,59 +393,6 @@ func ClosePyExecSessions(taskID string) {
 		t.closeLocked()
 	}
 }
-
-// ---------- in the worker container ----------
-
-func (c pyExecCall) runInSandbox(ctx context.Context, taskID string, tc *actool.ToolContext, preempted *atomic.Bool) (string, pyExecStatus, *actool.Result) {
-	dir := taskID
-	if !sandboxShellTaskIDRe.MatchString(taskID) {
-		sum := sha256.Sum256([]byte(taskID))
-		dir = hex.EncodeToString(sum[:8])
-	}
-	opt, _ := json.Marshal(map[string]any{
-		"dir": "/tmp/artex-py-" + dir, "session": c.session, "who": c.who, "reset": c.reset,
-		"timeout_ms": c.timeoutMS, "cap": pyExecMaxSessions, "max_output": pyExecMaxOutput, "max_status": pyExecMaxStatus,
-		"pids": pyExecPids, "spare": pyExecSpare,
-	})
-	argv := append([]string{"python3"}, pyExecFlags...)
-	// The prefix of the worker image, which -I would ignore in the environment.
-	argv = append(argv, "-X", "pycache_prefix="+sandbox.WorkerPycachePrefix, "-c", pyExecSource,
-		"client", string(opt), base64.URLEncoding.EncodeToString([]byte(c.code)))
-	// Like tmux, the interpreter outlives the command that starts it, so it must
-	// not inherit the temporary path approvals: sandboxShellExec drops them.
-	resp, err := sandboxShellExec(ctx, argv, tc, c.timeoutMS+pyExecRunnerMargin)
-	if err != nil {
-		res := sandboxExecError(pyExecToolName, err, preempted)
-		if errors.Is(err, sandbox.ErrWorkerReplaced) {
-			res.Content = append(res.Content, llm.TextBlock(" The variables of all py_exec sessions of the task are lost."))
-		}
-		return "", pyExecStatus{}, &res
-	}
-	var st pyExecStatus
-	first, out, ok := strings.Cut(resp.Stdout, "\n")
-	if ok && json.Unmarshal([]byte(first), &st) == nil {
-		_ = json.Unmarshal([]byte(st.Line), &st.pyExecSaid)
-		return FormatSandboxOutput(out, resp.Stderr), st, nil
-	}
-	// The client did not get to run or was killed.
-	var res actool.Result
-	switch refused := sandboxRefusal(resp); {
-	case preempted != nil && preempted.Load():
-		res = formatPreemptedSandboxExecResult(resp, tc)
-	case refused != nil:
-		res = actool.Errorf("Error: " + refused.Error())
-	case resp.ExitCode == 127:
-		res = actool.Errorf("Error: python3 is not available in the worker image; use Bash")
-	case resp.ExitCode == 137 || resp.ExitCode == 255:
-		// SIGKILL, of the wrapper (137) or of its child (255).
-		res = actool.Errorf("Error: the call was killed: with the worker container of the task, which is replaced when another command times out or is cancelled, or by a kill command that matched python3. The variables of all py_exec sessions of the task may be lost; check them before you run the code again.")
-	default:
-		res = formatSandboxExecResult(resp, tc)
-	}
-	return "", st, &res
-}
-
-// ---------- without the sandbox ----------
 
 // localPyExecCommand is the command line of the host's Python with args after the flags.
 func localPyExecCommand(args ...string) ([]string, error) {

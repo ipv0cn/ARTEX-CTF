@@ -418,31 +418,15 @@ func workerTrafficBlock(recording bool) string {
 // network_access tool description so the three never drift apart.
 const sandboxDNSNote = "DNS tools inside the sandbox (dig, nslookup, host, getent, getaddrinfo) have no resolver for DNS lookups and fail on them (SERVFAIL, getent rc=2, gaierror), though local entries such as localhost and 127.0.0.1 may still resolve from /etc/hosts; the task's egress proxy resolves names, so a local DNS resolution failure is not evidence that a host is unreachable or missing: do not record it as a blocked-target fact. Test reachability with an HTTP request or another proxy-routed tool."
 
-// sandboxDNSBlock is the code-owned, non-editable sandbox DNS note appended to
-// the worker, planner and main-agent prompts (and to execution chat agents
-// running inside a task sandbox). The worker container has no local resolver
-// by design, so without this note a worker tests reachability with getent or
-// dig, records the immediate local failure as a blocked-target fact and stops
-// under the environmental-block rule, without ever probing through the egress
-// proxy. Gated on sandbox mode: outside it local resolution works and the
-// note would be wrong.
+// sandboxDNSBlock is the code-owned, non-editable sandbox DNS note. The local
+// execution path has a working resolver, so the note is not appended.
 func sandboxDNSBlock() string {
-	if !SandboxRequired() {
-		return ""
-	}
-	return "\n\n**Sandbox DNS**: " + sandboxDNSNote
+	return ""
 }
 
 // promptWorkDir is the work-directory path shown to an agent in its prompt. In
-// sandbox mode the agent's filesystem is the worker container's, where the
-// per-intent run dir is mounted at /workspace/<leaf> — NOT the panel host path
-// under /app/data/tasks. Telling the agent the host path makes it write to a
-// read-only /app in raw shell commands (only the cwd is remapped, not absolute
-// paths inside a command). Outside sandbox mode the host path is the real path.
+// the local execution path the host path is the real path.
 func promptWorkDir(runDir string) string {
-	if SandboxRequired() {
-		return containerWorkdir(filepath.Dir(runDir), runDir)
-	}
 	return runDir
 }
 
@@ -451,11 +435,7 @@ func promptWorkDir(runDir string) string {
 // dir, never /tmp. Guaranteed present regardless of how the DB body is edited.
 func artifactSpec(dir string) string {
 	dir = promptWorkDir(dir)
-	containerNote := ""
-	if SandboxRequired() {
-		containerNote = "; the absolute path above is the container path for shell commands only"
-	}
-	return "\n\n**Intermediate artifact output rules**: all intermediate artifacts — scripts, payloads, captured response bodies, temporary data — **must be written to this task's work directory " + dir + "** (it is your current working directory — use relative paths for shell commands and file tools" + containerNote + ") — **do NOT write to /tmp, do NOT use other absolute paths, and do NOT invent paths under /app**."
+	return "\n\n**Intermediate artifact output rules**: all intermediate artifacts — scripts, payloads, captured response bodies, temporary data — **must be written to this task's work directory " + dir + "** (it is your current working directory — use relative paths for shell commands and file tools) — **do NOT write to /tmp, do NOT use other absolute paths, and do NOT invent paths under /app**."
 }
 
 // workerArtifactSpec is the worker's section [C]: its per-intent run dir is
@@ -463,11 +443,7 @@ func artifactSpec(dir string) string {
 // — no manual mkdir, no cross-worker name collisions.
 func workerArtifactSpec(runDir string) string {
 	dir := promptWorkDir(runDir)
-	containerNote := ""
-	if SandboxRequired() {
-		containerNote = "; the absolute path above is the container path for shell commands only"
-	}
-	return "\n\n**Intermediate artifact output rules**: all intermediate artifacts — scripts, payloads, captured response bodies, temporary data — **must be written to this intent's dedicated work directory " + dir + "** (already created automatically and set as your current working directory; just write with relative paths — no manual mkdir needed" + containerNote + ") — **do NOT write to /tmp, do NOT use other absolute paths, and do NOT invent paths under /app**." + workerSharedDirRule
+	return "\n\n**Intermediate artifact output rules**: all intermediate artifacts — scripts, payloads, captured response bodies, temporary data — **must be written to this intent's dedicated work directory " + dir + "** (already created automatically and set as your current working directory; just write with relative paths — no manual mkdir needed) — **do NOT write to /tmp, do NOT use other absolute paths, and do NOT invent paths under /app**." + workerSharedDirRule
 }
 
 // mainRunDirName is the run directory of a task's main agent and planner.
@@ -753,7 +729,7 @@ func writeIntentAutoScope(as *db.AssetStore, taskID, intentID int64, assets []*d
 		if a == nil {
 			continue
 		}
-		_ = as.AddAutoScopeWithReason(taskID, a.Type, notSandboxProxy(taskID, a.Domain), notSandboxProxy(taskID, a.URL), notSandboxProxy(taskID, a.IP),
+		_ = as.AddAutoScopeWithReason(taskID, a.Type, notPlatformEndpoint(a.Domain), notPlatformEndpoint(a.URL), notPlatformEndpoint(a.IP),
 			intentTargetScopeReason(a.Type, a.ID, intentID))
 		if a.ID > 0 {
 			frontierAssetIDs = append(frontierAssetIDs, a.ID)

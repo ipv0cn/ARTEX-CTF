@@ -40,9 +40,9 @@ type PathDecisionAudit struct {
 }
 
 // TaskPathScope is one filesystem directory in a task's worker policy. An agent
-// request (source='agent') is only a proposal: artex-runner forwards a grant to
-// the worker policy once the request is approved, either automatically by the
-// LLM review (decided_by='model') or by an operator (approved_by_operator).
+// request (source='agent') is only a proposal: a grant reaches the policy once
+// the request is approved, either automatically by the LLM review
+// (decided_by='model') or by an operator (approved_by_operator).
 type TaskPathScope struct {
 	ID                 int64              `json:"id"`
 	TaskID             int64              `json:"task_id"`
@@ -528,7 +528,7 @@ func (d *DB) PinTaskPathGrants(ctx context.Context, taskID int64) ([]sandbox.Pat
 	return grants, release, nil
 }
 
-// ApprovedTaskPathScope returns the grants artex-runner may enforce for a task:
+// ApprovedTaskPathScope returns the grants a task may enforce:
 // operator-approved rows and rows approved by the automatic model review.
 func (s *AssetStore) ApprovedTaskPathScope(taskID int64) ([]TaskPathScope, error) {
 	return s.ApprovedTaskPathScopeContext(context.Background(), taskID)

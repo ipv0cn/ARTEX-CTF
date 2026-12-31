@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"sync"
 	"time"
 )
 
@@ -229,4 +230,27 @@ func ADBRelayWaitForDevice(client, upstream net.Conn, waitTimeout time.Duration)
 	_ = upstream.SetDeadline(deadline)
 	m2, ok, err := relayADBStatusFrame(client, upstream)
 	return m1 + m2, ok, err
+}
+
+// relayBidirectional copies until both directions end.
+func relayBidirectional(client net.Conn, clientBuf io.Reader, upstream net.Conn) int64 {
+	var wg sync.WaitGroup
+	var c2u, u2c int64
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		c2u, _ = io.Copy(upstream, clientBuf)
+		if tc, ok := upstream.(interface{ CloseWrite() error }); ok {
+			_ = tc.CloseWrite()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		u2c, _ = io.Copy(client, upstream)
+		if tc, ok := client.(*net.TCPConn); ok {
+			_ = tc.CloseWrite()
+		}
+	}()
+	wg.Wait()
+	return c2u + u2c
 }

@@ -522,8 +522,8 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 					if svcIP == "" {
 						svcIP = item.IP
 					}
-					_ = t.as.AddAutoScopeWithReason(taskID, typ, notSandboxProxy(taskID, item.Domain),
-						notSandboxProxy(taskID, item.URL), notSandboxProxy(taskID, svcIP),
+					_ = t.as.AddAutoScopeWithReason(taskID, typ, notPlatformEndpoint(item.Domain),
+						notPlatformEndpoint(item.URL), notPlatformEndpoint(svcIP),
 						insertAssetsScopeReason(typ, id, t.ownerNode))
 					if taskID > 0 && !t.coverageDisabled {
 						frontierAssetIDs = append(frontierAssetIDs, id)
@@ -613,10 +613,6 @@ func (t *ToolSet) addTaskScope() actool.CoreTool {
 			var added []map[string]any
 			errs := map[string]string{}
 			for i, e := range items {
-				if isSandboxProxy(t.taskID, e.Value) {
-					errs[strconv.Itoa(i)] = e.Value + " is this task's own sandbox egress proxy, not a target"
-					continue
-				}
 				if isADBEndpoint(e.Value) {
 					errs[strconv.Itoa(i)] = e.Value + " is a configured ADB platform endpoint, not a target"
 					continue

@@ -806,66 +806,6 @@ func TestMajor24ResolveVerifyReplayTargetGateFailClosed(t *testing.T) {
 // Regression test for CodeRabbit Major #25:
 // Pinned-IP block rules (including fuzzy_ip) must run BEFORE opening a sandbox
 // tunnel even when Target Gate is disabled.
-func TestMajor25SandboxTunnelEnforcesPinnedIPBlockRules(t *testing.T) {
-	t.Parallel()
-	pol, err := sandbox.NewEgressPolicy("1", []string{"localhost"}, []string{"127.0.0.1/32"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// fuzzy_ip is a substring match on the resolved IP address ("127.0.0.").
-	fuzzyRule := []db.AssetInterceptRule{{Enabled: true, Kind: "fuzzy_ip", Pattern: "127.0.0."}}
-	checkBlock := func(_ context.Context, origHost string, port int, scheme, targetURL, pinnedIP string) error {
-		if pinnedIP != "" && probeTargetRuleBlocked(fuzzyRule, origHost, port, pinnedIP, scheme) {
-			return errVerifyReplayBlocked
-		}
-		return nil
-	}
-
-	var tunnelCalls atomic.Int32
-	fakeTunnel := func(_ context.Context, _, _, _, _ string) (net.Conn, error) {
-		tunnelCalls.Add(1)
-		c1, c2 := net.Pipe()
-		_ = c2.Close()
-		return c1, nil
-	}
-
-	// Tunnel path with targetGateEnabled=false and fuzzy_ip blocking 127.0.0.1
-	// for an in-scope hostname ("localhost"): MUST block before fakeTunnel is ever called!
-	blockedDial := newVerifyReplayDialer(pol, checkBlock, false, nil, fakeTunnel, true)
-	bundle := &evidence.PoCBundle{
-		Schema:       evidence.PoCBundleSchema,
-		FindingID:    425,
-		Completeness: evidence.PoCCompletenessExecutable,
-		Steps: []evidence.PoCStep{{
-			Index: 0, Role: "proof", Method: "GET", Scheme: "http", Host: "localhost", Port: 8080,
-			Path: "/test", RawTarget: "http://localhost:8080/test",
-			Expected: evidence.PoCAssertion{StatusCode: 200},
-		}},
-	}
-	if _, code, _ := executeVerifyReplay(t.Context(), bundle, verifyReplayRequest{TimeoutSeconds: 5}, blockedDial, nil); code != http.StatusForbidden {
-		t.Fatalf("#25 fuzzy_ip block on sandbox tunnel expected 403, got %d", code)
-	}
-	if tunnelCalls.Load() != 0 {
-		t.Fatalf("#25 sandbox tunnel was dialed %d time(s) despite pinned-IP block rule", tunnelCalls.Load())
-	}
-
-	// When pinned IP is NOT blocked, sandbox tunnel IS invoked with pinnedIP == "127.0.0.1".
-	var gotPinned string
-	allowCheck := func(context.Context, string, int, string, string, string) error { return nil }
-	captureTunnel := func(_ context.Context, _, _, _, pinnedIP string) (net.Conn, error) {
-		tunnelCalls.Add(1)
-		gotPinned = pinnedIP
-		return nil, io.EOF
-	}
-	allowedDial := newVerifyReplayDialer(pol, allowCheck, false, nil, captureTunnel, true)
-	_, _ = allowedDial(t.Context(), "tcp", "127.0.0.1:8080")
-	if tunnelCalls.Load() != 1 || gotPinned != "127.0.0.1" {
-		t.Fatalf("#25 allowed sandbox tunnel expected 1 call with pinned 127.0.0.1, got calls=%d pinned=%q", tunnelCalls.Load(), gotPinned)
-	}
-}
-
-// Regression tests for CodeRabbit R2 Minors #37, #38, and #39.
 func TestR2Minors37_38_39BlockRuleExactURLPartialTrafficAndMultiIdentityOverride(t *testing.T) {
 	t.Parallel()
 

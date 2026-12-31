@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/egress"
 	"github.com/Autumn-27/artex/intercept"
@@ -138,38 +137,6 @@ func TestNativeHTTPReceiptRealSends(t *testing.T) {
 
 // The observer must see only responses that passed the required sandbox
 // transport. A task may allow the target but still forbid the recorder proxy.
-func TestNativeHTTPReceiptRequiredSandbox(t *testing.T) {
-	sandboxRequired(t)
-	previous := egress.CurrentProfile()
-	egress.SetProfile(egress.Profile{Name: "off"})
-	t.Cleanup(func() { egress.SetProfile(previous) })
-	s := newNativeReceiptTestServer(t)
-	target, hits := canaryServer(t, "127.0.0.2", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("X-Request-ID", "sandbox-allowed")
-	})
-	var activities []db.Activity
-	base := nativeReceiptTestContext("42", func(a db.Activity) { activities = append(activities, a) })
-	spec := httpExec{URL: target.URL + "/receipt", UseRecordingProxy: true}
-	allowed := agent.WithSandboxRunInfo(base, agent.SandboxRunInfo{
-		TaskID: "42", ScopeCIDRs: []string{"127.0.0.1/32", "127.0.0.2/32"},
-	})
-	runAssessmentHTTPTool(t, s, allowed, spec)
-	if hits.Load() != 1 || len(activities) != 1 ||
-		!strings.Contains(string(activities[0].Metadata), receiptDigest("sandbox-allowed")) {
-		t.Fatalf("allowed sandbox request: hits=%d activities=%+v", hits.Load(), activities)
-	}
-
-	proxyDenied := agent.WithSandboxRunInfo(base, agent.SandboxRunInfo{
-		TaskID: "42", ScopeCIDRs: []string{"127.0.0.2/32"},
-	})
-	result, err := s.runHTTPTool(proxyDenied, "assessment_label_test", execJSON(t, spec), nil, nil)
-	if err != nil || !result.IsError || !strings.Contains(result.Flatten(), "egress denied") {
-		t.Fatalf("proxy denial: result=%s err=%v", result.Flatten(), err)
-	}
-	if hits.Load() != 1 || len(activities) != 1 {
-		t.Fatalf("denied sandbox request: hits=%d activities=%+v", hits.Load(), activities)
-	}
-}
 
 func TestNativeHTTPReceiptRequiresTaskAndRecorder(t *testing.T) {
 	previous := egress.CurrentProfile()

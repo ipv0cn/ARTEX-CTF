@@ -3,10 +3,8 @@ package server
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,7 +31,6 @@ import (
 	"github.com/Autumn-27/artex/egress"
 	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/sandbox"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
@@ -888,6 +885,9 @@ func (c *customTool) eligible(agentKey string, noSandbox bool) bool {
 // shell-kind tools are environment hints only — they surface in the Bash tool
 // description via ToolResolve and do NOT create callable tool entries here.
 func (s *Server) customTools() ([]actool.CoreTool, error) {
+	if s == nil || s.m == nil || s.m.pg == nil {
+		return nil, nil
+	}
 	rows, err := s.m.pg.ListCustomTools()
 	if err != nil {
 		return nil, err
@@ -1007,27 +1007,7 @@ func (s *Server) runCommandTool(ctx context.Context, key string, execRaw json.Ra
 	}
 	var res actool.Result
 	var err error
-	if agent.SandboxRequired() {
-		workDir := ""
-		var env []string
-		if tc != nil {
-			workDir = tc.WorkingDir
-			env = tc.Env
-		}
-		sresp, serr := agent.ExecInSandbox(ctx, []string{"bash", "-c", cmd}, workDir, spec.TimeoutMs, env)
-		if serr != nil {
-			res = actool.Errorf(fmt.Sprintf("sandbox command tool failed (ARTEX_SANDBOX=required, no local fallback): %v", serr))
-		} else {
-			out := agent.FormatSandboxOutput(sresp.Stdout, sresp.Stderr)
-			if sresp.ExitCode != 0 || sresp.TimedOut {
-				res = actool.Errorf(fmt.Sprintf("%s\n\n[exit code %d]", actool.Capture(tc, out), sresp.ExitCode))
-			} else {
-				res = actool.Text(actool.Capture(tc, out))
-			}
-		}
-	} else {
-		res, err = actool.NewBash().Call(ctx, bashIn, tc)
-	}
+	res, err = actool.NewBash().Call(ctx, bashIn, tc)
 	if err == nil && !res.IsError {
 		intercept.RecordStatefulReadOnly(ctx, key, nil, cmd, "")
 	}
@@ -1079,21 +1059,7 @@ func (s *Server) runScriptTool(ctx context.Context, key string, execRaw json.Raw
 	}
 	var body string
 	var err error
-	if agent.SandboxRequired() {
-		// Stage script code and params JSON as temporary workspace files (via os.OpenRoot
-		// to block symlink escape) so large scripts/params never hit argv E2BIG.
-		sresp, serr := execScriptInSandbox(ctx, key, spec.Code, rawParams, workDir, spec.TimeoutMs, sessionEnv)
-		if serr != nil {
-			err = fmt.Errorf("sandbox script tool failed (ARTEX_SANDBOX=required, no local fallback): %w", serr)
-		} else {
-			body = formatSandboxScriptOutput(sresp)
-			if sresp.ExitCode != 0 || sresp.TimedOut {
-				err = fmt.Errorf("[exit code %d]", sresp.ExitCode)
-			}
-		}
-	} else {
-		body, err = execPython(ctx, interp, key, spec.Code, params, workDir, sessionEnv, timeoutOr(spec.TimeoutMs, 120000), s.execPriv)
-	}
+	body, err = execPython(ctx, interp, key, spec.Code, params, workDir, sessionEnv, timeoutOr(spec.TimeoutMs, 120000), s.execPriv)
 	if err != nil {
 		msg := err.Error()
 		if strings.TrimSpace(body) != "" {
@@ -1103,14 +1069,6 @@ func (s *Server) runScriptTool(ctx context.Context, key string, execRaw json.Raw
 	}
 	intercept.RecordStatefulReadOnly(ctx, key, rawParams, spec.Code, "")
 	return actool.Text(actool.Capture(tc, body)), nil
-}
-
-// formatSandboxScriptOutput is a sandboxed script tool's output before the
-// caller's single actool.Capture: the worker's own policy diagnostics first (a
-// script that prints a lot must not hide the warning), then the script's output.
-// Capturing here too would spill the same output twice.
-func formatSandboxScriptOutput(resp sandbox.ExecResponse) string {
-	return agent.FormatSandboxOutput(resp.Stdout, resp.Stderr)
 }
 
 // execPython writes the code to a temp .py under workDir/.tools, runs it via interp
@@ -1211,36 +1169,6 @@ func (s *Server) runHTTPTool(ctx context.Context, key string, execRaw json.RawMe
 	if strings.TrimSpace(spec.Proxy) != "" && toolProxy.url == "" {
 		return actool.Errorf("invalid custom HTTP tool proxy URL"), nil
 	}
-	// ARTEX_SANDBOX=required: the request leaves from the panel process, not from
-	// the task's worker container and its egress proxy. The task's egress policy,
-	// the one WebFetch enforces, applies here to the URL, to every redirect hop
-	// and to every connection (see sandboxHTTPTransport); a refusal is final,
-	// there is no direct fallback.
-	var sbPolicy *sandbox.EgressPolicy
-	var policyFn func(context.Context) *sandbox.EgressPolicy
-	if agent.SandboxRequired() {
-		policyFn = func(callCtx context.Context) *sandbox.EgressPolicy {
-			if _, ok := agent.SandboxRunInfoFromContext(callCtx); ok {
-				return agent.SandboxEgressPolicy(callCtx)
-			}
-			return agent.SandboxEgressPolicy(ctx)
-		}
-		sbPolicy = policyFn(ctx)
-		if err := sbPolicy.CheckURL(ctx, rawURL); err != nil {
-			return actool.Errorf("sandbox http tool blocked: " + err.Error()), nil
-		}
-		// With the gate on, the tool's own proxy is a target too (below). It
-		// must be in the egress scope first, so a proxy the sandbox would refuse
-		// at the dial opens no approval request. CheckURL reads the host and
-		// accepts web schemes only, so a socks5 proxy is checked as http.
-		if proxy := toolProxy.own; proxy != "" && intercept.GateOn(ctx) {
-			if u, err := url.Parse(gateProxyURL(proxy)); err == nil && u.Host != "" {
-				if err := sbPolicy.CheckURL(ctx, "http://"+u.Host+"/"); err != nil {
-					return actool.Errorf("sandbox http tool blocked: tool proxy: " + err.Error()), nil
-				}
-			}
-		}
-	}
 	// The hook saw the parameters, not the URL they render (nor a URL written in
 	// the template): the target gate reads the rendered URL here, before the
 	// tool's own timeout starts, so a wait for an approval does not consume it.
@@ -1262,7 +1190,7 @@ func (s *Server) runHTTPTool(ctx context.Context, key string, execRaw json.RawMe
 		}
 	}
 	var proxyGuard *customToolProxyGuard
-	if toolProxy.own != "" && !agent.SandboxRequired() && !intercept.GateOn(ctx) {
+	if toolProxy.own != "" && !intercept.GateOn(ctx) {
 		_, scoped := intercept.TargetScopeFromContext(ctx)
 		proxyGuard = newCustomToolProxyGuard(s, scoped)
 		if _, err := proxyGuard.validateProxyURL(ctx, toolProxy.own); err != nil {
@@ -1296,9 +1224,6 @@ func (s *Server) runHTTPTool(ctx context.Context, key string, execRaw json.RawMe
 	if intercept.ApplyAssessmentUserAgent(req) {
 		client.CheckRedirect = assessmentRedirectCheck(client.CheckRedirect)
 	}
-	if sbPolicy != nil {
-		client.CheckRedirect = sandboxRedirectCheck(policyFn, client.CheckRedirect)
-	}
 	if secretOrigin != "" {
 		client.CheckRedirect = secretOriginRedirectCheck(secretOrigin, client.CheckRedirect)
 	}
@@ -1330,29 +1255,7 @@ func (s *Server) runHTTPTool(ctx context.Context, key string, execRaw json.RawMe
 	if httpToolTransportHook != nil {
 		httpToolTransportHook()
 	}
-	if sbPolicy != nil {
-		// The gate is not read here: in a call with a target scope the tool's
-		// own proxy is always dialled through the pinned dialer, which reads the
-		// gate at the dial and, with the gate off there, dials the address the
-		// sandbox allowed. A gate switched off now and back on before the
-		// connection cannot leave the proxy dialled without it.
-		var proxyDial func(ctx context.Context, network, addr, at string) (net.Conn, error)
-		if _, scoped := intercept.TargetScopeFromContext(ctx); scoped && toolProxy.own != "" {
-			proxyDial = intercept.PinnedDialerDirectAt(key)
-		}
-		// Through the recording proxy (use_recording_proxy with capture on)
-		// the transport dials the proxy, not the target: that hop is opened
-		// without the egress check. The tool's own proxy stays a checked hop.
-		hop := ""
-		if toolProxy.own == "" {
-			hopTarget := toolProxy.rawURL
-			if hopTarget == "" {
-				hopTarget = toolProxy.url
-			}
-			hop = agent.SandboxProxyHop(hopTarget)
-		}
-		tr = sandboxHTTPTransportVia(tr, policyFn, hop, proxyDial)
-	} else if tr != nil && toolProxy.own == "" && toolProxy.caFile != "" && hasRedaction {
+	if tr != nil && toolProxy.own == "" && toolProxy.caFile != "" && hasRedaction {
 		// Non-sandbox secret-bearing requests through the recording proxy pin
 		// each connection via PinUpstream so traffic.WithCustomToolRedaction
 		// masks stored header/body secrets before persistence without altering
@@ -1595,7 +1498,7 @@ func maskURLQuerySecrets(raw string) string {
 // CustomToolProxyAllowlistEnv is an opt-in comma-separated allowlist of exact
 // host:port entries (for example "127.0.0.1:8080,proxy.internal:3128") that
 // custom HTTP tool exec.proxy may target on loopback or private addresses when
-// TargetGate and ARTEX_SANDBOX=required are not governing the call. Cloud
+// TargetGate is not governing the call. Cloud
 // metadata, link-local, unspecified, multicast, and reserved addresses remain
 // blocked even when listed.
 const CustomToolProxyAllowlistEnv = "ARTEX_CUSTOM_TOOL_PROXY_ALLOWLIST"
@@ -1907,77 +1810,6 @@ func assessmentRedirectCheck(check func(*http.Request, []*http.Request) error) f
 	}
 }
 
-// sandboxRedirectCheck refuses a redirect hop to a URL the task's egress policy
-// does not allow, before check runs: the call fails instead of following it.
-// The policy is resolved on every hop, so an approval or a revocation that lands
-// while the call is in flight applies to the redirect it governs.
-func sandboxRedirectCheck(policy func(context.Context) *sandbox.EgressPolicy, check func(*http.Request, []*http.Request) error) func(*http.Request, []*http.Request) error {
-	return func(req *http.Request, via []*http.Request) error {
-		pol := policy(req.Context())
-		if pol == nil {
-			return errors.New("sandbox http tool blocked redirect: missing task egress policy")
-		}
-		if err := pol.CheckURL(req.Context(), req.URL.String()); err != nil {
-			return fmt.Errorf("sandbox http tool blocked redirect: %w", err)
-		}
-		return check(req, via)
-	}
-}
-
-// sandboxHTTPTransport makes every connection of an http tool call go through
-// the WebFetch sandbox dialer, which checks the host against the policy and
-// dials only the IP it resolved and allowed. tr is httpToolTransport's result:
-// with a proxy, the proxy is the connection checked; a direct call drops the
-// environment proxy so the dialer sees the target, and keeps the pinned dialer
-// of a gated scope underneath. Keep-alive is off on every one of them, proxy or
-// not: no connection outlives the call it was checked for. The policy is
-// resolved on every dial, like the redirect check, so a scope change while the
-// call is in flight is enforced on the next connection.
-//
-// proxyDial is set for the tool's own proxy in a call with a target scope,
-// whatever the gate state when the transport is built
-// (intercept.PinnedDialerDirectAt): it opens each connection in place of tr's
-// dialer, given the proxy name and the address the sandbox dialer allowed. It
-// reads the gate at the dial: gate off, it dials that address; gate on, the
-// gate decides on the name as outside required mode. Under a pin, a grant or a
-// stored exemption the proxy is dialled at that address only when it is one
-// the decision compared, so a name that answers another in-scope address after
-// the approval is not dialled. A derived exemption does not compare: it dials
-// the address the sandbox dialer allowed.
-func sandboxHTTPTransport(tr *http.Transport, policy func(context.Context) *sandbox.EgressPolicy, proxyDial func(ctx context.Context, network, addr, at string) (net.Conn, error)) *http.Transport {
-	return sandboxHTTPTransportVia(tr, policy, "", proxyDial)
-}
-
-// sandboxHTTPTransportVia is sandboxHTTPTransport for a transport whose proxy
-// is the recording proxy at hop (agent.SandboxProxyHop): the connection to
-// exactly hop is not checked against the policy, every other one is.
-func sandboxHTTPTransportVia(tr *http.Transport, policy func(context.Context) *sandbox.EgressPolicy, hop string, proxyDial func(ctx context.Context, network, addr, at string) (net.Conn, error)) *http.Transport {
-	if tr == nil {
-		base, ok := http.DefaultTransport.(*http.Transport)
-		if !ok {
-			base = &http.Transport{}
-		}
-		tr = base.Clone()
-		tr.Proxy = nil
-	}
-	tr.DisableKeepAlives = true
-	baseDial := tr.DialContext
-	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		pol := policy(ctx)
-		if pol == nil {
-			return nil, errors.New("sandbox http tool blocked: missing task egress policy")
-		}
-		dial := baseDial
-		if proxyDial != nil {
-			dial = func(ctx context.Context, network, at string) (net.Conn, error) {
-				return proxyDial(ctx, network, addr, at)
-			}
-		}
-		return agent.SandboxScopeDialContextVia("http tool", pol, hop, dial)(ctx, network, addr)
-	}
-	return tr
-}
-
 // httpToolTransport is the transport of one http tool call, or nil
 // (http.DefaultTransport). A call through a proxy keeps httpProxyTransport: it
 // dials the proxy, which makes the connection to the target. A direct call in
@@ -1993,14 +1825,14 @@ func (s *Server) httpToolTransport(ctx context.Context, key string, proxy httpTo
 
 func (s *Server) httpToolTransportWithGuard(ctx context.Context, key string, proxy httpToolProxy, proxyGuard *customToolProxyGuard) (*http.Transport, bool) {
 	if tr, recorder := s.httpProxyTransport(proxy); tr != nil {
-		if proxy.own != "" && !agent.SandboxRequired() {
+		if proxy.own != "" {
 			if intercept.GateOn(ctx) {
 				// The proxy hop is direct: the dial resolves and pins its addresses,
 				// so a proxy name that later answers another address is refused.
 				tr.DialContext = intercept.PinnedDialerDirect(key)
 				tr.DisableKeepAlives = true
 			} else {
-				// Outside TargetGate and ARTEX_SANDBOX=required, guard the tool's own
+				// Outside TargetGate, guard the tool's own
 				// proxy dial: unscoped calls (including /api/tools/custom/test) enforce
 				// strict public-only unless allowlisted; task-scoped gate-off calls
 				// still hard-block cloud metadata, link-local, unspecified, and
@@ -2230,57 +2062,4 @@ func scalarStr(v any) (string, bool) {
 	default:
 		return "", false
 	}
-}
-
-// execScriptInSandbox stages a custom Python script and its JSON parameters into
-// symlink-confined temporary files inside the task workspace and invokes python3
-// with a short fixed-length argv (preventing E2BIG on large scripts or inputs).
-func execScriptInSandbox(ctx context.Context, key, code string, rawParams []byte, workDir string, timeoutMS int, sessionEnv []string) (sandbox.ExecResponse, error) {
-	info, ok := agent.SandboxRunInfoFromContext(ctx)
-	baseDir := info.TaskDir
-	if !ok || strings.TrimSpace(baseDir) == "" {
-		baseDir = workDir
-	}
-	if strings.TrimSpace(baseDir) == "" {
-		return sandbox.ExecResponse{}, errors.New("sandbox script tool: missing task workspace directory")
-	}
-	if err := os.MkdirAll(baseDir, 0o775); err != nil {
-		return sandbox.ExecResponse{}, fmt.Errorf("sandbox script tool: mkdir workspace: %w", err)
-	}
-	root, err := os.OpenRoot(baseDir)
-	if err != nil {
-		return sandbox.ExecResponse{}, fmt.Errorf("sandbox script tool: open workspace root: %w", err)
-	}
-	defer root.Close()
-
-	var nonce [8]byte
-	_, _ = rand.Read(nonce[:])
-	tag := hex.EncodeToString(nonce[:])
-	scriptName := ".artex-tool-" + tag + ".py"
-	paramsName := ".artex-tool-" + tag + ".json"
-
-	writeFile := func(name string, data []byte) error {
-		f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
-		if err != nil {
-			return err
-		}
-		_, werr := f.Write(data)
-		cerr := f.Close()
-		if werr != nil {
-			return werr
-		}
-		return cerr
-	}
-	if err := writeFile(scriptName, []byte(code)); err != nil {
-		return sandbox.ExecResponse{}, fmt.Errorf("sandbox script tool: stage script: %w", err)
-	}
-	defer root.Remove(scriptName)
-	if err := writeFile(paramsName, rawParams); err != nil {
-		return sandbox.ExecResponse{}, fmt.Errorf("sandbox script tool: stage params: %w", err)
-	}
-	defer root.Remove(paramsName)
-
-	wrapper := "import sys; p, s = sys.argv[1], sys.argv[2]; sys.stdin = open(p, 'r', encoding='utf-8'); code = open(s, 'r', encoding='utf-8').read(); exec(compile(code, '<custom-tool>', 'exec'), {'__name__': '__main__'})"
-	argv := []string{"python3", "-P", "-c", wrapper, "/workspace/" + paramsName, "/workspace/" + scriptName}
-	return agent.ExecInSandbox(ctx, argv, workDir, timeoutMS, sessionEnv)
 }

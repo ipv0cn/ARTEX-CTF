@@ -17,7 +17,6 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/sandbox"
 	"github.com/Autumn-27/norma/harness"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -99,9 +98,6 @@ func retryableWorkerModelError(reason harness.TerminalReason, err error) bool {
 type Engine struct {
 	statefulGuardOnce sync.Once
 	statefulGuard     *intercept.StatefulTargetGuard
-	sandboxClient     SandboxClient
-	sandboxMode       string
-	sandboxDataDir    string
 	m                 *Manager
 	debounce          time.Duration
 	idlePoll          time.Duration // see workerIdlePoll
@@ -247,42 +243,6 @@ func (e *Engine) nextPlannerRound(taskID string) int {
 	return n
 }
 
-// SetSandbox configures the runner client and mode used by the engine.
-func (e *Engine) SetSandbox(client SandboxClient, mode, dataDir string) {
-	e.sandboxClient = client
-	e.sandboxMode = mode
-	e.sandboxDataDir = dataDir
-}
-
-func (e *Engine) killSandboxTask(taskID string) error {
-	return e.killSandboxTaskContext(context.Background(), taskID)
-}
-
-func (e *Engine) killSandboxTaskContext(ctx context.Context, taskID string) error {
-	if e.sandboxMode != sandbox.ModeRequired {
-		return nil
-	}
-	if e.sandboxClient == nil {
-		return sandbox.ErrRunnerUnavailable
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	kctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	resp, err := e.sandboxClient.Kill(kctx, taskID)
-	if errors.Is(err, sandbox.ErrNotFound) {
-		return confirmMissingSandbox(kctx, e.m, e.sandboxClient, taskID)
-	}
-	if err == nil && !resp.Killed {
-		err = errors.New("runner did not confirm task cleanup")
-	}
-	if err != nil {
-		log.Printf("[sandbox] kill task %s: %v", taskID, err)
-	}
-	return err
-}
-
 func (e *Engine) withBashLoopHooks(ctx context.Context) context.Context {
 	if e == nil || e.m == nil || e.m.traffic == nil {
 		return ctx
@@ -295,31 +255,7 @@ func (e *Engine) withBashLoopHooks(ctx context.Context) context.Context {
 }
 
 func (e *Engine) withTaskSandbox(ctx context.Context, taskID string) context.Context {
-	ctx = e.withBashLoopHooks(ctx)
-	if e.sandboxMode != sandbox.ModeRequired {
-		return ctx
-	}
-	var pg *db.DB
-	if e.m != nil {
-		pg = e.m.pg
-	}
-	info := taskSandboxRunInfo(pg, e.sandboxDataDir, taskID)
-	if e.m != nil {
-		if t, ok := e.m.Task(taskID); ok {
-			info.WorkerMemoryProfile = sandbox.WorkerMemoryProfile(t.WorkerMemoryProfile)
-		}
-	}
-	if e.m != nil && e.m.interceptor != nil {
-		info.ReviewPathAccess = e.m.interceptor.Judge
-		info.PathAccessReviewCurrent = e.m.interceptor.JudgeConfigCurrentTx
-	}
-	if pg != nil {
-		info.ResolveScope = func() ([]string, []string) {
-			fresh := taskSandboxRunInfo(pg, e.sandboxDataDir, taskID)
-			return fresh.ScopeDomains, fresh.ScopeCIDRs
-		}
-	}
-	return agent.WithSandboxRunInfo(ctx, info)
+	return e.withBashLoopHooks(ctx)
 }
 
 // Pause stops a task: marks it paused AND cancels any in-flight planner/worker run
@@ -359,9 +295,6 @@ func (e *Engine) holdExecution(taskID string, cause error) {
 
 func (e *Engine) pause(taskID string, cause error) error {
 	e.holdExecution(taskID, cause)
-	if e.sandboxMode == sandbox.ModeRequired {
-		return e.killSandboxTask(taskID)
-	}
 	return e.killLocalTask(taskID)
 }
 
@@ -378,11 +311,7 @@ func (e *Engine) BeginDelete(taskID string) bool {
 	e.paused.Store(taskID, true)
 	e.deleteMu.Unlock()
 	e.cancelExec(taskID, agent.AbortTaskDeleted)
-	if e.sandboxMode == sandbox.ModeRequired {
-		e.killSandboxTask(taskID)
-	} else {
-		e.killLocalTask(taskID)
-	}
+	e.killLocalTask(taskID)
 	return true
 }
 
@@ -498,7 +427,6 @@ func (e *Engine) StopTask(taskID string) {
 	e.deleteMu.Unlock()
 
 	e.cancelExec(taskID, agent.AbortTaskDeleted)
-	e.killSandboxTask(taskID)
 	e.runtimeMu.Lock()
 	rt := e.runtimes[taskID]
 	if rt != nil {
@@ -1380,7 +1308,7 @@ func (e *Engine) Run(ctx context.Context, t *Task) bool {
 		t.Notify()
 		return true
 	}
-	if err := e.sandboxReadiness(ctx).check(t.WorkerMemoryProfile); err != nil {
+	if err := (sandboxReadiness{}).check(t.WorkerMemoryProfile); err != nil {
 		log.Printf("[sandbox] refusing to start task %s: %v", t.ID, err)
 		return false
 	}
@@ -1388,18 +1316,12 @@ func (e *Engine) Run(ctx context.Context, t *Task) bool {
 }
 
 func (e *Engine) sandboxReadiness(ctx context.Context) sandboxReadiness {
-	return probeSandbox(ctx, e.sandboxMode, e.sandboxClient)
+	return sandboxReadiness{}
 }
 
 // runAdmitted uses the health decision made before the scheduler committed
 // the admission. A second probe here could lose the task's FIFO position.
 func (e *Engine) runAdmitted(ctx context.Context, t *Task) bool {
-	if e.sandboxMode == sandbox.ModeOff && t.Store != nil {
-		_, _ = t.Store.AppendActivity(db.Activity{
-			Kind:    "system",
-			Summary: "sandbox=off: task running without container sandbox (ARTEX_SANDBOX=off)",
-		})
-	}
 	workers := e.m.Workers()
 	e.deleteMu.RLock()
 	if e.IsDeleting(t.ID) {
@@ -1416,20 +1338,6 @@ func (e *Engine) runAdmitted(ctx context.Context, t *Task) bool {
 	if rt == nil {
 		e.started.Delete(t.ID)
 		return false
-	}
-	// Loud, not silent (#830): a chat-spawned task can carry scope rows that
-	// grant no egress (agent-stamped scope rows stay unapproved), leaving
-	// the proxy allowlist empty so every connection 403s with no hint why.
-	// Checked only once the task really starts: Run is called again on a task
-	// that is already running (resume, intent rerun, follow-ups), and each of
-	// those calls must not append another warning.
-	if e.sandboxMode == sandbox.ModeRequired && e.m != nil && t.Store != nil {
-		if tid, perr := strconv.ParseInt(t.ID, 10, 64); perr == nil {
-			if msg := emptyEgressScopeWarning(e.m.pg, tid, taskSandboxRunInfo(e.m.pg, e.sandboxDataDir, t.ID)); msg != "" {
-				log.Printf("[sandbox] task %s: %s", t.ID, msg)
-				_, _ = t.Store.AppendActivity(db.Activity{Kind: "system", IsError: true, Summary: msg})
-			}
-		}
 	}
 	e.touch(t.ID)
 	runTaskRoutine(rt, func(loopCtx context.Context) { e.plannerLoop(loopCtx, t) })

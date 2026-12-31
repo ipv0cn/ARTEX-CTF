@@ -36,7 +36,6 @@ func TestMCPFindingRetestListingPG(t *testing.T) {
 	if strings.TrimSpace(os.Getenv("ARTEX_PG_DSN")) == "" {
 		t.Skip("ARTEX_PG_DSN not set")
 	}
-	t.Setenv("ARTEX_SANDBOX", "")
 
 	mgr, err := server.NewManager(t.TempDir(), "")
 	if err != nil {
@@ -528,7 +527,6 @@ func TestMCPSetFindingStatusPG(t *testing.T) {
 	if strings.TrimSpace(os.Getenv("ARTEX_PG_DSN")) == "" {
 		t.Skip("ARTEX_PG_DSN not set")
 	}
-	t.Setenv("ARTEX_SANDBOX", "")
 
 	mgr, err := server.NewManager(t.TempDir(), "")
 	if err != nil {

@@ -146,17 +146,16 @@ func TestToolRAGCatalogFailureCustomToolEligibility(t *testing.T) {
 			plannerOn["zz_rag_unbound"] != nil, plannerOn["zz_rag_bound"] != nil, plannerOn["zz_rag_disabled"] != nil)
 	}
 
-	// Required sandbox mode without a task sandbox must withhold custom tools
-	// on the catalog-failure path even when enabled and bound.
-	sandboxRequired(t)
+	// Local execution exposes an enabled, bound custom tool on the
+	// catalog-failure path, with or without a task run info.
 	standalone := run(t.Context(), "worker", "on")
-	if standalone["zz_rag_bound"] != nil || standalone["zz_rag_disabled"] != nil || standalone["zz_rag_unbound"] != nil {
-		t.Errorf("standalone required-sandbox catalog failure exposed custom tools: bound=%t, disabled=%t, unbound=%t",
+	if standalone["zz_rag_bound"] == nil || standalone["zz_rag_disabled"] != nil || standalone["zz_rag_unbound"] != nil {
+		t.Errorf("standalone catalog failure custom tools: bound=%t, disabled=%t, unbound=%t, want true, false, false",
 			standalone["zz_rag_bound"] != nil, standalone["zz_rag_disabled"] != nil, standalone["zz_rag_unbound"] != nil)
 	}
 	sandboxed := run(agent.WithSandboxRunInfo(t.Context(), agent.SandboxRunInfo{TaskID: "2254"}), "worker", "on")
 	if sandboxed["zz_rag_bound"] == nil || sandboxed["zz_rag_disabled"] != nil || sandboxed["zz_rag_unbound"] != nil {
-		t.Errorf("sandboxed required-sandbox catalog failure: bound=%t, disabled=%t, unbound=%t, want true, false, false",
+		t.Errorf("task-context catalog failure: bound=%t, disabled=%t, unbound=%t, want true, false, false",
 			sandboxed["zz_rag_bound"] != nil, sandboxed["zz_rag_disabled"] != nil, sandboxed["zz_rag_unbound"] != nil)
 	}
 }

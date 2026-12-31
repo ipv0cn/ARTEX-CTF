@@ -3,8 +3,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"iter"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,14 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/mcphttp"
-	"github.com/Autumn-27/artex/sandbox"
 )
 
 // gatedMCP is a local MCP server over HTTP that counts what it is asked for.
@@ -650,56 +646,6 @@ func TestLazyMCPLeavesOtherServersAlone(t *testing.T) {
 
 // In required sandbox mode the runner is asked for the tools only when the skill
 // is used, and with the identity of the task.
-func TestGatedMCPInTaskSandbox(t *testing.T) {
-	f := newLazyFixture(t)
-	runner := &testTaskMCPRunner{}
-	old := agent.CurrentSandboxExecutor()
-	agent.SetSandboxExecutor(&agent.SandboxExecutor{Mode: sandbox.ModeRequired, Runner: runner})
-	t.Cleanup(func() { agent.SetSandboxExecutor(old) })
-	f.server(t, db.MCPServer{Name: "fixture", Transport: "stdio"}, "mcp__fixture__read")
-	f.skill(t, "lazy-sandbox", "fixture")
-	r := startLazyRun(agent.WithSandboxRunInfo(t.Context(), agent.SandboxRunInfo{TaskID: "17"}), "worker")
-	defer r.end()
-	if len(runner.requests) != 0 {
-		t.Fatalf("requests at the start: %+v", runner.requests)
-	}
-	if out := r.use(t, "lazy-sandbox"); !strings.Contains(out, "mcp__fixture__read") {
-		t.Fatalf("skill result: %q", out)
-	}
-	if len(runner.requests) != 1 || runner.requests[0].Method != "list" || runner.task != "17" {
-		t.Fatalf("task %q, requests %+v", runner.task, runner.requests)
-	}
-}
-
-// toolScriptProvider is a model that makes the given tool calls, one per turn.
-type toolScriptProvider struct {
-	calls [][2]string // tool, input
-	turn  atomic.Int64
-}
-
-func (p *toolScriptProvider) Stream(context.Context, llm.CompletionRequest) iter.Seq2[llm.StreamEvent, error] {
-	events := []llm.StreamEvent{{Type: llm.SETextDelta, Text: "done"}, {Type: llm.SEMessageDelta, StopReason: "end_turn"}}
-	if n := int(p.turn.Add(1)); n <= len(p.calls) {
-		events = []llm.StreamEvent{
-			{Type: llm.SEToolUseStart, ToolID: fmt.Sprintf("call-%d", n), ToolName: p.calls[n-1][0]},
-			{Type: llm.SEToolInputJSON, Text: p.calls[n-1][1]},
-			{Type: llm.SEMessageDelta, StopReason: "tool_use"},
-		}
-	}
-	return func(yield func(llm.StreamEvent, error) bool) {
-		for _, event := range events {
-			if !yield(event, nil) {
-				return
-			}
-		}
-	}
-}
-
-func (p *toolScriptProvider) Complete(ctx context.Context, req llm.CompletionRequest) (llm.Message, string, llm.Usage, error) {
-	return accumulateStreamForTest(ctx, p.Stream, req)
-}
-
-// The same through the real planner round and worker run.
 func TestGatedMCPInPlannerRoundAndWorkerRun(t *testing.T) {
 	s, _, _ := trafficEvidenceServer(t)
 	f := &lazyFixture{pg: s.m.pg, skillDir: t.TempDir()}

@@ -465,17 +465,13 @@ type pinnedBlockCheckFunc func(ctx context.Context, origHost string, port int, s
 
 // newVerifyReplayDialer wraps egress policy resolution, pinned-IP block-rule
 // enforcement (including fuzzy_ip/exact_url/fuzzy_url), Target Gate checks, and
-// either direct dialing (via SandboxScopeDialContext) or authenticated sandbox
-// tunnel dialing (via SandboxTaskDialPinned). Crucially, pinned-IP block rules
-// run BEFORE opening either a direct socket or a sandbox tunnel even when Target
-// Gate is disabled.
+// direct dialing (via SandboxScopeDialContext). Crucially, pinned-IP block rules
+// run BEFORE opening a socket even when Target Gate is disabled.
 func newVerifyReplayDialer(
 	pol *sandbox.EgressPolicy,
 	checkPinnedBlock pinnedBlockCheckFunc,
 	targetGateEnabled bool,
 	routeDial func(ctx context.Context, network, addr string) (net.Conn, error),
-	tunnelDial func(ctx context.Context, toolName, network, addr, pinnedIP string) (net.Conn, error),
-	useSandboxProxy bool,
 ) func(ctx context.Context, network, addr string) (net.Conn, error) {
 	if pol == nil {
 		return func(context.Context, string, string) (net.Conn, error) {
@@ -483,115 +479,38 @@ func newVerifyReplayDialer(
 		}
 	}
 
-	if !useSandboxProxy {
-		baseDial := func(dctx context.Context, network, pinnedAddr string) (net.Conn, error) {
-			pinnedHost, pinnedPortStr, serr := net.SplitHostPort(pinnedAddr)
-			if serr != nil {
-				return nil, fmt.Errorf("%w: invalid address", errVerifyReplayBlocked)
-			}
-			pinnedPort, serr := strconv.Atoi(pinnedPortStr)
-			if serr != nil || pinnedPort <= 0 || pinnedPort > 65535 {
-				return nil, fmt.Errorf("%w: invalid port", errVerifyReplayBlocked)
-			}
-			origHost := pinnedHost
-			scheme := probeTargetScheme("", pinnedPort)
-			targetURL := ""
-			if meta, ok := dctx.Value(verifyReplayStepMetaKey{}).(verifyReplayStepMeta); ok {
-				if meta.host != "" {
-					origHost = meta.host
-				}
-				if meta.scheme != "" {
-					scheme = meta.scheme
-				}
-				targetURL = meta.targetURL
-			}
-			if checkPinnedBlock != nil {
-				if err := checkPinnedBlock(dctx, origHost, pinnedPort, scheme, targetURL, pinnedHost); err != nil {
-					return nil, err
-				}
-			}
-			if targetGateEnabled {
-				return intercept.PinnedDialerVia("finding_verify_replay", true, routeDial)(dctx, network, pinnedAddr)
-			}
-			return routeDial(dctx, network, pinnedAddr)
+	baseDial := func(dctx context.Context, network, pinnedAddr string) (net.Conn, error) {
+		pinnedHost, pinnedPortStr, serr := net.SplitHostPort(pinnedAddr)
+		if serr != nil {
+			return nil, fmt.Errorf("%w: invalid address", errVerifyReplayBlocked)
 		}
-		return agent.SandboxScopeDialContext("finding_verify_replay", pol, baseDial)
-	}
-
-	// Sandbox tunnel path (ARTEX_SANDBOX=required): resolve & pin once via pol,
-	// enforce pinned-IP block rules BEFORE opening the tunnel, enforce Target Gate
-	// when enabled, and forward pinnedIP to artex-egress-<id>:3130.
-	return func(dctx context.Context, network, addr string) (net.Conn, error) {
-		host, portStr, err := net.SplitHostPort(addr)
-		if err != nil {
-			return nil, fmt.Errorf("%w: invalid target address", errVerifyReplayBlocked)
+		pinnedPort, serr := strconv.Atoi(pinnedPortStr)
+		if serr != nil || pinnedPort <= 0 || pinnedPort > 65535 {
+			return nil, fmt.Errorf("%w: invalid port", errVerifyReplayBlocked)
 		}
-		port, err := strconv.Atoi(portStr)
-		if err != nil || port <= 0 || port > 65535 {
-			return nil, fmt.Errorf("%w: invalid target port", errVerifyReplayBlocked)
-		}
-		scheme := probeTargetScheme("", port)
+		origHost := pinnedHost
+		scheme := probeTargetScheme("", pinnedPort)
 		targetURL := ""
 		if meta, ok := dctx.Value(verifyReplayStepMetaKey{}).(verifyReplayStepMeta); ok {
+			if meta.host != "" {
+				origHost = meta.host
+			}
 			if meta.scheme != "" {
 				scheme = meta.scheme
 			}
 			targetURL = meta.targetURL
 		}
-		targetHostPort := net.JoinHostPort(host, strconv.Itoa(port))
-
-		pinnedIP, err := pol.ResolveAndCheck(dctx, host)
-		if err != nil {
-			if errors.Is(err, sandbox.ErrEgressDNS) && !targetGateEnabled && pol.AllowsDomain(host) {
-				if checkPinnedBlock != nil {
-					if berr := checkPinnedBlock(dctx, host, port, scheme, targetURL, ""); berr != nil {
-						pol.LogDecision(host, port, "", "http", "deny", 0)
-						return nil, berr
-					}
-				}
-				return tunnelDial(dctx, "finding_verify_replay", network, targetHostPort, "")
-			}
-			ipStr := ""
-			if pinnedIP.IsValid() {
-				ipStr = pinnedIP.String()
-			}
-			decision := "deny"
-			if errors.Is(err, sandbox.ErrEgressDNS) {
-				decision = sandbox.EgressDecisionResolveFailed
-			}
-			pol.LogDecision(host, port, ipStr, "http", decision, 0)
-			return nil, fmt.Errorf("%w: %w", errVerifyReplayBlocked, err)
-		}
-
-		// Enforce pinned-IP + URL + fuzzy-IP block rules BEFORE opening the tunnel.
 		if checkPinnedBlock != nil {
-			if berr := checkPinnedBlock(dctx, host, port, scheme, targetURL, pinnedIP.String()); berr != nil {
-				pol.LogDecision(host, port, pinnedIP.String(), "http", "deny", 0)
-				return nil, berr
+			if err := checkPinnedBlock(dctx, origHost, pinnedPort, scheme, targetURL, pinnedHost); err != nil {
+				return nil, err
 			}
 		}
-
-		dctx = intercept.WithSandboxIdentity(dctx, host, pinnedIP)
-		pinnedAddr := net.JoinHostPort(pinnedIP.String(), strconv.Itoa(port))
 		if targetGateEnabled {
-			tunnelOpen := func(octx context.Context, netw, dialedAddr string) (net.Conn, error) {
-				dialHost, _, herr := net.SplitHostPort(dialedAddr)
-				if herr != nil {
-					return nil, errVerifyReplayBlocked
-				}
-				return tunnelDial(octx, "finding_verify_replay", netw, targetHostPort, dialHost)
-			}
-			conn, derr := intercept.PinnedDialerVia("finding_verify_replay", true, tunnelOpen)(dctx, network, pinnedAddr)
-			if derr != nil {
-				if _, blocked := intercept.IsTargetBlocked(derr); blocked {
-					pol.LogDecision(host, port, pinnedIP.String(), "http", "deny", 0)
-				}
-				return nil, derr
-			}
-			return conn, nil
+			return intercept.PinnedDialerVia("finding_verify_replay", true, routeDial)(dctx, network, pinnedAddr)
 		}
-		return tunnelDial(dctx, "finding_verify_replay", network, targetHostPort, pinnedIP.String())
+		return routeDial(dctx, network, pinnedAddr)
 	}
+	return agent.SandboxScopeDialContext("finding_verify_replay", pol, baseDial)
 }
 
 func (s *Server) checkVerifyReplayBlockRules(ctx context.Context, tid int64, origHost string, port int, scheme, targetURL, pinnedIP string) error {
@@ -682,8 +601,6 @@ func (s *Server) buildVerifyReplayTransport(
 		checkPinnedBlock,
 		targetGateEnabled,
 		routeDial,
-		agent.SandboxTaskDialPinned,
-		agent.SandboxTaskDialEnabled(),
 	)
 
 	preflight = func(fctx context.Context, step evidence.PoCStep, targetURL string) error {
@@ -703,12 +620,7 @@ func (s *Server) buildVerifyReplayTransport(
 		pinned, err := pol.Check(fctx, host, port, "http")
 		pinnedStr := ""
 		if err != nil {
-			// In ARTEX_SANDBOX=required mode with task-internal DNS, allow
-			// in-scope domains whose panel DNS lookup fails to proceed to
-			// SandboxTaskDial so artex-egress-<id> performs authoritative DNS.
-			if !(agent.SandboxTaskDialEnabled() && errors.Is(err, sandbox.ErrEgressDNS) && !targetGateEnabled && pol.AllowsDomain(host)) {
-				return fmt.Errorf("%w: %w", errVerifyReplayBlocked, err)
-			}
+			return fmt.Errorf("%w: %w", errVerifyReplayBlocked, err)
 		} else if pinned.IsValid() {
 			pinnedStr = pinned.String()
 		}
@@ -929,8 +841,7 @@ func isVerifyReplayBlockedError(err error) bool {
 	if err == nil {
 		return false
 	}
-	if errors.Is(err, errVerifyReplayBlocked) || errors.Is(err, sandbox.ErrEgressDenied) ||
-		errors.Is(err, sandbox.ErrRunnerUnavailable) || errors.Is(err, sandbox.ErrMissingSandboxContext) {
+	if errors.Is(err, errVerifyReplayBlocked) || errors.Is(err, sandbox.ErrEgressDenied) {
 		return true
 	}
 	_, blocked := intercept.IsTargetBlocked(err)

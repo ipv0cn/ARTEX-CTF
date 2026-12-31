@@ -112,8 +112,8 @@ type Engine struct {
 	resolv *dnsx.DNSX
 	client *http.Client
 
-	// sandboxPolicy returns the task's egress policy while the panel runs in
-	// ARTEX_SANDBOX=required mode, nil otherwise. It is set once, before jobs.
+	// sandboxPolicy, when set, returns the task's egress policy for panel-side
+	// probes; nil means the probes keep the recording-proxy path.
 	sandboxPolicy func(context.Context) *sandbox.EgressPolicy
 
 	jobs   chan job
@@ -298,9 +298,8 @@ func buildClient(proxy func() string) *http.Client {
 }
 
 // SetSandboxPolicy installs the source of the task egress policy applied to
-// panel-side HTTP probes while ARTEX_SANDBOX=required. It must return nil when
-// the sandbox is off; the probe then keeps the recording-proxy path. Set it once
-// at construction, before any job is enqueued.
+// panel-side HTTP probes. Returning nil keeps the recording-proxy path. Set it
+// once at construction, before any job is enqueued.
 func (e *Engine) SetSandboxPolicy(policy func(context.Context) *sandbox.EgressPolicy) {
 	e.sandboxPolicy = policy
 }
@@ -443,9 +442,9 @@ func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 // resolve host for the call that queued it. The lookup leaves the panel through
 // its resolver, so it takes the decisions an HTTP probe of the name takes: the
 // target gate on the scope ctx carries (intercept.LookupAllowed: no scope
-// refuses, a gated scope needs the name approved) and, while ARTEX_SANDBOX is
-// required, the task's sandbox egress scope, checked on the name before
-// anything is resolved.
+// refuses, a gated scope needs the name approved) and, when a source is
+// configured, the task's egress scope checked on the name before anything is
+// resolved.
 func (e *Engine) lookupAllowed(ctx context.Context, host string) error {
 	if err := intercept.LookupAllowed(ctx, host); err != nil {
 		return err

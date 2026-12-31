@@ -39,7 +39,7 @@ func TestSandboxedWebFetchUnapprovedHostBlocked(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	on := true
-	task, err := d.CreateTaskWithOptions("unapproved host probe", "prove a hostname the gate never approved stays blocked under ARTEX_SANDBOX=required even though the sandbox resolved and validated its address", db.TaskCreateOptions{TargetGate: &on})
+	task, err := d.CreateTaskWithOptions("unapproved host probe", "prove a hostname the gate never approved stays blocked even though the egress policy resolved and validated its address", db.TaskCreateOptions{TargetGate: &on})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,15 +311,10 @@ func TestSandboxedWebFetchBlockRuleAppliesDespiteDomainOverride(t *testing.T) {
 	}
 }
 
-// TestSandboxedWebFetchHonorsHostnamePin is a regression test for the sandbox
+// TestSandboxedWebFetchHonorsHostnamePin is a regression test for the egress
 // dialer conflating "what address do we dial" with "what identity does the
-// target gate check". Before the fix, ARTEX_SANDBOX=required mode resolved
-// the target hostname and handed PinnedDialer the resolved IP instead of the
-// hostname: an operator approval granted for the hostname (exactly how an
-// approval is granted today, by hostname) could never match a pin check that
-// only ever saw a literal IP, so a previously-approved, gated WebFetch call
-// failed under sandbox mode even though the identical call succeeds with the
-// sandbox off.
+// target gate check": an operator approval granted for the hostname must still
+// match the gate's hostname-based pin check.
 func TestSandboxedWebFetchHonorsHostnamePin(t *testing.T) {
 	requireSandboxForTest(t)
 	d := testDB(t)
@@ -332,7 +327,7 @@ func TestSandboxedWebFetchHonorsHostnamePin(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	on := true
-	task, err := d.CreateTaskWithOptions("sandboxed pin probe", "prove a hostname pin is honored under ARTEX_SANDBOX=required", db.TaskCreateOptions{TargetGate: &on})
+	task, err := d.CreateTaskWithOptions("sandboxed pin probe", "prove a hostname pin is honored by the target gate", db.TaskCreateOptions{TargetGate: &on})
 	if err != nil {
 		t.Fatal(err)
 	}

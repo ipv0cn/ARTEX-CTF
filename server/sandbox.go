@@ -7,183 +7,52 @@ import (
 	"log"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/sandbox"
 )
 
-// SandboxClient is the subset of *sandbox.Client used by the panel server & engine.
-type SandboxClient interface {
-	Health(ctx context.Context) (sandbox.HealthResponse, error)
-	Exec(ctx context.Context, taskID string, req sandbox.ExecRequest) (sandbox.ExecResponse, error)
-	CancelExec(ctx context.Context, taskID, execID string) error
-	Kill(ctx context.Context, taskID string) (sandbox.KillResponse, error)
-	Delete(ctx context.Context, taskID string) (sandbox.DeleteResponse, error)
-}
-
-// pauseTaskForSandboxFailure shares the task-control transition so runtime, UI
-// and persisted pause state agree. Deletion/terminal guards still apply.
-func (s *Server) pauseTaskForSandboxFailure(taskID string, runnerErr error) {
-	task, ok := s.m.Task(taskID)
-	if !ok {
-		return
-	}
-	if errors.Is(runnerErr, context.DeadlineExceeded) {
-		// A runner transport timeout says nothing about the task deadline:
-		// the caller skips this callback once the task context is done, so a
-		// deadline from the runner means the runner is unavailable.
-		log.Printf("[sandbox] runner transport timeout for task %s (%v): pausing task (no local fallback)", taskID, runnerErr)
-	} else {
-		log.Printf("[sandbox] runner unavailable for task %s (%v): pausing task (no local fallback)", taskID, runnerErr)
-	}
-	if _, err := s.applyTaskControlWithCause(task, "pause", agent.AbortSandboxUnavailable); err != nil {
-		log.Printf("[sandbox] task %s pause: %v", taskID, err)
-	}
-}
-
-// WithSandbox configures the panel's sandbox execution mode ("required" or "off")
-// and its artex-runner client (CONTRACT.md §6).
-func WithSandbox(client SandboxClient, mode string) Option {
-	return func(s *Server) {
-		s.sandboxClient = client
-		s.sandboxMode = mode
-	}
-}
-
-// LogSandboxOffBanner logs one prominent startup warning when ARTEX_SANDBOX=off
-// is explicitly selected (CONTRACT.md §6).
-func LogSandboxOffBanner() {
-	bar := strings.Repeat("!", 78)
-	log.Print("[sandbox] " + bar)
-	log.Print("[sandbox] !! WARNING: SANDBOX IS OFF (ARTEX_SANDBOX=off) — EXPLICIT DEGRADED MODE.")
-	log.Print("[sandbox] !! Agent commands will execute locally on the panel container instead of")
-	log.Print("[sandbox] !! isolated per-task artex-worker containers. Do not use with untrusted targets.")
-	log.Print("[sandbox] " + bar)
-}
-
-// A single health response governs both standard and heavy starts in one
-// scheduling pass. A legacy runner can accept only standard tasks.
+// sandboxReadiness reports whether a task may start. The local execution path
+// needs no runner; only a heavy worker memory profile is unavailable without
+// one.
 type sandboxReadiness struct {
 	required bool
-	health   sandbox.HealthResponse
-	err      error
-}
-
-func probeSandbox(ctx context.Context, mode string, client SandboxClient) sandboxReadiness {
-	if mode != sandbox.ModeRequired {
-		return sandboxReadiness{}
-	}
-	r := sandboxReadiness{required: true}
-	if client == nil {
-		r.err = fmt.Errorf("%w: ARTEX_SANDBOX=required but no runner client is configured (set ARTEX_RUNNER_URL and ARTEX_RUNNER_TOKEN)", sandbox.ErrRunnerUnavailable)
-		return r
-	}
-	hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	h, err := client.Health(hctx)
-	switch {
-	case err != nil:
-		r.err = fmt.Errorf("cannot start task: sandbox runner unavailable (%w)", err)
-	case !h.OK || !h.Docker:
-		r.err = fmt.Errorf("cannot start task: %w (health ok=%v docker=%v)", sandbox.ErrDockerUnavailable, h.OK, h.Docker)
-	default:
-		r.health = h
-	}
-	return r
 }
 
 func (r sandboxReadiness) check(profile string) error {
-	if r.err != nil || profile != db.WorkerMemoryProfileHeavy {
-		return r.err
+	if profile != db.WorkerMemoryProfileHeavy {
+		return nil
 	}
-	if !r.required {
-		return fmt.Errorf("worker_memory_profile=heavy requires ARTEX_SANDBOX=required")
-	}
-	p := r.health.WorkerMemoryProfiles
-	if p == nil || !p.HeavyEnabled || p.StandardMiB <= 0 || p.HeavyMiB <= p.StandardMiB ||
-		p.HeavyMiB < sandbox.MinWorkerMemoryMiB || p.HeavyMiB > sandbox.MaxWorkerMemoryMiB {
-		return fmt.Errorf("heavy worker memory profile is not enabled on the sandbox runner (set %s)", sandbox.EnvWorkerHeavyMemoryMiB)
-	}
-	return nil
+	return fmt.Errorf("worker_memory_profile=heavy requires the sandbox runner, which this deployment does not include")
 }
 
 func (s *Server) checkSandboxReady(ctx context.Context) error {
-	return s.checkSandboxWorkerMemoryProfile(ctx, db.WorkerMemoryProfileStandard)
+	return nil
 }
 
 func (s *Server) checkSandboxWorkerMemoryProfile(ctx context.Context, profile string) error {
-	return probeSandbox(ctx, s.sandboxMode, s.sandboxClient).check(profile)
+	return sandboxReadiness{}.check(profile)
 }
 
-// workerMemoryProfilesResponse reports what the sandbox runner currently accepts
-// so the new-task form only offers an enabled heavy profile.
+// workerMemoryProfilesResponse reports what the deployment accepts so the
+// new-task form only offers an enabled heavy profile.
 type workerMemoryProfilesResponse struct {
-	StandardMiB     int64 `json:"standard_mib,omitempty"`
-	HeavyMiB        int64 `json:"heavy_mib,omitempty"`
-	HeavyAvailable  bool  `json:"heavy_available"`
-	SandboxRequired bool  `json:"sandbox_required"`
+	StandardMiB         int64 `json:"standard_mib,omitempty"`
+	HeavyMiB            int64 `json:"heavy_mib,omitempty"`
+	HeavyAvailable      bool  `json:"heavy_available"`
+	SandboxModeRequired bool  `json:"sandbox_required"`
 }
 
 func (s *Server) getWorkerMemoryProfiles(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-	defer cancel()
-	rdy := probeSandbox(ctx, s.sandboxMode, s.sandboxClient)
-	out := workerMemoryProfilesResponse{SandboxRequired: rdy.required}
-	if p := rdy.health.WorkerMemoryProfiles; p != nil {
-		out.StandardMiB, out.HeavyMiB = p.StandardMiB, p.HeavyMiB
-		out.HeavyAvailable = rdy.check(db.WorkerMemoryProfileHeavy) == nil
-	}
-	writeJSON(w, 200, out)
+	writeJSON(w, 200, workerMemoryProfilesResponse{})
 }
 
-// A runner rebuilding its inventory can return 404 for a live worker.
-// Both Kill and Delete need proof of absence before freeing a heavy slot.
-func confirmMissingSandbox(ctx context.Context, m *Manager, client SandboxClient, taskID string) error {
-	if m == nil || m.HeavyConcurrencyLimit() == 0 || !m.ResolveTask(taskID).isHeavy() {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	h, err := client.Health(ctx)
-	if err != nil || !h.OK || !h.Docker || !completeSandboxInventory(h) || slices.Contains(h.TaskIDs, taskID) {
-		return errSandboxCleanupPending
-	}
-	return nil
-}
-
-// Kill stops commands but keeps the worker's bind/subPath mount and proxy alive.
-// Directory staging needs Delete to finish first; an uncertain cleanup must
-// leave the task files untouched so the operation can be retried.
-func (s *Server) releaseTaskSandbox(ctx context.Context, taskID string) error {
-	if s.sandboxMode != sandbox.ModeRequired {
-		return nil
-	}
-	if s.sandboxClient == nil {
-		return fmt.Errorf("release task %s sandbox: %w", taskID, sandbox.ErrRunnerUnavailable)
-	}
-	// Kubernetes cleanup waits for both worker and proxy Pod deletion.
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	resp, err := s.sandboxClient.Delete(ctx, taskID)
-	if errors.Is(err, sandbox.ErrNotFound) {
-		err = confirmMissingSandbox(ctx, s.m, s.sandboxClient, taskID)
-	} else if err == nil && !resp.Deleted {
-		err = errSandboxCleanupPending
-	}
-	if err != nil {
-		return fmt.Errorf("release task %s sandbox: %w", taskID, err)
-	}
-	return nil
-}
-
-// taskSandboxRunInfo builds the per-task sandbox metadata (including scope
-// domains and CIDRs for the per-task egress proxy) from PostgreSQL.
+// taskSandboxRunInfo builds the per-task egress metadata (including scope
+// domains and CIDRs) from PostgreSQL.
 func taskSandboxRunInfo(pg *db.DB, dataDir, taskID string) agent.SandboxRunInfo {
 	// A policy error clears the initial grants. Refreshes also return the
 	// error so callers can distinguish an unavailable policy from an empty one.
@@ -404,14 +273,14 @@ func taskSandboxRunInfoCheckedContext(ctx context.Context, pg *db.DB, dataDir, t
 		return info, errors.Join(errs...)
 	}
 	// Global asset rules are blocks by definition. Task-level block rules must
-	// reach the same egress policy as the target gate; otherwise worker sockets
+	// reach the same egress policy as the target gate; otherwise panel dials
 	// can bypass an operator's deny rule (#802).
 	if rules, err := pg.ListAssetInterceptRulesContext(ctx); err == nil {
 		for _, r := range rules {
 			addDeny(r)
 		}
 	} else {
-		log.Printf("[sandbox] task %s: read global block rules: %v", taskID, err)
+		log.Printf("[egress] task %s: read global block rules: %v", taskID, err)
 		errs = append(errs, fmt.Errorf("asset_intercept_rules: %w", err))
 	}
 	if len(errs) != 0 {
@@ -421,7 +290,7 @@ func taskSandboxRunInfoCheckedContext(ctx context.Context, pg *db.DB, dataDir, t
 		info.ScopeCIDRs = nil
 	}
 	if ignoredDenyKinds > 0 {
-		log.Printf("[sandbox] task %s: %d block rule(s) have no network-layer equivalent; target gate still enforces them", taskID, ignoredDenyKinds)
+		log.Printf("[egress] task %s: %d block rule(s) have no network-layer equivalent; target gate still enforces them", taskID, ignoredDenyKinds)
 	}
 	sort.Slice(info.DenyRules, func(i, j int) bool {
 		if info.DenyRules[i].Kind != info.DenyRules[j].Kind {
@@ -430,20 +299,4 @@ func taskSandboxRunInfoCheckedContext(ctx context.Context, pg *db.DB, dataDir, t
 		return info.DenyRules[i].Pattern < info.DenyRules[j].Pattern
 	})
 	return info, errors.Join(errs...)
-}
-
-// emptyEgressScopeWarning describes the chat-spawn scope trap (#830): the task
-// carries task_scope rows, but none of them widen the sandbox egress
-// allowlist (agent-stamped rows are coverage-only until an operator approves
-// them), so the per-task proxy starts empty and denies every connection. ""
-// when there is nothing to warn about.
-func emptyEgressScopeWarning(pg *db.DB, tid int64, info agent.SandboxRunInfo) string {
-	if pg == nil || tid <= 0 || len(info.ScopeDomains) > 0 || len(info.ScopeCIDRs) > 0 {
-		return ""
-	}
-	var n int
-	if err := pg.QueryRow(`SELECT count(*) FROM task_scope WHERE task_id=$1`, tid).Scan(&n); err != nil || n == 0 {
-		return ""
-	}
-	return fmt.Sprintf("sandbox egress empty: this task has %d scope row(s), but none currently grant egress, so every connection from the sandbox will be denied. Agent-added scope is coverage-only until an operator approves it; once the scope is approved, the egress proxy is recreated with the new allowlist without restarting the task.", n)
 }

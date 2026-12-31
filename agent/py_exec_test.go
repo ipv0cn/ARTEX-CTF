@@ -4,7 +4,6 @@ package agent
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,175 +15,18 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/landlock"
-	"github.com/Autumn-27/artex/sandbox"
 	"github.com/Autumn-27/norma/llm"
 	actool "github.com/Autumn-27/norma/tool"
 )
-
-// realPythonRunner stands for the runner: it runs the argv of a request on this
-// host, with the environment the runner builds and nothing of the test's own, and
-// reads the output to its end as the runner does.
-type realPythonRunner struct {
-	t        *testing.T
-	root     string // /workspace
-	proxy    string // host:port; "" = no proxy variables
-	home     string // "" = root
-	postExec func(sandbox.ExecResponse) sandbox.ExecResponse
-
-	mu    sync.Mutex
-	reqs  []sandbox.ExecRequest
-	execs map[string]int // exec id -> process group
-}
-
-var pyFixtureSeq atomic.Int64
-
-var (
-	hostWorkerPycacheOnce sync.Once
-	hostWorkerPycache     bool
-)
-
-// hostHasWorkerPycache reports whether the worker container's prebuilt pycache
-// directory exists on this host. In the real worker image Dockerfile.worker
-// prebuilds /usr/local/lib/artex-pycache; on a dev host or CI runner it is
-// absent, so passing -X pycache_prefix=<missing> alongside -B forces Python to
-// recompile the stdlib from source on every invocation (~180ms wasted per call).
-func hostHasWorkerPycache() bool {
-	hostWorkerPycacheOnce.Do(func() {
-		fi, err := os.Stat(sandbox.WorkerPycachePrefix)
-		hostWorkerPycache = err == nil && fi.IsDir()
-	})
-	return hostWorkerPycache
-}
-
-// withHostPycache removes the worker-image-only -X pycache_prefix flag when
-// running on a host that does not have WorkerPycachePrefix, letting host
-// python3 read its own precompiled stdlib __pycache__ while still keeping -B.
-func withHostPycache(argv []string) []string {
-	if hostHasWorkerPycache() {
-		return argv
-	}
-	want := "pycache_prefix=" + sandbox.WorkerPycachePrefix
-	out := make([]string, 0, len(argv))
-	for i := 0; i < len(argv); i++ {
-		if argv[i] == "-X" && i+1 < len(argv) && argv[i+1] == want {
-			i++
-			continue
-		}
-		out = append(out, argv[i])
-	}
-	return out
-}
-
-// pySandboxDispatcher routes sandbox exec calls by taskID to per-fixture
-// realPythonRunners so subtests inside a non-parallel parent test can run in
-// parallel without mutating the process-wide sandbox executor concurrently.
-type pySandboxDispatcher struct {
-	mu      sync.RWMutex
-	runners map[string]*realPythonRunner
-}
-
-func (d *pySandboxDispatcher) register(taskID string, r *realPythonRunner) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.runners == nil {
-		d.runners = map[string]*realPythonRunner{}
-	}
-	d.runners[taskID] = r
-}
-
-func (d *pySandboxDispatcher) unregister(taskID string) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	delete(d.runners, taskID)
-}
-
-func (d *pySandboxDispatcher) Exec(ctx context.Context, taskID string, req sandbox.ExecRequest) (sandbox.ExecResponse, error) {
-	d.mu.RLock()
-	r := d.runners[taskID]
-	d.mu.RUnlock()
-	if r == nil {
-		return sandbox.ExecResponse{}, fmt.Errorf("unexpected task %q in pySandboxDispatcher", taskID)
-	}
-	return r.Exec(ctx, taskID, req)
-}
-
-func (d *pySandboxDispatcher) CancelExec(ctx context.Context, taskID, execID string) error {
-	d.mu.RLock()
-	r := d.runners[taskID]
-	d.mu.RUnlock()
-	if r == nil {
-		return fmt.Errorf("unexpected task %q in pySandboxDispatcher", taskID)
-	}
-	return r.CancelExec(ctx, taskID, execID)
-}
-
-func (r *realPythonRunner) Exec(ctx context.Context, _ string, req sandbox.ExecRequest) (sandbox.ExecResponse, error) {
-	argv := withHostPycache(req.Argv)
-	if r.home != "" {
-		argv = withUserSite(argv)
-	}
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Dir = r.root + strings.TrimPrefix(req.Workdir, "/workspace")
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + cmp.Or(r.home, r.root), "NO_PROXY=127.0.0.99"}
-	for k, v := range req.Env {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
-	if r.proxy != "" {
-		user := ""
-		if req.Capture != nil && req.Capture.CallToken != "" {
-			user = "artex-call:" + req.Capture.CallToken + "@"
-		}
-		for _, k := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"} {
-			cmd.Env = append(cmd.Env, k+"=http://"+user+r.proxy)
-		}
-	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	cmd.WaitDelay = 3 * time.Second // an inherited pipe fails the test, it does not hang it
-	if err := cmd.Start(); err != nil {
-		return sandbox.ExecResponse{}, err
-	}
-	r.mu.Lock()
-	r.reqs = append(r.reqs, req)
-	if r.execs == nil {
-		r.execs = map[string]int{}
-	}
-	r.execs[req.ExecID] = cmd.Process.Pid
-	r.mu.Unlock()
-	timer := time.AfterFunc(time.Duration(req.TimeoutMS)*time.Millisecond, func() {
-		r.t.Error("the runner timeout was reached: in production the worker container is gone")
-		_ = cmd.Process.Kill()
-	})
-	defer timer.Stop()
-	err := cmd.Wait()
-	if errors.Is(err, exec.ErrWaitDelay) {
-		r.t.Error("a process that outlives the command holds its output open")
-	}
-	resp := sandbox.ExecResponse{Stdout: stdout.String(), Stderr: stderr.String(), ExitCode: cmd.ProcessState.ExitCode()}
-	if r.postExec != nil {
-		resp = r.postExec(resp)
-	}
-	return resp, nil
-}
-
-func (r *realPythonRunner) CancelExec(_ context.Context, _, execID string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return syscall.Kill(-r.execs[execID], syscall.SIGTERM)
-}
 
 // withUserSite lets the interpreter see requests of a developer's machine, where
 // it is often installed for the user only, which -I leaves out.
@@ -193,49 +35,40 @@ func withUserSite(argv []string) []string {
 }
 
 // pyFixture is a task whose workers call py_exec.
+var pyFixtureSeq atomic.Int64
+
 type pyFixture struct {
-	t          *testing.T
-	sandbox    bool
-	id         string
-	dir        string // the task directory
-	life       context.Context
-	end        context.CancelFunc
-	runner     *realPythonRunner
-	dispatcher *pySandboxDispatcher
-	env        []string
+	t    *testing.T
+	id   string
+	dir  string // the task directory
+	life context.Context
+	end  context.CancelFunc
+	env  []string
 }
 
 func (f *pyFixture) newPeer() *pyFixture {
 	f.t.Helper()
-	if f.dispatcher != nil || !f.sandbox {
-		return newPyFixtureIsolated(f.t, f.sandbox, false, f.dispatcher)
-	}
-	return newPyFixture(f.t, f.sandbox)
+	return newPyFixtureIsolated(f.t, false)
 }
 
-func newPyFixture(t *testing.T, inSandbox bool) *pyFixture {
+func newPyFixture(t *testing.T) *pyFixture {
 	t.Helper()
-	return newPyFixtureIsolated(t, inSandbox, true, nil)
+	return newPyFixtureIsolated(t, true)
 }
 
-// newPyFixtureIsolated creates a pyFixture. When setGlobals is false (for
-// parallel subtests under a non-parallel parent that already installed the
-// process-wide sandbox executor or local python command), sandbox fixtures
-// register with dispatcher instead of mutating process-wide globals.
-func newPyFixtureIsolated(t *testing.T, inSandbox, setGlobals bool, dispatcher *pySandboxDispatcher) *pyFixture {
+// newPyFixtureIsolated creates a local py_exec fixture. When setGlobals is
+// false (for parallel subtests under a non-parallel parent that already
+// installed the process-wide python command), the fixture does not mutate
+// process-wide globals.
+func newPyFixtureIsolated(t *testing.T, setGlobals bool) *pyFixture {
 	t.Helper()
-	if inSandbox && runtime.GOOS != "linux" {
-		t.Skip("sandbox py_exec fixture requires Linux /proc and SO_PEERCRED")
-	}
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("python3 unavailable")
 	}
 	seq := pyFixtureSeq.Add(1)
 	f := &pyFixture{
-		t:          t,
-		sandbox:    inSandbox,
-		id:         strconv.FormatInt(1_000_000_000+seq*1_000_000+rand.Int64N(1_000_000), 10),
-		dispatcher: dispatcher,
+		t:  t,
+		id: strconv.FormatInt(1_000_000_000+seq*1_000_000+rand.Int64N(1_000_000), 10),
 	}
 	f.dir = filepath.Join(t.TempDir(), "tasks", f.id)
 	for _, d := range []string{"i1", "i2", sharedDirName} {
@@ -247,22 +80,6 @@ func newPyFixtureIsolated(t *testing.T, inSandbox, setGlobals bool, dispatcher *
 		prev := CurrentSandboxExecutor()
 		prevCommand := pyExecCommand.Load()
 		t.Cleanup(func() { SetSandboxExecutor(prev); pyExecCommand.Store(prevCommand) })
-	}
-	if inSandbox {
-		f.runner = &realPythonRunner{t: t, root: f.dir}
-		if dispatcher != nil {
-			dispatcher.register(f.id, f.runner)
-			t.Cleanup(func() { dispatcher.unregister(f.id) })
-		} else {
-			SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired, Runner: f.runner})
-		}
-		t.Cleanup(func() {
-			for _, pid := range f.servers() {
-				_ = syscall.Kill(-pid, syscall.SIGKILL)
-			}
-			_ = os.RemoveAll("/tmp/artex-py-" + f.id)
-		})
-	} else if setGlobals {
 		SetSandboxExecutor(nil)
 		SetPyExecCommand(func(args []string) (string, []string, error) { return "python3", args, nil })
 	}
@@ -273,29 +90,10 @@ func newPyFixtureIsolated(t *testing.T, inSandbox, setGlobals bool, dispatcher *
 
 func (f *pyFixture) newLife() { f.life, f.end = context.WithCancel(context.Background()) }
 
-// servers lists the interpreters of the task in the "container".
-func (f *pyFixture) servers() []int {
-	var pids []int
-	files, _ := filepath.Glob("/proc/[0-9]*/cmdline")
-	for _, file := range files {
-		if b, _ := os.ReadFile(file); bytes.Contains(b, []byte("\x00serve\x00/tmp/artex-py-"+f.id+"/")) {
-			pid, _ := strconv.Atoi(filepath.Base(filepath.Dir(file)))
-			pids = append(pids, pid)
-		}
-	}
-	return pids
-}
-
 // ctx is the context of a worker of the task that works on the intent.
 func (f *pyFixture) ctx(intent int64) context.Context {
 	id, _ := strconv.ParseInt(f.id, 10, 64)
 	ctx := WithRunInfo(WithTaskLifetime(f.life, f.life), RunInfo{TaskID: id, IntentID: intent})
-	if f.sandbox {
-		ctx = WithSandboxRunInfo(ctx, SandboxRunInfo{TaskID: f.id, TaskDir: f.dir, PinPathGrants: func(context.Context) ([]sandbox.PathGrant, func(), error) {
-			f.t.Error("py_exec asked for the path approvals, which its interpreter would keep")
-			return nil, func() {}, nil
-		}})
-	}
 	return ctx
 }
 
@@ -387,10 +185,7 @@ func waitGone(t *testing.T, pid int) {
 
 // The two transports run the same interpreter, so they are held to the same table.
 func bothPyTransports(t *testing.T, run func(t *testing.T, f *pyFixture)) {
-	for _, inSandbox := range []bool{false, true} {
-		name := map[bool]string{false: "local", true: "sandbox"}[inSandbox]
-		t.Run(name, func(t *testing.T) { run(t, newPyFixture(t, inSandbox)) })
-	}
+	run(t, newPyFixture(t))
 }
 
 type pyTransportCase struct {
@@ -438,12 +233,12 @@ func TestPyExecLocalSuite(t *testing.T) {
 
 	t.Run("BadCode", func(t *testing.T) {
 		t.Parallel()
-		pyExecTestBadCode(t, false, nil)
+		pyExecTestBadCode(t)
 	})
 	for _, tc := range pyTransportCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			tc.run(t, newPyFixtureIsolated(t, false, false, nil))
+			tc.run(t, newPyFixtureIsolated(t, false))
 		})
 	}
 	t.Run("EndsWithTheTask", func(t *testing.T) {
@@ -452,65 +247,15 @@ func TestPyExecLocalSuite(t *testing.T) {
 	})
 	t.Run("CancelledCall", func(t *testing.T) {
 		t.Parallel()
-		pyExecTestCancelledCall(t, newPyFixtureIsolated(t, false, false, nil))
+		pyExecTestCancelledCall(t, newPyFixtureIsolated(t, false))
 	})
 	t.Run("ResumeBeforeTheOldLifetimeIsClosed", func(t *testing.T) {
 		t.Parallel()
-		pyExecTestResumeBeforeTheOldLifetimeIsClosed(t, newPyFixtureIsolated(t, false, false, nil))
+		pyExecTestResumeBeforeTheOldLifetimeIsClosed(t, newPyFixtureIsolated(t, false))
 	})
 	t.Run("StartIsRefusedOnceTheTaskIsClosed", func(t *testing.T) {
 		t.Parallel()
-		pyExecTestStartIsRefusedOnceTheTaskIsClosed(t, newPyFixtureIsolated(t, false, false, nil))
-	})
-}
-
-// TestPyExecSandboxSuite runs all isolated sandbox-transport py_exec tests in
-// parallel under one non-parallel parent using a taskID-routed dispatcher so
-// process-wide SetSandboxExecutor is set once without racing other package tests.
-func TestPyExecSandboxSuite(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("sandbox py_exec fixture requires Linux /proc and SO_PEERCRED")
-	}
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 unavailable")
-	}
-	prev := CurrentSandboxExecutor()
-	prevCommand := pyExecCommand.Load()
-	t.Cleanup(func() { SetSandboxExecutor(prev); pyExecCommand.Store(prevCommand) })
-	dispatcher := &pySandboxDispatcher{}
-	SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired, Runner: dispatcher})
-
-	// Schedule the fixed 2s-socket-timeout test first so its wait overlaps all
-	// CPU-bound sandbox subtests even on 4-core CI runners.
-	t.Run("SandboxEmptiedTmp", func(t *testing.T) {
-		t.Parallel()
-		pyExecTestSandboxEmptiedTmp(t, newPyFixtureIsolated(t, true, false, dispatcher))
-	})
-	t.Run("BadCode", func(t *testing.T) {
-		t.Parallel()
-		pyExecTestBadCode(t, true, dispatcher)
-	})
-	for _, tc := range pyTransportCases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			tc.run(t, newPyFixtureIsolated(t, true, false, dispatcher))
-		})
-	}
-	t.Run("SandboxDeadServers", func(t *testing.T) {
-		t.Parallel()
-		pyExecTestSandboxDeadServers(t, newPyFixtureIsolated(t, true, false, dispatcher))
-	})
-	t.Run("SandboxPolicyHint", func(t *testing.T) {
-		t.Parallel()
-		pyExecTestSandboxPolicyHint(t, newPyFixtureIsolated(t, true, false, dispatcher))
-	})
-	t.Run("RunnerRequest", func(t *testing.T) {
-		t.Parallel()
-		pyExecTestRunnerRequest(t, newPyFixtureIsolated(t, true, false, dispatcher))
-	})
-	t.Run("SandboxCallAfterTheEnd", func(t *testing.T) {
-		t.Parallel()
-		pyExecTestSandboxCallAfterTheEnd(t, newPyFixtureIsolated(t, true, false, dispatcher))
+		pyExecTestStartIsRefusedOnceTheTaskIsClosed(t, newPyFixtureIsolated(t, false))
 	})
 }
 
@@ -611,7 +356,7 @@ func pyExecTestErrorsKeepTheInterpreter(t *testing.T, f *pyFixture) {
 
 // Code that does not compile gives the same answer from a running interpreter, before
 // the first one starts and before a reset, and costs nothing in all three.
-func pyExecTestBadCode(t *testing.T, inSandbox bool, dispatcher *pySandboxDispatcher) {
+func pyExecTestBadCode(t *testing.T) {
 	const after = "\nNothing was run; the session and its variables are unchanged.\n\n\n[exit code 1]"
 	long := strings.Repeat("a", 150)
 	cases := []struct{ name, code, want, tail string }{
@@ -630,7 +375,7 @@ func pyExecTestBadCode(t *testing.T, inSandbox bool, dispatcher *pySandboxDispat
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			f := newPyFixtureIsolated(t, inSandbox, false, dispatcher)
+			f := newPyFixtureIsolated(t, false)
 			first := f.ok("import os; x = 5; print(os.getpid())")
 			pid, err := strconv.Atoi(strings.TrimSpace(strings.SplitN(first, "\n", 2)[0]))
 			if err != nil {
@@ -650,14 +395,11 @@ func pyExecTestBadCode(t *testing.T, inSandbox bool, dispatcher *pySandboxDispat
 			if out := f.ok("print(x, os.getpid())"); out != fmt.Sprintf("5 %d\n", pid) {
 				t.Fatalf("%s cost the state: %q (want pid %d)", tc.name, out, pid)
 			}
-			if f.sandbox && len(f.servers()) != 1 {
-				t.Fatalf("%s: %d interpreters", tc.name, len(f.servers()))
-			}
 		})
 	}
 	t.Run("names_not_reserved", func(t *testing.T) {
 		t.Parallel()
-		f := newPyFixtureIsolated(t, inSandbox, false, dispatcher)
+		f := newPyFixtureIsolated(t, false)
 		f.ok("x = 5")
 		// Refused first call must not reserve the session name.
 		if res := f.call(1, pyArgs{"code": "return", "session": "new"}); !res.IsError || !strings.HasSuffix(res.Flatten(), after) {
@@ -677,7 +419,7 @@ func pyExecTestBadCode(t *testing.T, inSandbox bool, dispatcher *pySandboxDispat
 	})
 	t.Run("formatting", func(t *testing.T) {
 		t.Parallel()
-		f := newPyFixtureIsolated(t, inSandbox, false, dispatcher)
+		f := newPyFixtureIsolated(t, false)
 		f.ok("x = 5")
 		// A long line is cut around the column.
 		out := f.call(1, pyArgs{"code": "x = [" + strings.Repeat("1, ", 100) + "2 3 " + strings.Repeat(", 4", 100) + "]"}).Flatten()
@@ -740,7 +482,7 @@ func pyExecTestCompilesUnderTheLimitsOfTheSession(t *testing.T, f *pyFixture) {
 
 // The local check is a help. When it does not work the interpreter decides.
 func TestPyExecLocalCheck(t *testing.T) {
-	f := newPyFixture(t, false)
+	f := newPyFixture(t)
 	var checker []string
 	var seen [][]string
 	SetPyExecCommand(func(args []string) (string, []string, error) {
@@ -1066,14 +808,6 @@ func pyExecTestSessionCap(t *testing.T, f *pyFixture) {
 	if out := other.ok("print(1)"); out != "1\n"+newPyNote("default") {
 		t.Fatalf("the cap counts another task: %q", out)
 	}
-	if f.sandbox {
-		// The panel forgot the task (a new run of a finished one), the container did not.
-		ClosePyExecSessions(f.id)
-		full("cap in the container")
-		if n := len(f.servers()); n != 4 {
-			t.Fatalf("%d interpreters", n)
-		}
-	}
 	checkNames := []string{"d", "c", "b", "a"}
 	checkRes := make([]struct {
 		pid int
@@ -1098,145 +832,6 @@ func pyExecTestSessionCap(t *testing.T, f *pyFixture) {
 }
 
 // An interpreter killed from outside (pause, a new container) leaves its socket.
-func pyExecTestSandboxDeadServers(t *testing.T, f *pyFixture) {
-	names := []string{"a", "b", "c", "d"}
-	startRes := make([]struct {
-		pid int
-		err error
-	}, len(names))
-	var wg sync.WaitGroup
-	for i, name := range names {
-		wg.Add(1)
-		go func(idx int, sname string) {
-			defer wg.Done()
-			startRes[idx].pid, startRes[idx].err = f.pidErr(sname)
-		}(i, name)
-	}
-	wg.Wait()
-	for i, r := range startRes {
-		if r.err != nil {
-			t.Fatalf("session %s: %v", names[i], r.err)
-		}
-		_ = syscall.Kill(r.pid, syscall.SIGKILL)
-	}
-	for _, r := range startRes {
-		waitGone(t, r.pid)
-	}
-	if out := f.call(1, pyArgs{"code": "print(1)", "session": "e"}).Flatten(); out != "1\n"+newPyNote("e") {
-		t.Fatalf("dead sessions count: %q", out)
-	}
-	left, _ := filepath.Glob("/tmp/artex-py-" + f.id + "/*.s")
-	if !slices.Equal(left, []string{"/tmp/artex-py-" + f.id + "/e.s"}) {
-		t.Fatalf("sockets left: %v", left)
-	}
-	if fi, err := os.Stat("/tmp/artex-py-" + f.id); err != nil || fi.Mode().Perm() != 0o700 {
-		t.Fatalf("socket directory: %v %v", fi, err)
-	}
-}
-
-// A worker that empties /tmp takes the sockets away. The interpreters must end then,
-// with what their code started: nobody can reach, count or stop them any more.
-func pyExecTestSandboxEmptiedTmp(t *testing.T, f *pyFixture) {
-	old, idle := f.pid("a"), f.pid("b")
-	child, err := strconv.Atoi(strings.TrimSpace(f.call(1, pyArgs{"code": "import subprocess; print(subprocess.Popen(['sleep', '60']).pid)", "session": "b"}).Flatten()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.RemoveAll("/tmp/artex-py-" + f.id); err != nil {
-		t.Fatal(err)
-	}
-	// A new interpreter takes the name of the first one before that one looks.
-	next := f.pid("a")
-	// The interpreter looks at its socket whatever the code did to the module.
-	f.call(1, pyArgs{"code": "import socket; socket.timeout = 5", "session": "a"})
-	armedAt := time.Now()
-	for _, pid := range []int{old, idle, child} {
-		waitGone(t, pid)
-	}
-	if remaining := time.Until(armedAt.Add(2400 * time.Millisecond)); remaining > 0 {
-		time.Sleep(remaining)
-	}
-	if pid := f.pid("a"); pid != next {
-		t.Fatalf("the interpreter with a socket was replaced: %d, then %d", next, pid)
-	}
-}
-
-// Threads and processes that the code leaves must not use up those of the container.
-func TestPyExecSandboxCrowdedContainer(t *testing.T) {
-	f := newPyFixture(t, true)
-	prev := pyExecPids
-	if prev != "/sys/fs/cgroup/pids." {
-		t.Fatalf("pyExecPids production default = %q, want %q", prev, "/sys/fs/cgroup/pids.")
-	}
-	pyExecPids = filepath.Join(t.TempDir(), "pids.")
-	t.Cleanup(func() { pyExecPids = prev })
-	const (
-		threads   = "import threading\ngo = threading.Event()\nfor _ in range(%d): threading.Thread(target=go.wait, daemon=True).start()\nprint('done')"
-		processes = "import subprocess\nleft = [subprocess.Popen(['sleep', '10']) for _ in range(%d)]\nprint('done')"
-	)
-	pid := f.pid("s")
-	for _, tc := range []struct {
-		name, code, most, now string
-		left                  int // besides the interpreter
-		stopped               bool
-	}{
-		{"threads", threads, "512", "449", 63, true},
-		{"processes", processes, "512", "449", 63, true},
-		{"a name that is not UTF-8", "open('/proc/self/comm', 'wb').write(b'\\xe7')\n" + threads, "512", "449", 63, true},
-		{"room for other commands", threads, "512", "448", 63, false},
-		{"others use them", threads, "512", "511", 62, false},
-		{"no limit", threads, "max", "511", 63, false},
-		{"no limit to read", threads, "", "", 63, false},
-	} {
-		for file, text := range map[string]string{"max": tc.most, "current": tc.now} {
-			_ = os.Remove(pyExecPids + file)
-			if text == "" {
-				continue
-			}
-			if err := os.WriteFile(pyExecPids+file, []byte(text+"\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		res := f.call(1, pyArgs{"code": fmt.Sprintf(tc.code, tc.left), "session": "s"})
-		if !strings.HasPrefix(res.Flatten(), "done\n") || res.IsError != tc.stopped || strings.Contains(res.Flatten(), "too few are free for other commands") != tc.stopped {
-			t.Errorf("%s: IsError %v, %q", tc.name, res.IsError, res.Flatten())
-		}
-		if tc.stopped {
-			waitGone(t, pid)
-		}
-		out := f.call(1, pyArgs{"code": "import os; print(1, os.getpid())", "session": "s", "reset": true}).Flatten()
-		fields := strings.Fields(out)
-		nextPID, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(out, "1 ")))
-		if !strings.HasPrefix(out, "1 ") || strings.Contains(out, "\n\n[") || err != nil || len(fields) != 2 {
-			t.Fatalf("%s: the next call: %q", tc.name, out)
-		}
-		if !tc.stopped && nextPID == pid {
-			t.Fatalf("%s: reset kept pid %d", tc.name, pid)
-		}
-		pid = nextPID
-	}
-}
-
-// The runner explains a refusal of the file policy for a command that failed.
-func pyExecTestSandboxPolicyHint(t *testing.T, f *pyFixture) {
-	f.runner.postExec = func(resp sandbox.ExecResponse) sandbox.ExecResponse {
-		return sandbox.ApplyLandlockHint(resp, "required")
-	}
-	for code, want := range map[string]bool{
-		"raise PermissionError(13, 'Permission denied')":  true,
-		"print('Permission denied')\nraise SystemExit(3)": true,
-		"print('Permission denied')":                      false,
-		"raise ValueError('x')":                           false,
-	} {
-		if out := f.call(1, pyArgs{"code": code}).Flatten(); strings.HasPrefix(out, "[sandbox] ") != want {
-			t.Errorf("%s: %q", code, out)
-		}
-	}
-}
-
-// A list of the processes stays readable, and a worker that stops its own python3 -c
-// or its own listener does not hit the interpreters. Its own python3 -c does not hit the
-// client of a running call either, which has the program in its command line.
 func pyExecTestCommandLine(t *testing.T, f *pyFixture) {
 	if strings.Contains(pyExecSource, "python3 -c") {
 		t.Error("the program contains python3 -c")
@@ -1246,9 +841,6 @@ func pyExecTestCommandLine(t *testing.T, f *pyFixture) {
 		t.Skip(err)
 	}
 	effectiveLen := len(line)
-	if f.sandbox && !hostHasWorkerPycache() {
-		effectiveLen += len("-X\x00pycache_prefix=" + sandbox.WorkerPycachePrefix + "\x00")
-	}
 	if effectiveLen > 200 || bytes.Contains(line, []byte("-c")) {
 		t.Fatalf("%d bytes (%d with worker pycache_prefix): %q", len(line), effectiveLen, line)
 	}
@@ -1297,63 +889,8 @@ func pyExecTestValidatesItsInput(t *testing.T, f *pyFixture) {
 	}
 }
 
-func pyExecTestRunnerRequest(t *testing.T, f *pyFixture) {
-	f.env = []string{"HTTP_PROXY=http://panel:1", "SOME_API_KEY=k"}
-	f.call(1, pyArgs{"code": "print(1)", "timeout_ms": 5000})
-	req := f.runner.reqs[0]
-	if req.TimeoutMS != 25000 || req.Workdir != "/workspace/i1" || req.PathGrants != nil || len(req.Env) != 0 {
-		t.Fatalf("timeout %d, workdir %q, grants %v, env %v", req.TimeoutMS, req.Workdir, req.PathGrants, req.Env)
-	}
-	wantPycache := "pycache_prefix=" + sandbox.WorkerPycachePrefix
-	hasPycache := false
-	for i := 0; i+1 < len(req.Argv); i++ {
-		if req.Argv[i] == "-X" && req.Argv[i+1] == wantPycache {
-			hasPycache = true
-			break
-		}
-	}
-	if !hasPycache {
-		t.Fatalf("req.Argv missing -X %s: %q", wantPycache, req.Argv)
-	}
-	for _, arg := range req.Argv {
-		if len(arg) >= 128*1024 {
-			t.Fatalf("an argument has %d bytes", len(arg))
-		}
-	}
-}
-
-func TestPyExecSandboxErrors(t *testing.T) {
-	f := newPyFixture(t, true)
-	for _, tc := range []struct {
-		name string
-		resp sandbox.ExecResponse
-		err  error
-		want string
-	}{
-		{"no python3", sandbox.ExecResponse{ExitCode: 127, Stderr: `exec: "python3": executable file not found in $PATH`}, nil, "python3 is not available in the worker image; use Bash"},
-		{"replaced", sandbox.ExecResponse{}, fmt.Errorf("x: %w", sandbox.ErrWorkerReplaced), "variables of all py_exec sessions of the task are lost"},
-		{"killed with the container", sandbox.ExecResponse{ExitCode: 137}, nil, "variables of all py_exec sessions of the task may be lost"},
-		{"killed", sandbox.ExecResponse{ExitCode: 255}, nil, "variables of all py_exec sessions of the task may be lost"},
-		{"runner", sandbox.ExecResponse{}, errors.New("no route"), "sandbox execution failed"},
-		{"policy", sandbox.ExecResponse{ExitCode: 126, Stderr: "artex-exec-wrap: " + landlock.RefusedNotice + ": no support"}, nil, landlock.RefusedNotice},
-		{"garbage", sandbox.ExecResponse{ExitCode: 1, Stderr: "Traceback"}, nil, "Traceback"},
-	} {
-		SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired, Runner: &fakeShellRunner{fn: func(string, sandbox.ExecRequest) (sandbox.ExecResponse, error) { return tc.resp, tc.err }}})
-		if res := f.call(1, pyArgs{"code": "print(1)"}); !res.IsError || !strings.Contains(res.Flatten(), tc.want) {
-			t.Errorf("%s: %s", tc.name, res.Flatten())
-		}
-	}
-	// A policy notice stays in front of the output.
-	SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired, Runner: &fakeShellRunner{fn: func(string, sandbox.ExecRequest) (sandbox.ExecResponse, error) {
-		return sandbox.ExecResponse{Stdout: "{\"exit\": 0}\nout\n", Stderr: "[sandbox] hint"}, nil
-	}}})
-	if res := f.call(1, pyArgs{"code": "print(1)"}); res.Flatten() != "[sandbox] hint\nout\n" {
-		t.Errorf("%q", res.Flatten())
-	}
-}
-
 func TestPyExecWithoutPython(t *testing.T) {
-	f := newPyFixture(t, false)
+	f := newPyFixture(t)
 	SetPyExecCommand(func([]string) (string, []string, error) {
 		return "", nil, errors.New("python3 was not found on this host; use Bash")
 	})
@@ -1382,7 +919,7 @@ func pyExecTestEndsWithTheTask(t *testing.T) {
 	for _, how := range []string{"lifetime", "terminal"} {
 		t.Run(how, func(t *testing.T) {
 			t.Parallel()
-			f := newPyFixtureIsolated(t, false, false, nil)
+			f := newPyFixtureIsolated(t, false)
 			f.ok("import subprocess\nb = subprocess.Popen(['sleep', '300'])")
 			child, _ := strconv.Atoi(strings.TrimSpace(f.ok("print(b.pid)")))
 			pids := []int{f.pid("default"), f.pid("b"), child}
@@ -1413,16 +950,6 @@ func pyExecTestEndsWithTheTask(t *testing.T) {
 }
 
 // In the sandbox the container stops the processes, but no call may start one.
-func pyExecTestSandboxCallAfterTheEnd(t *testing.T, f *pyFixture) {
-	f.end()
-	live := f.ctx(1)
-	live = WithSandboxRunInfo(WithTaskLifetime(WithRunInfo(context.Background(), RunInfoFrom(live)), f.life), SandboxRunInfo{TaskID: f.id, TaskDir: f.dir})
-	if res := f.callCtx(live, 1, pyArgs{"code": "print(1)"}); !res.IsError || !strings.Contains(res.Flatten(), "the task has stopped") || len(f.runner.reqs) != 0 {
-		t.Fatalf("a call after the end: %q, %d runs", res.Flatten(), len(f.runner.reqs))
-	}
-}
-
-// A resumed task can call before the AfterFunc of the old lifetime has run.
 func pyExecTestResumeBeforeTheOldLifetimeIsClosed(t *testing.T, f *pyFixture) {
 	old := f.pid("default")
 	pyExecMu.Lock()
@@ -1608,14 +1135,9 @@ func TestPyExecFollowsTheProxyOfEachCall(t *testing.T) {
 		if err := os.WriteFile(ca, []byte("pem"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if f.sandbox {
-			f.runner.proxy, f.runner.home = addr, os.Getenv("HOME")
-			SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired, Runner: f.runner,
-				CaptureCACert: func() string { return ca }, CaptureToken: func() string { return "capture" }})
-		} else {
-			f.env = []string{"HTTP_PROXY=" + proxy.URL, "http_proxy=" + proxy.URL}
-			SetPyExecCommand(func(args []string) (string, []string, error) { return "python3", withUserSite(args), nil })
-		}
+		_ = ca
+		f.env = []string{"HTTP_PROXY=" + proxy.URL, "http_proxy=" + proxy.URL}
+		SetPyExecCommand(func(args []string) (string, []string, error) { return "python3", withUserSite(args), nil })
 		n := 0
 		call := func(code string) string {
 			t.Helper()
@@ -1657,11 +1179,7 @@ func TestPyExecFollowsTheProxyOfEachCall(t *testing.T) {
 			t.Fatalf("tokens %q, want %q", auth, want)
 		}
 		// Capture is switched off: the variables of the earlier calls go.
-		if f.sandbox {
-			f.runner.proxy = ""
-		} else {
-			f.env = nil
-		}
+		f.env = nil
 		t.Setenv("HTTP_PROXY", "")
 		if out := f.ok("import os; print(os.environ.get('http_proxy'), 'artex-call' in os.environ.get('HTTP_PROXY', ''))"); out != "None False\n" {
 			t.Fatalf("a proxy variable stayed: %q", out)
@@ -1695,13 +1213,6 @@ func TestPyExecIsOfferedOnlyToWorkersOfARunningTask(t *testing.T) {
 	t.Setenv(PyExecEnv, "")
 	if offered(t.Context()) {
 		t.Error("offered without a running task")
-	}
-	SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired})
-	if offered(task) {
-		t.Error("offered without the sandbox the mode requires")
-	}
-	if !offered(WithSandboxRunInfo(task, SandboxRunInfo{TaskID: "7"})) {
-		t.Error("not offered in the sandbox of a task")
 	}
 	tool := NewToolSet(nil, "").pyExec()
 	if tool.IsReadOnly(nil) || tool.IsConcurrencySafe(nil) {

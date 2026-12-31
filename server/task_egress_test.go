@@ -16,8 +16,7 @@ import (
 
 func newEgressTestServer(dir string) *Server {
 	return &Server{
-		m:           &Manager{dir: dir, tasks: map[string]*Task{"7": {}}},
-		sandboxMode: "required",
+		m: &Manager{dir: dir, tasks: map[string]*Task{"7": {}}},
 	}
 }
 
@@ -67,7 +66,7 @@ func TestTaskEgressNoScope(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	resp := decodeTaskEgress(t, callTaskEgress(newEgressTestServer(dir), "7"))
-	if resp.SandboxMode != "required" {
+	if resp.SandboxMode != "off" {
 		t.Errorf("sandbox_mode=%q", resp.SandboxMode)
 	}
 	if resp.ScopeError == "" {

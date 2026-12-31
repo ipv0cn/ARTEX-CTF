@@ -93,7 +93,7 @@ func TestToolResolveCatalogFailureReturnsEmptyList(t *testing.T) {
 	for _, tc := range []struct {
 		ctx      context.Context
 		wantBash bool
-	}{{task, true}, {standalone, false}} {
+	}{{task, true}, {standalone, true}} {
 		tools := names(agent.ToolResolve()(tc.ctx, "worker", actool.DefaultTools()))
 		if tools["Grep"] != nil || tools["Read"] == nil || (tools["Bash"] != nil) != tc.wantBash {
 			t.Errorf("catalog fallback: Grep=%t Read=%t Bash=%t", tools["Grep"] != nil, tools["Read"] != nil, tools["Bash"] != nil)

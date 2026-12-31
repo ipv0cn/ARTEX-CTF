@@ -69,6 +69,16 @@ func sixToFour(v4 netip.Addr) netip.Prefix {
 // 64:ff9b::a.b.c.d to the IPv4 address a.b.c.d.
 var nat64WKP = netip.MustParsePrefix("64:ff9b::/96")
 
+// DefaultProxyDeniedCIDRs lists the default-denied IPv4 prefixes a scope CIDR
+// must name explicitly (RFC1918, loopback, link-local, metadata, CGNAT,
+// multicast and reserved space). The proxy and the panel-side egress policy
+// both enforce it.
+var DefaultProxyDeniedCIDRs = []string{
+	"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "100.100.100.200/32", "127.0.0.0/8",
+	"168.63.129.16/32", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.192/32", "192.168.0.0/16",
+	"224.0.0.0/4", "240.0.0.0/4",
+}
+
 // nat64Prefix returns the NAT64 form of the IPv4 prefix p: its address in the
 // low 32 bits of 64:ff9b::/96, and a prefix length 96 bits longer.
 func nat64Prefix(p netip.Prefix) netip.Prefix {

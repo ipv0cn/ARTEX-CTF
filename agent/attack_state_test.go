@@ -744,16 +744,6 @@ func TestAttackStateNeedsAProof(t *testing.T) {
 	}
 	// Only a proof that stands says where: here the rejected one names another host.
 	capability("", with(proof(finding(db.FindingFalsePositive, "RCE on "+host("first")), finding(db.FindingConfirmed, "RCE on "+host("second"))), map[string]any{"object": "a shell"}))
-	// The proxy of the task is no target, although it is a host in scope with a service.
-	recordSandboxProxyName(fmt.Sprint(f.task), host("proxy"))
-	t.Cleanup(func() {
-		sandboxProxyMu.Lock()
-		defer sandboxProxyMu.Unlock()
-		delete(sandboxProxies, fmt.Sprint(f.task))
-	})
-	capability("proxy", traffic)
-	f.service(host("proxy"), 3128, "proxy")
-
 	var got []string
 	for _, h := range viewsIn(f.tools().attackState(t.Context(), nil).overview()) {
 		got = append(got, strings.TrimSuffix(h.Host, "."+root))

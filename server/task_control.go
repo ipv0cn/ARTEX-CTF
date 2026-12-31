@@ -11,7 +11,6 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/sandbox"
 )
 
 const maxBatchControlIDs = 100
@@ -96,16 +95,6 @@ func (s *Server) resumeAdmissionMode(t *Task) string {
 func (s *Server) lockTaskControl(t *Task, action string) (func(), error) {
 	if !s.engine.beginTaskOperation(t.ID) {
 		return nil, errors.New("task is being deleted")
-	}
-	// A pause must remain available even if the runner cannot report health.
-	// Only freshly created IDs enter as bootstrap. They cannot have a
-	// previous panel's marker, but still honor any local cleanup.
-	_, pending := s.pendingReaps.Load(t.ID)
-	if action != "pause" && (action != "bootstrap" || pending) {
-		if err := s.checkSandboxCleanup(t.ID); err != nil {
-			s.engine.decInflight(t.ID)
-			return nil, err
-		}
 	}
 	s.concMu.Lock()
 	unlock := func() {
@@ -324,18 +313,6 @@ func (s *Server) cleanupMirroredStop(ctx context.Context, t *Task, pause bool, c
 	unlock, ok := lockMutexCtx(ctx, &s.concMu)
 	if ok {
 		defer unlock()
-		// A failed queue write can discover a newer persisted stop. The
-		// held execution already has a confirmed stop and cannot restart
-		// before admission. A separate chat would still need cleanup.
-		if s.engine.sandboxMode == sandbox.ModeRequired && t.pendingQueueMode != "" && !t.localPauseIncomplete &&
-			token != 0 && t.mirroredStopCleanupPending.Load() == token && !s.isTaskChatBusy(t.ID) {
-			t.pendingQueueMode = ""
-			t.dischargeMirroredStopCleanup(token)
-			if pause {
-				s.clearPausedSandboxSeen(t.ID)
-			}
-			return
-		}
 	}
 	s.cleanupMirroredStopLocked(t, pause, chatTurn, token)
 }
@@ -388,10 +365,6 @@ func (s *Server) cleanupMirroredStopLocked(t *Task, pause bool, chatTurn, token 
 		// Transfer this callback's reservation to the retry path under
 		// concMu. A later mirror must keep its own cleanup token.
 		t.localPauseIncomplete = true
-		if s.engine.sandboxMode == sandbox.ModeRequired {
-			t.sandboxParkPending = true
-			t.dischargeMirroredStopCleanup(token)
-		}
 	} else {
 		t.dischargeMirroredStopCleanup(token)
 		if !lifecycle.Queued {

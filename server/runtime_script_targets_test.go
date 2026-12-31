@@ -3,18 +3,14 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/sandbox"
-	"github.com/Autumn-27/norma/llm"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
@@ -27,10 +23,6 @@ func TestRuntimeScriptTargetsThroughCustomHandlers(t *testing.T) {
 	}
 	tid, _ := strconv.ParseInt(task.ID, 10, 64)
 	t.Cleanup(func() { _ = f.pg.DeleteTask(tid) })
-	previous := agent.CurrentSandboxExecutor()
-	runner := &stubSandboxClient{}
-	agent.SetSandboxExecutor(&agent.SandboxExecutor{Mode: sandbox.ModeRequired, Runner: runner})
-	t.Cleanup(func() { agent.SetSandboxExecutor(previous) })
 	gate := intercept.New(f.pg)
 	scope := intercept.TargetScope{TaskID: task.ID, Enabled: func() bool { return true }, Interceptor: gate}
 	info := agent.SandboxRunInfo{TaskID: task.ID, TaskDir: t.TempDir()}
@@ -51,20 +43,17 @@ func TestRuntimeScriptTargetsThroughCustomHandlers(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("script: %v %s", err, res.Flatten())
 	}
-	if len(runner.execs) != 2 {
-		t.Fatalf("runner calls: %d", len(runner.execs))
-	}
 	if _, err := f.as.CreateTaskInterceptRule(tid, "block", "exact_domain", "not-a-connection.invalid", "fixture", true); err != nil {
 		t.Fatal(err)
 	}
 	res, err = f.s.runCommandTool(ctx, "fixture_command", json.RawMessage(`{"command":"printf '%s' {args}"}`), map[string]any{"args": "https://not-a-connection.invalid"}, tc)
-	if err != nil || !res.IsError || !strings.Contains(res.Flatten(), intercept.TargetRuleBlocked) || len(runner.execs) != 2 {
+	if err != nil || !res.IsError || !strings.Contains(res.Flatten(), intercept.TargetRuleBlocked) {
 		t.Fatalf("block failed: %v %s", err, res.Flatten())
 	}
 }
 
 func TestRuntimeScriptSkipStillRequiresApprovedProxyScope(t *testing.T) {
-	f, ctx, scope, _ := newRuntimeScriptFixture(t)
+	f, ctx, scope := newRuntimeScriptFixture(t)
 	tid, _ := strconv.ParseInt(scope.TaskID, 10, 64)
 	if _, err := f.as.AddOperatorScope(tid, "ip", "198.51.100.7", "fixture approval"); err != nil {
 		t.Fatal(err)
@@ -90,7 +79,7 @@ func TestRuntimeScriptSkipStillRequiresApprovedProxyScope(t *testing.T) {
 	}
 }
 
-func newRuntimeScriptFixture(t *testing.T) (*taskScopeFixture, context.Context, intercept.TargetScope, *stubSandboxClient) {
+func newRuntimeScriptFixture(t *testing.T) (*taskScopeFixture, context.Context, intercept.TargetScope) {
 	t.Helper()
 	f := newTaskScopeFixture(t)
 	on := true
@@ -99,10 +88,6 @@ func newRuntimeScriptFixture(t *testing.T) (*taskScopeFixture, context.Context, 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = f.pg.DeleteTask(task.ID) })
-	previous := agent.CurrentSandboxExecutor()
-	runner := &stubSandboxClient{}
-	agent.SetSandboxExecutor(&agent.SandboxExecutor{Mode: sandbox.ModeRequired, Runner: runner})
-	t.Cleanup(func() { agent.SetSandboxExecutor(previous) })
 	gate := intercept.New(f.pg)
 	scope := intercept.TargetScope{TaskID: strconv.FormatInt(task.ID, 10), Enabled: func() bool { return true }, Interceptor: gate}
 	info, err := taskSandboxRunInfoChecked(f.pg, f.m.dir, scope.TaskID)
@@ -110,11 +95,11 @@ func newRuntimeScriptFixture(t *testing.T) (*taskScopeFixture, context.Context, 
 		t.Fatal(err)
 	}
 	ctx := agent.WithSandboxRunInfo(intercept.WithTargetScope(t.Context(), scope), info)
-	return f, ctx, scope, runner
+	return f, ctx, scope
 }
 
 func TestRuntimeScriptAllowRuleStillRequiresPin(t *testing.T) {
-	f, ctx, scope, runner := newRuntimeScriptFixture(t)
+	f, ctx, scope := newRuntimeScriptFixture(t)
 	tid, _ := strconv.ParseInt(scope.TaskID, 10, 64)
 	// Add it after context construction: policy must be read on each call.
 	if _, err := f.as.CreateTaskInterceptRule(tid, "allow", "exact_ip", "198.51.100.7", "fixture", true); err != nil {
@@ -148,13 +133,10 @@ func TestRuntimeScriptAllowRuleStillRequiresPin(t *testing.T) {
 			t.Fatalf("%s: %v %s", kind, err, res.Flatten())
 		}
 	}
-	if len(runner.execs) != 0 {
-		t.Fatal("unapproved script executed")
-	}
 }
 
 func TestRuntimeScriptToolKindChangeKeepsHTTPGate(t *testing.T) {
-	f, ctx, scope, _ := newRuntimeScriptFixture(t)
+	f, ctx, scope := newRuntimeScriptFixture(t)
 	tool := &db.Tool{Key: "runtime_kind_change", Kind: "command", Enabled: true, Exec: json.RawMessage(`{"command":"echo {args}"}`)}
 	if err := f.pg.CreateCustomTool(tool); err != nil {
 		t.Fatal(err)
@@ -181,51 +163,5 @@ func TestRuntimeScriptToolKindChangeKeepsHTTPGate(t *testing.T) {
 	}
 	if result := intercept.GateRenderedURL(ctx, tool.Key, "http://198.51.100.8/"); result.Code != intercept.TargetApprovalPending {
 		t.Fatalf("HTTP gate: %+v", result)
-	}
-}
-
-func TestRuntimeScriptRetestWithTargetGate(t *testing.T) {
-	s, fid, runner := newSandboxRetestServer(t)
-	on := true
-	task, err := s.m.pg.CreateTaskWithOptions("retest source", "", db.TaskCreateOptions{TargetGate: &on})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.m.pg.DeleteTask(task.ID) })
-	if _, err := s.m.pg.Exec("UPDATE findings SET task_id=$1 WHERE id=$2", task.ID, fid); err != nil {
-		t.Fatal(err)
-	}
-	s.m.interceptor = intercept.New(s.m.pg)
-	runner.execResp = sandbox.ExecResponse{Stdout: "retest-echo-ok"}
-	var calls atomic.Int32
-	setRetestProvider(s, retestProvider{complete: func(ctx context.Context, req llm.CompletionRequest) (llm.Message, string, llm.Usage, error) {
-		scope, ok := intercept.TargetScopeFromContext(ctx)
-		if !ok || scope.TaskID != "" || scope.ConversationID <= 0 || !scope.Enabled() {
-			return llm.Message{}, "", llm.Usage{}, fmt.Errorf("wrong retest scope: %+v", scope)
-		}
-		switch calls.Add(1) {
-		case 1:
-			return retestToolReply("Bash", `{"command":"echo retest-echo-ok"}`)
-		case 2:
-			body, _ := json.Marshal(req.Messages)
-			if strings.Contains(string(body), intercept.TargetGateUnavailable) || !strings.Contains(string(body), "retest-echo-ok") {
-				return llm.Message{}, "", llm.Usage{}, fmt.Errorf("Bash failed in retest: %s", body)
-			}
-			return retestToolReply("record_finding_retest_result", `{"verdict":"inconclusive","summary":"fixture","evidence":"Bash ran with the target gate enabled."}`)
-		default:
-			return llm.Message{Role: llm.RoleAssistant, Content: []llm.ContentBlock{llm.TextBlock("done")}}, "end_turn", llm.Usage{}, nil
-		}
-	}})
-	s.chatAgent.SetGuard(guard.NewTargetOnly(s.m.interceptor))
-	launchSandboxRetest(t, s, fid)
-	waitRetestIdle(t, s)
-	rows, err := s.m.pg.ListFindingRetests(fid)
-	if err != nil || len(rows) != 1 || rows[0].Status != "completed" {
-		t.Fatalf("retest failed: %+v, %v", rows, err)
-	}
-	runner.mu.Lock()
-	defer runner.mu.Unlock()
-	if len(runner.execs) != 1 {
-		t.Fatalf("Bash runner calls = %d, want 1", len(runner.execs))
 	}
 }

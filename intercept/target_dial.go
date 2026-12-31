@@ -105,8 +105,8 @@ func PinnedDialerDirect(toolName string) func(ctx context.Context, network, addr
 }
 
 // PinnedDialerDirectAt is PinnedDialerDirect for a named hop that another
-// layer resolved first: in ARTEX_SANDBOX=required the task's egress policy
-// resolves the name of a custom HTTP tool's own proxy and allows one address,
+// layer resolved first: the task's egress policy resolves the name of a
+// custom HTTP tool's own proxy and allows one address,
 // at (that IP and the port of addr). The gate decides on addr, the name, as
 // PinnedDialerDirect does, and the connection is opened to at and nowhere
 // else: under a pin, a grant or a stored exemption at must be one of the
@@ -170,9 +170,9 @@ func (i *Interceptor) dialTargetVia(ctx context.Context, scope TargetScope, tool
 		res := undeterminedTarget(ctx, scope, toolName, input, "the address of the connection could not be read ("+err.Error()+")")
 		return nil, &dialError{code: res.Code, target: addr, reason: res.Reason}
 	}
-	// If the sandbox egress policy already resolved and validated this exact
-	// address for a real hostname (ARTEX_SANDBOX=required mode: see
-	// agent/sandbox.go and WithSandboxIdentity), check and pin this
+	// If the panel-side egress policy already resolved and validated this exact
+	// address for a real hostname (see agent/sandbox.go and
+	// WithSandboxIdentity), check and pin this
 	// connection on that hostname instead of the literal address it is
 	// made to. Without this, a sandboxed connection is identified only by
 	// its resolved IP, and a pin or approval granted for a hostname -- the

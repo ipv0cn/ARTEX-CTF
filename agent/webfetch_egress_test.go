@@ -47,16 +47,10 @@ func TestWebFetchProfileDoesNotCache(t *testing.T) {
 	}
 }
 
-// Even without sandbox mode or a target scope, an explicitly configured proxy
-// must fail closed on proxy errors rather than retrying directly.
+// Even without a target scope, an explicitly configured proxy must fail closed
+// on proxy errors rather than retrying directly.
 func TestWebFetchDoesNotBypassProxyWhenUnscoped(t *testing.T) {
 	pinNoiseOff(t)
-	prev := CurrentSandboxExecutor()
-	SetSandboxExecutor(nil)
-	t.Cleanup(func() { SetSandboxExecutor(prev) })
-	if SandboxRequired() {
-		t.Fatal("expected SandboxRequired() == false for this test")
-	}
 
 	var targetHits atomic.Int64
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

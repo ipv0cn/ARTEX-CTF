@@ -187,14 +187,9 @@ func (s *Server) chatUploadWithLimit(w http.ResponseWriter, r *http.Request, lim
 }
 
 // taskChatAttachmentBase is the directory the main agent sees its uploaded
-// attachments in. The task main-agent chat always runs inside the task sandbox
-// (withTaskSandbox), where tasks/<id> is mounted at /workspace and the main run
-// directory is /workspace/main; outside required-sandbox mode the agent works on
-// the host run directory. Mirrors workerUploadPath in draft_promote.go.
+// attachments in: the host run directory. Mirrors workerUploadPath in
+// draft_promote.go.
 func taskChatAttachmentBase(mainDir string) string {
-	if agent.SandboxRequired() {
-		return "/workspace/main"
-	}
 	return mainDir
 }
 

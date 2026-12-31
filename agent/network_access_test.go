@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -13,141 +12,28 @@ import (
 	"github.com/Autumn-27/artex/sandbox"
 )
 
-type networkScopeRecorder struct {
-	rows []db.TaskScope
-	err  error
-}
-
-func TestNetworkAccessDeniedDoesNotCreateApprovalRequest(t *testing.T) {
-	previous := CurrentSandboxExecutor()
-	SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired})
-	t.Cleanup(func() { SetSandboxExecutor(previous) })
-	rules := []db.AssetInterceptRule{{Enabled: true, Kind: "exact_domain", Pattern: "blocked.invalid"}}
-	ctx := WithSandboxRunInfo(t.Context(), SandboxRunInfo{TaskID: "7", ScopeDomains: []string{"blocked.invalid"}, NetworkAccessRules: func(context.Context) ([]db.AssetInterceptRule, error) { return rules, nil }})
+// In the local execution path there is no per-task egress proxy, so the
+// network_access tool refuses a valid declaration without recording a request.
+func TestNetworkAccessUnavailableInLocalMode(t *testing.T) {
 	store := &networkScopeRecorder{}
-	for _, host := range []string{"blocked.invalid", "BLOCKED.INVALID."} {
-		in, _ := json.Marshal(map[string]string{"host": host, "reason": "operator task"})
-		result, err := declareNetworkAccess(ctx, 7, store, in)
-		if err != nil || result.IsError || !strings.Contains(result.Flatten(), `"status":"denied"`) {
-			t.Fatalf("%s: %v %s", host, err, result.Flatten())
-		}
+	res, err := declareNetworkAccess(t.Context(), 7, store, []byte(`{"host":"example.invalid","reason":"operator task"}`))
+	if err != nil || !res.IsError || !strings.Contains(res.Flatten(), "NETWORK_POLICY_UNAVAILABLE") {
+		t.Fatalf("valid input: %v %s", err, res.Flatten())
 	}
 	if len(store.rows) != 0 {
-		t.Fatal("blocked destination created an approval request")
+		t.Fatal("local mode recorded an approval request")
 	}
-	// An operator policy change, not a repeated declaration, permits access.
-	rules = nil
-	result, err := declareNetworkAccess(ctx, 7, store, []byte(`{"host":"blocked.invalid","reason":"operator task"}`))
-	if err != nil || result.IsError || !strings.Contains(result.Flatten(), `"status":"in_scope"`) || len(store.rows) != 0 {
-		t.Fatalf("updated policy: %v %s", err, result.Flatten())
-	}
-}
-
-func (s *networkScopeRecorder) AddAgentScope(id int64, kind, value, reason, source string) (db.TaskScope, error) {
-	r := db.TaskScope{TaskID: id, Kind: kind, Domain: value, Reason: reason, Source: source}
-	s.rows = append(s.rows, r)
-	return r, s.err
-}
-
-func TestNetworkAccessIntentAndAuthority(t *testing.T) {
-	previous := CurrentSandboxExecutor()
-	SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired})
-	t.Cleanup(func() { SetSandboxExecutor(previous) })
-	approved := []string{"example.invalid"}
-	var refreshErr error
-	ctx := WithSandboxRunInfo(t.Context(), SandboxRunInfo{TaskID: "7", NetworkAccessRules: func(context.Context) ([]db.AssetInterceptRule, error) { return nil, nil }, RefreshScope: func(context.Context) ([]string, []string, error) {
-		return approved, []string{"198.51.100.0/24"}, refreshErr
-	}})
-	store := &networkScopeRecorder{}
-	for _, host := range []string{"example.invalid", "api.example.invalid", "198.51.100.7"} {
-		input, _ := json.Marshal(map[string]string{"host": host, "reason": "operator task"})
-		result, err := declareNetworkAccess(ctx, 7, store, input)
-		if err != nil || result.IsError || !strings.Contains(result.Flatten(), `"status":"in_scope"`) {
-			t.Fatalf("%s: %+v %v", host, result, err)
-		}
-	}
-	if len(store.rows) != 0 {
-		t.Fatal("already-approved intent changed scope")
-	}
-	input := []byte(`{"host":"other.invalid","reason":"operator task"}`)
-	result, _ := declareNetworkAccess(ctx, 7, store, input)
-	if result.IsError || !strings.Contains(result.Flatten(), `"status":"approval_pending"`) || !strings.Contains(result.Flatten(), "do not retry") {
-		t.Fatal(result.Flatten())
-	}
-	if len(store.rows) != 1 || store.rows[0].ApprovedByOperator || store.rows[0].TaskID != 7 {
-		t.Fatalf("bad request: %+v", store.rows)
-	}
-	// Only a trusted policy update can change the next result.
-	approved = append(approved, "other.invalid")
-	result, _ = declareNetworkAccess(ctx, 7, store, input)
-	if result.IsError || !strings.Contains(result.Flatten(), `"status":"in_scope"`) {
-		t.Fatal(result.Flatten())
-	}
-	refreshErr = errors.New("store offline")
-	result, _ = declareNetworkAccess(ctx, 7, store, input)
-	if !result.IsError || !strings.Contains(result.Flatten(), "NETWORK_POLICY_UNAVAILABLE") {
-		t.Fatal("used stale grant", result.Flatten())
-	}
-}
-
-func TestNetworkAccessRejectsForgedIdentityAndBroadInputs(t *testing.T) {
-	previous := CurrentSandboxExecutor()
-	SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired})
-	t.Cleanup(func() { SetSandboxExecutor(previous) })
-	ctx := WithSandboxRunInfo(t.Context(), SandboxRunInfo{TaskID: "7", NetworkAccessRules: func(context.Context) ([]db.AssetInterceptRule, error) { return nil, nil }})
-	store := &networkScopeRecorder{}
 	for _, in := range []string{
-		fmt.Sprintf(`{"host":%q,"reason":"task"}`, strings.Repeat("a.", 127)+"a"),
-		`{"host":".blocked.invalid","reason":"task"}`,
-		`{"host":"evil.com?x=1","reason":"task"}`,
-		`{"host":"evil.com#frag","reason":"task"}`,
-		`{"host":"foo bar","reason":"task"}`,
-		`{"host":"a..b.com","reason":"task"}`,
-		`{"host":"foo:bar:baz","reason":"task"}`,
-		`{"host":"example.com\n","reason":"task"}`,
-		`{"host":"example.invalid","reason":"task","task_id":8}`,
-		`{"host":"example.invalid","reason":"task","approved":true}`,
+		`{"host":"example.invalid","reason":""}`,
 		`{"host":"https://example.invalid/a","reason":"task"}`,
-		`{"host":"example.invalid:443","reason":"task"}`,
 		`{"host":"*.example.invalid","reason":"task"}`,
 		`{"host":"198.51.100.0/24","reason":"task"}`,
-		`{"host":"example.invalid","reason":""}`,
 		`{"host":"example.invalid","reason":"task"} {}`,
 	} {
-		res, _ := declareNetworkAccess(ctx, 7, store, []byte(in))
-		if !res.IsError {
-			t.Fatal("accepted", in, res.Flatten())
+		res, _ := declareNetworkAccess(t.Context(), 7, store, []byte(in))
+		if !res.IsError || !strings.Contains(res.Flatten(), "NETWORK_INVALID_INPUT") {
+			t.Fatalf("%s: %s", in, res.Flatten())
 		}
-	}
-	res, _ := declareNetworkAccess(ctx, 8, store, []byte(`{"host":"example.invalid","reason":"task"}`))
-	if !res.IsError || len(store.rows) != 0 {
-		t.Fatal("cross-task request persisted")
-	}
-	res, _ = declareNetworkAccess(ctx, 7, nil, []byte(`{"host":"example.invalid","reason":"task"}`))
-	if !res.IsError || strings.Contains(res.Flatten(), "approval_pending") {
-		t.Fatal("fake pending approval")
-	}
-}
-
-func TestNetworkAccessUnavailablePolicyDoesNotRequest(t *testing.T) {
-	previous := CurrentSandboxExecutor()
-	SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired})
-	t.Cleanup(func() { SetSandboxExecutor(previous) })
-	store := &networkScopeRecorder{}
-	input := []byte(`{"host":"example.invalid","reason":"operator task"}`)
-	for _, info := range []SandboxRunInfo{
-		{TaskID: "7"},
-		{TaskID: "7", ScopeDomains: []string{"example.invalid"}, NetworkAccessRules: func(context.Context) ([]db.AssetInterceptRule, error) { return nil, errors.New("offline") }},
-	} {
-		res, _ := declareNetworkAccess(WithSandboxRunInfo(t.Context(), info), 7, store, input)
-		if !res.IsError || !strings.Contains(res.Flatten(), "NETWORK_POLICY_UNAVAILABLE") {
-			t.Fatal(res.Flatten())
-		}
-	}
-	SetSandboxExecutor(nil)
-	res, _ := declareNetworkAccess(t.Context(), 7, store, input)
-	if !res.IsError || len(store.rows) != 0 {
-		t.Fatal("unavailable policy created request", res.Flatten())
 	}
 }
 
@@ -256,108 +142,14 @@ func TestNetworkScopeReloadForDNSAndHardDenies(t *testing.T) {
 	}
 }
 
-func TestNetworkAccessNeverDeniedAndIDN(t *testing.T) {
-	previous := CurrentSandboxExecutor()
-	SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired})
-	t.Cleanup(func() { SetSandboxExecutor(previous) })
-	ctx := WithSandboxRunInfo(t.Context(), SandboxRunInfo{TaskID: "7", ScopeCIDRs: []string{"0.0.0.0/0", "::/0"}, NetworkAccessRules: func(context.Context) ([]db.AssetInterceptRule, error) { return nil, nil }})
-	store := &networkScopeRecorder{}
-	for _, host := range []string{"127.0.0.1", "169.254.169.254", "100.100.100.200", "168.63.129.16", "::1", "fd00:ec2::254", "fd20:ce::254", "::ffff:169.254.169.254", "64:ff9b::a9fe:a9fe"} {
-		in, _ := json.Marshal(map[string]string{"host": host, "reason": "task"})
-		result, err := declareNetworkAccess(ctx, 7, store, in)
-		if err != nil || result.IsError || !strings.Contains(result.Flatten(), `"status":"denied"`) {
-			t.Fatalf("%s: %v %s", host, err, result.Flatten())
-		}
-	}
-	if len(store.rows) != 0 {
-		t.Fatal("hard deny created an approval request")
-	}
-	for _, host := range []string{"bücher.invalid", "xn--bcher-kva.invalid"} {
-		in, _ := json.Marshal(map[string]string{"host": host, "reason": "task"})
-		result, err := declareNetworkAccess(ctx, 7, store, in)
-		if err != nil || result.IsError || !strings.Contains(result.Flatten(), `"host":"xn--bcher-kva.invalid"`) {
-			t.Fatalf("%s: %v %s", host, err, result.Flatten())
-		}
-	}
+// networkScopeRecorder records approval requests (none may be written in local
+// mode).
+type networkScopeRecorder struct {
+	rows []db.TaskScope
 }
 
-type networkScopeCheckingStore struct {
-	networkScopeRecorder
-	reject   bool
-	checkErr error
-	checked  []string
-}
-
-func (s *networkScopeCheckingStore) ShouldRejectPlaceholderDomain(_ int64, raw string) (bool, error) {
-	s.checked = append(s.checked, raw)
-	return s.reject, s.checkErr
-}
-
-func TestNetworkAccessPlaceholderDomainGuard(t *testing.T) {
-	previous := CurrentSandboxExecutor()
-	SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired})
-	t.Cleanup(func() { SetSandboxExecutor(previous) })
-
-	noRules := func(context.Context) ([]db.AssetInterceptRule, error) { return nil, nil }
-
-	// 1. Task with real domain/exact-host/CIDR scope denies RFC 2606 example domains
-	// without creating a pending task_scope row.
-	for _, info := range []SandboxRunInfo{
-		{TaskID: "7", ScopeDomains: []string{"onsexprime.fr"}, NetworkAccessRules: noRules},
-		{TaskID: "7", ScopeDomains: []string{"=www.onsexprime.fr"}, NetworkAccessRules: noRules},
-		{TaskID: "7", ScopeCIDRs: []string{"198.51.100.0/24"}, NetworkAccessRules: noRules},
-	} {
-		ctx := WithSandboxRunInfo(t.Context(), info)
-		store := &networkScopeRecorder{}
-		for _, host := range []string{"subdomain.example.com", "example.org", "api.example.net", "foo.example"} {
-			in, _ := json.Marshal(map[string]string{"host": host, "reason": "copied from docs"})
-			res, err := declareNetworkAccess(ctx, 7, store, in)
-			if err != nil || res.IsError || !strings.Contains(res.Flatten(), `"status":"denied"`) || !strings.Contains(res.Flatten(), "RFC 2606") {
-				t.Fatalf("scope=%v/%v host=%s: err=%v res=%s", info.ScopeDomains, info.ScopeCIDRs, host, err, res.Flatten())
-			}
-		}
-		if len(store.rows) != 0 {
-			t.Fatalf("placeholder domain created %d pending scope rows: %+v", len(store.rows), store.rows)
-		}
-		// Legitimate non-placeholder out-of-scope hosts (including .test/.invalid) still create pending requests.
-		res, err := declareNetworkAccess(ctx, 7, store, []byte(`{"host":"api.example.test","reason":"real target"}`))
-		if err != nil || res.IsError || !strings.Contains(res.Flatten(), `"status":"approval_pending"`) || len(store.rows) != 1 {
-			t.Fatalf("non-placeholder out-of-scope host: err=%v res=%s rows=%+v", err, res.Flatten(), store.rows)
-		}
-	}
-
-	// 2. Task explicitly scoped to example.com allows example.com subdomains (in_scope),
-	// and an example-only task does not block sibling example.org.
-	exCtx := WithSandboxRunInfo(t.Context(), SandboxRunInfo{TaskID: "7", ScopeDomains: []string{"example.com"}, NetworkAccessRules: noRules})
-	exStore := &networkScopeRecorder{}
-	res, err := declareNetworkAccess(exCtx, 7, exStore, []byte(`{"host":"subdomain.example.com","reason":"explicit target"}`))
-	if err != nil || res.IsError || !strings.Contains(res.Flatten(), `"status":"in_scope"`) || len(exStore.rows) != 0 {
-		t.Fatalf("explicit example.com scope: err=%v res=%s", err, res.Flatten())
-	}
-	res, err = declareNetworkAccess(exCtx, 7, exStore, []byte(`{"host":"other.example.org","reason":"example lab"}`))
-	if err != nil || res.IsError || !strings.Contains(res.Flatten(), `"status":"approval_pending"`) || len(exStore.rows) != 1 {
-		t.Fatalf("example-only task sibling: err=%v res=%s", err, res.Flatten())
-	}
-
-	// 3. Unscoped task (empty approved scope, no DB declared scope) allows example.com.
-	emptyCtx := WithSandboxRunInfo(t.Context(), SandboxRunInfo{TaskID: "7", NetworkAccessRules: noRules})
-	emptyStore := &networkScopeRecorder{}
-	res, err = declareNetworkAccess(emptyCtx, 7, emptyStore, []byte(`{"host":"example.com","reason":"initial target"}`))
-	if err != nil || res.IsError || !strings.Contains(res.Flatten(), `"status":"approval_pending"`) || len(emptyStore.rows) != 1 {
-		t.Fatalf("unscoped task: err=%v res=%s", err, res.Flatten())
-	}
-
-	// 4. Store implementing placeholderDomainChecker enforces declared (non-approved) scope
-	// and fails closed without leaking the underlying error when the scope lookup fails.
-	dbStore := &networkScopeCheckingStore{reject: true}
-	res, err = declareNetworkAccess(emptyCtx, 7, dbStore, []byte(`{"host":"subdomain.example.com","reason":"hallucinated"}`))
-	if err != nil || res.IsError || !strings.Contains(res.Flatten(), `"status":"denied"`) || len(dbStore.rows) != 0 || len(dbStore.checked) != 1 {
-		t.Fatalf("checker reject: err=%v res=%s rows=%+v checked=%v", err, res.Flatten(), dbStore.rows, dbStore.checked)
-	}
-
-	failStore := &networkScopeCheckingStore{checkErr: errors.New("pq: connection refused")}
-	res, err = declareNetworkAccess(emptyCtx, 7, failStore, []byte(`{"host":"subdomain.example.com","reason":"hallucinated"}`))
-	if err != nil || !res.IsError || !strings.Contains(res.Flatten(), "NETWORK_POLICY_UNAVAILABLE") || strings.Contains(res.Flatten(), "pq:") || len(failStore.rows) != 0 {
-		t.Fatalf("checker error must fail closed without leaking DB error: err=%v res=%s", err, res.Flatten())
-	}
+func (s *networkScopeRecorder) AddAgentScope(id int64, kind, value, reason, source string) (db.TaskScope, error) {
+	r := db.TaskScope{TaskID: id, Kind: kind, Domain: value, Reason: reason, Source: source}
+	s.rows = append(s.rows, r)
+	return r, nil
 }

@@ -18,7 +18,6 @@ import (
 
 	"github.com/Autumn-27/artex/archivestore"
 	pgdb "github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/sandbox"
 )
 
 func TestRemoteArchiveLifecycle(t *testing.T) {
@@ -36,8 +35,6 @@ func TestRemoteArchiveLifecycle(t *testing.T) {
 	s := New(ctx, m, t.TempDir(), t.TempDir(), t.TempDir())
 	s.archiveWG.Wait()
 	s.ctx = context.Background()
-	client := &stubSandboxClient{}
-	s.sandboxClient, s.sandboxMode = client, sandbox.ModeRequired
 	var mu sync.Mutex
 	objects := map[string][]byte{}
 	corrupt, failDelete := false, false
@@ -210,7 +207,6 @@ func TestRemoteArchiveLifecycle(t *testing.T) {
 	if restored, err := m.pg.IsTaskArchiveRestored(job.ID); err != nil || !restored {
 		t.Fatalf("PG restore %v %v", restored, err)
 	}
-	deletesBeforeRetry := len(client.deletes)
 	mu.Lock()
 	failDelete = false
 	mu.Unlock()
@@ -222,9 +218,6 @@ func TestRemoteArchiveLifecycle(t *testing.T) {
 	}
 	if item, err := m.pg.GetTaskArchive(job.ID); err != nil || item != nil {
 		t.Fatal("restore did not consume stub")
-	}
-	if len(client.deletes) != deletesBeforeRetry {
-		t.Fatal("package cleanup retry deleted the restored task's sandbox")
 	}
 	var count int
 	if err := m.pg.QueryRow(`SELECT count(*) FROM activity WHERE exploration_id=$1 AND summary='archive proof'`, pgTask.ExplorationID).Scan(&count); err != nil || count != 1 {

@@ -16,7 +16,6 @@ import (
 // process, a held barrier refuses the resume until the server restarts.
 func TestArchiveUnknownOutcomeReleasesTheDeleteBarrier(t *testing.T) {
 	s, task, id, _ := newArchiveSandboxFixture(t)
-	s.sandboxMode = ""
 	if _, err := s.m.pg.QueueTaskArchive(id); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +40,6 @@ func TestArchiveUnknownOutcomeReleasesTheDeleteBarrier(t *testing.T) {
 // the live store while the archive package keeps the data recoverable.
 func TestArchiveUnknownOutcomeReleasesTheTrafficStage(t *testing.T) {
 	s, task, id, _ := newArchiveSandboxFixture(t)
-	s.sandboxMode = ""
 	host := fmt.Sprintf("unknown-release-%d.example.test", id)
 	if _, err := s.m.Assets().UpsertHTTPService(pgdb.UpsertHTTPServiceReq{URL: "https://" + host, TaskID: id}); err != nil {
 		t.Fatal(err)
@@ -83,7 +81,6 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?)`, "1-0001", 1, host, "GET", "/", "https://"+host+"
 // would run the task with no files. The fence lifts once the archive resolves.
 func TestAdmissionRefusesATaskWhoseArchiveIsUnresolved(t *testing.T) {
 	s, task, id, _ := newArchiveSandboxFixture(t)
-	s.sandboxMode = ""
 	job, err := s.m.pg.QueueTaskArchive(id)
 	if err != nil {
 		t.Fatal(err)

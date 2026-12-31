@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -117,41 +116,6 @@ func (c *cveLookupClient) requestClient(ctx context.Context, proxy, caCert strin
 	}
 	_, scoped := intercept.TargetScopeFromContext(ctx)
 	dial := intercept.PinnedDialer("cve_lookup", scoped)
-	if SandboxRequired() {
-		policyFn := func(callCtx context.Context) *sandbox.EgressPolicy {
-			if _, ok := SandboxRunInfoFromContext(callCtx); ok {
-				return SandboxEgressPolicy(callCtx)
-			}
-			return SandboxEgressPolicy(ctx)
-		}
-		if proxyFor := transport.Proxy; proxyFor != nil {
-			transport.Proxy = func(request *http.Request) (*url.URL, error) {
-				policy := policyFn(request.Context())
-				if policy == nil {
-					return nil, errors.New("sandbox cve_lookup blocked: missing task egress policy")
-				}
-				reqPort := 80
-				if strings.EqualFold(request.URL.Scheme, "https") {
-					reqPort = 443
-				}
-				if ps := request.URL.Port(); ps != "" {
-					if p, perr := strconv.Atoi(ps); perr == nil && p > 0 && p <= 65535 {
-						reqPort = p
-					} else {
-						return nil, fmt.Errorf("sandbox cve_lookup blocked: invalid port %q", ps)
-					}
-				}
-				if _, err := policy.ResolveAndCheckPort(request.Context(), request.URL.Hostname(), reqPort); err != nil {
-					return nil, fmt.Errorf("sandbox cve_lookup blocked: %w", err)
-				}
-				return proxyFor(request)
-			}
-		}
-		baseDial := sandboxScopeDialContextDynamicScoped("cve_lookup", policyFn, SandboxProxyHop(proxy), scoped, dial)
-		dial = func(callCtx context.Context, network, addr string) (net.Conn, error) {
-			return baseDial(inheritSandboxRunInfo(callCtx, ctx), network, addr)
-		}
-	}
 	transport.DialContext = dial
 	client := *c.httpClient
 	client.Transport = transport
@@ -200,20 +164,6 @@ func (c *cveLookupClient) lookupVia(ctx context.Context, rawID, proxy, caCert st
 		}
 		return "", errors.New(message)
 	}
-	if SandboxRequired() {
-		policyCtx, cancel := context.WithTimeout(ctx, cveLookupTimeout)
-		defer cancel()
-		policy := SandboxEgressPolicy(policyCtx)
-		if policy == nil {
-			return "", errors.New("CVE lookup blocked by task sandbox egress policy: missing task policy")
-		}
-		if err := sandboxCheckURL(policyCtx, policy, requestURL, "cve_lookup"); err != nil {
-			if errors.Is(err, sandbox.ErrEgressDNS) {
-				return "", errors.New("CVE lookup could not resolve the CISA Vulnrichment host")
-			}
-			return "", fmt.Errorf("CVE lookup blocked by task sandbox egress policy: %w", err)
-		}
-	}
 	requestCtx, cancel := context.WithTimeout(ctx, cveLookupTimeout)
 	defer cancel()
 	now := c.now()
@@ -233,7 +183,7 @@ func (c *cveLookupClient) lookupVia(ctx context.Context, rawID, proxy, caCert st
 	}
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("User-Agent", "ARTEX-cve-lookup")
-	if proxy != "" && caCert != "" && !SandboxRequired() {
+	if proxy != "" && caCert != "" {
 		proxy = RecordingProxyTaskURLFor(proxy, recordingProxyTaskID(ctx, nil), false)
 	}
 	requestClient, closeTransport, err := c.requestClient(requestCtx, proxy, caCert)
@@ -253,23 +203,6 @@ func (c *cveLookupClient) lookupVia(ctx context.Context, rawID, proxy, caCert st
 			}
 			if code, blocked := intercept.IsTargetBlocked(err); blocked {
 				return nil, fmt.Errorf("CVE lookup blocked by task target policy (%s): %s", code, err.Error())
-			}
-			// An egress proxy can reject CONNECT after the Proxy hook ran. Its
-			// response body is hidden by net/http, so re-check current task policy
-			// only for a CONNECT 403 and classify it only when that policy now denies
-			// the fixed origin. Other proxy failures remain ordinary upstream errors.
-			if SandboxRequired() && strings.Contains(err.Error(), "proxyconnect tcp: Forbidden") {
-				if policy := SandboxEgressPolicy(request.Context()); policy != nil {
-					if policyErr := policy.CheckURLProtocol(request.Context(), requestURL, panelDialProtocol("cve_lookup")); policyErr != nil {
-						if errors.Is(policyErr, sandbox.ErrEgressDNS) {
-							return nil, errors.New("CVE lookup could not resolve the CISA Vulnrichment host")
-						}
-						return nil, fmt.Errorf("CVE lookup blocked by task sandbox egress policy: %w", policyErr)
-					}
-				}
-			}
-			if strings.Contains(err.Error(), "sandbox cve_lookup blocked") {
-				return nil, fmt.Errorf("CVE lookup blocked by task sandbox egress policy: %s", err.Error())
 			}
 			return nil, errors.New("CVE lookup is unavailable (offline or upstream error)")
 		}

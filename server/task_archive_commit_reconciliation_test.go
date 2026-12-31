@@ -74,7 +74,6 @@ func TestTaskArchiveLostCommitReplyKeepsAuthoritativeData(t *testing.T) {
 	for _, operation := range []string{"archive", "restore", "delete"} {
 		t.Run(operation, func(t *testing.T) {
 			s, task, id, source := newArchiveSandboxFixture(t)
-			s.sandboxMode = ""
 			job, err := s.m.pg.QueueTaskArchive(id)
 			if err != nil {
 				t.Fatal(err)
@@ -129,7 +128,6 @@ func TestTaskArchiveLostCommitReplyKeepsAuthoritativeData(t *testing.T) {
 // can be retried without a second copy of the task data.
 func TestTaskArchiveRolledBackMutationRestoresFiles(t *testing.T) {
 	s, task, id, source := newArchiveSandboxFixture(t)
-	s.sandboxMode = ""
 	job, err := s.m.pg.QueueTaskArchive(id)
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +155,6 @@ func TestTaskArchiveRolledBackMutationRestoresFiles(t *testing.T) {
 // failing it, so neither copy of the data is discarded while it is unknown.
 func TestTaskArchiveUnknownOutcomeDefersToStartupRecovery(t *testing.T) {
 	s, task, id, source := newArchiveSandboxFixture(t)
-	s.sandboxMode = ""
 	job, err := s.m.pg.QueueTaskArchive(id)
 	if err != nil {
 		t.Fatal(err)

@@ -59,7 +59,7 @@ const HostOverrideUser = "artex-host"
 
 // upstreamProxyLine is what the direct leg of a sandbox egress proxy answers,
 // instead of HTTP, when the operator's upstream proxy failed and not the target:
-// the name of that setting (sandbox.EnvEgressUpstreamProxy).
+// the name of that setting.
 const upstreamProxyLine = "ARTEX_EGRESS_UPSTREAM_PROXY"
 
 // pinLegUser is the Proxy-Authorization user the recording proxy sends to its

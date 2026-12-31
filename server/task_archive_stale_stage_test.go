@@ -11,7 +11,6 @@ import (
 // newer archive has to restore into.
 func TestStartupRecoveryDiscardsAStaleStageOwnedByANewerArchive(t *testing.T) {
 	s, task, id, source := newArchiveSandboxFixture(t)
-	s.sandboxMode = ""
 	first, err := s.m.pg.QueueTaskArchive(id)
 	if err != nil {
 		t.Fatal(err)

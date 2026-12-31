@@ -2,7 +2,6 @@ package sandbox
 
 import (
 	"context"
-	"fmt"
 	"math/rand/v2"
 	"net/netip"
 	"strings"
@@ -148,89 +147,4 @@ func TestPropertyDomainAllowedEquivalenceAndBoundary(t *testing.T) {
 	if p2.domainAllowed("evil-example.com") || p2.domainAllowed("notexample.com") {
 		t.Fatal("suffix confusion allowed non-subdomain")
 	}
-}
-
-// Property 4: canonScopeDomain fast ASCII path == scopeDomainRE (plus optional
-// "=" exact marker and optional valid ":port") + canonical scope entries never
-// hold comma/space/NUL/zone + ValidateExecRequest workdir confinement +
-// ValidateEnv forbidden/reserved invariants (fixes 3eedbdc3, 3666be70).
-func TestPropertyValidateInvariants(t *testing.T) {
-	rng := rand.New(rand.NewPCG(3666, 3666))
-	ascii := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-* /,@%:="
-	wantCanonDomain := func(raw string) bool {
-		if len(raw) == 0 || len(raw) > 260 {
-			return false
-		}
-		s := raw
-		exact := false
-		if strings.HasPrefix(s, "=") {
-			exact = true
-			s = s[1:]
-			if s == "" || strings.Contains(s, "=") || strings.HasPrefix(s, "*.") {
-				return false
-			}
-		}
-		if idx := strings.IndexByte(s, ':'); idx >= 0 {
-			if strings.IndexByte(s[idx+1:], ':') >= 0 {
-				return false
-			}
-			if _, err := parseScopePort(s[idx+1:]); err != nil {
-				return false
-			}
-			s = s[:idx]
-		}
-		if exact && strings.HasPrefix(s, "*.") {
-			return false
-		}
-		return len(s) > 0 && len(s) <= 253 && scopeDomainRE.MatchString(s)
-	}
-	for range 5000 {
-		n := rng.IntN(30)
-		b := make([]byte, n)
-		for i := range b {
-			b[i] = ascii[rng.IntN(len(ascii))]
-		}
-		s := string(b)
-		_, got := canonScopeDomain(s)
-		want := wantCanonDomain(s)
-		if got != want {
-			t.Fatalf("canonScopeDomain(%q) = %v, want regex=%v", s, got, want)
-		}
-		if got && (strings.ContainsAny(s, ", \t\r\n\x00%")) {
-			t.Fatalf("accepted unsafe scope domain %q", s)
-		}
-	}
-
-	// Forbidden / reserved env names must always be rejected regardless of case.
-	badEnvNames := []string{
-		"ARTEX_TOKEN", "artex_pg_dsn", "PGPASSWORD", "pguser", "AWS_SECRET_ACCESS_KEY",
-		"GCP_PROJECT", "AZURE_TENANT_ID", "MY_API_KEY", "AUTH_TOKEN", "DB_PASSWORD",
-		"CLIENT_SECRET", "LD_PRELOAD", "ld_library_path", "PATH", "http_proxy",
-		"HTTPS_PROXY", "BASH_ENV", "PYTHONPATH", "NODE_OPTIONS", "GIT_SSH_COMMAND",
-	}
-	for _, k := range badEnvNames {
-		if err := ValidateEnv(map[string]string{k: "x"}); err == nil {
-			t.Fatalf("ValidateEnv accepted forbidden/reserved var %q", k)
-		}
-	}
-
-	// Workdir confinement: no traversal escapes /workspace.
-	escapes := []string{
-		"/workspace/../etc", "/workspace/../../root", "/workspace2", "/tmp",
-		"/workspace/a/../../etc/passwd", "workspace/a", "../workspace",
-	}
-	for _, wd := range escapes {
-		req := ExecRequest{Argv: []string{"true"}, Workdir: wd}
-		if err := ValidateExecRequest(&req); err == nil {
-			t.Fatalf("ValidateExecRequest accepted escaping workdir %q -> %q", wd, req.Workdir)
-		}
-	}
-
-	// IPv6 zone refusal in canonScopeCIDR.
-	for _, zoned := range []string{"fe80::1%eth0", "fe80::1%eth0,evil.com", "2001:db8::1%lo/64"} {
-		if c, ok := canonScopeCIDR(zoned); ok {
-			t.Fatalf("canonScopeCIDR(%q) accepted zoned IPv6 -> %q", zoned, c)
-		}
-	}
-	_ = fmt.Sprintf
 }

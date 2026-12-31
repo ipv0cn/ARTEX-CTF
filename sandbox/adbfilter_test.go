@@ -3,16 +3,10 @@ package sandbox
 import (
 	"bufio"
 	"bytes"
-	"context"
-	"encoding/json"
-	"fmt"
 	"io"
 	"net"
-	"net/http"
-	"net/netip"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -489,62 +483,6 @@ func TestADBFilterSingleShotDoesNotForwardTrailingBytes(t *testing.T) {
 	time.Sleep(250 * time.Millisecond)
 	if extra := srv2.trailingSnapshot(); len(extra) != 0 {
 		t.Fatalf("pipelined bytes after post-transport host:features reached upstream: %q", extra)
-	}
-}
-
-func TestProxyRejectsHTTPConnectToADBEndpointInScopeCIDR(t *testing.T) {
-	var logBuf bytes.Buffer
-	logger := NewEgressLogger("t-adb", "", &logBuf)
-	pol, err := NewEgressPolicy("t-adb", nil, []string{"127.0.0.0/8"}, logger)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ep := netip.MustParseAddrPort("127.0.0.1:5037")
-	pol.ADBEndpoints = []netip.AddrPort{ep}
-	pol.ADBSerial = "dev-1"
-	var dials atomic.Int32
-	pol.Dialer = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		dials.Add(1)
-		return nil, fmt.Errorf("unexpected dial to %s", addr)
-	}
-
-	proxy := NewEgressProxy(pol)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { _ = proxy.httpServer.Serve(ln) }()
-	t.Cleanup(func() {
-		_ = proxy.Close()
-		_ = ln.Close()
-	})
-
-	conn, err := net.DialTimeout("tcp", ln.Addr().String(), 2*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
-	if _, err := fmt.Fprintf(conn, "CONNECT 127.0.0.1:5037 HTTP/1.1\r\nHost: 127.0.0.1:5037\r\n\r\n"); err != nil {
-		t.Fatal(err)
-	}
-	resp, err := http.ReadResponse(bufio.NewReader(conn), &http.Request{Method: http.MethodConnect})
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("HTTP CONNECT status = %d, want 403", resp.StatusCode)
-	}
-	if dials.Load() != 0 {
-		t.Fatalf("HTTP CONNECT dialed ADB endpoint %d times, want 0", dials.Load())
-	}
-	var entry EgressLogEntry
-	if err := json.Unmarshal(bytes.TrimSpace(logBuf.Bytes()), &entry); err != nil {
-		t.Fatalf("decode egress log %q: %v", logBuf.String(), err)
-	}
-	if entry.Decision != "deny_adb" {
-		t.Fatalf("egress log decision = %q, want deny_adb", entry.Decision)
 	}
 }
 

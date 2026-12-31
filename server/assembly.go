@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"log"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/skill"
 	actool "github.com/Autumn-27/norma/tool"
@@ -137,10 +135,6 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 				// take over, instead of a private headless one (sharedbrowser.go).
 				dial, shared := m, false
 				if browser != nil && isSharedBrowserMCP(m) {
-					if agent.SandboxRequired() && !sharedBrowserAllowedInSandbox(ctx, m) {
-						log.Printf("[sandbox] skipping direct-network shared browser MCP %q (ARTEX_SANDBOX=required requires target_gate=on or explicit browser/egress proxy)", m.Name)
-						continue
-					}
 					var revoke func()
 					dial, shared, revoke = prepareSharedBrowserMCP(ctx, browser, m, browserRunInfo, browserHolder)
 					if revoke != nil {
@@ -157,7 +151,7 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 				if browserTaskID == "" && browserRunInfo.TaskID != 0 {
 					browserTaskID = strconv.FormatInt(browserRunInfo.TaskID, 10)
 				}
-				if !shared && !agent.SandboxRequired() && isSharedBrowserMCP(m) &&
+				if !shared && isSharedBrowserMCP(m) &&
 					taskBrowserProxy != nil && browserTaskID != "" {
 					// The default private headless Playwright MCP gets a per-task
 					// loopback proxy: task-scoped HMAC credentials, policy dial and
@@ -179,7 +173,7 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 						}
 						browserRevokes = append(browserRevokes, func() { _ = bp.Close() })
 					}
-				} else if !shared && !agent.SandboxRequired() && isSharedBrowserMCP(m) {
+				} else if !shared && isSharedBrowserMCP(m) {
 					if proxy, _ := browserMCPProxy(jsonStrSlice(m.Args), jsonStrMap(m.Env)); proxy != "" {
 						if signed := agent.RecordingProxyPanelURLFor(proxy); signed != "" && signed != proxy {
 							dial = browserMCPRowWithProxy(m, signed)
@@ -313,13 +307,9 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 		if hostTools != nil {
 			ht, deferredBinds := hostTools(ctx)
 			extra = append(extra, ht...)
-			noSandbox := agent.SandboxContextMissing(ctx)
 			for name, boundAgents := range deferredBinds {
 				if !contains(boundAgents, a.Key) {
 					continue // only defer names this agent is actually bound to
-				}
-				if noSandbox {
-					continue // ToolResolve withholds custom tools without a task sandbox
 				}
 				allNames = append(allNames, name)       // schema withheld from the prompt
 				globalNames = append(globalNames, name) // advertised in the deferred block
@@ -445,7 +435,6 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool, trafficEnabled .
 			byKey[t.Key] = t
 		}
 		runInfo := agent.RunInfoFrom(ctx)
-		noSandbox := agent.SandboxContextMissing(ctx)
 		resolve := func(t actool.CoreTool, row *db.Tool) actool.CoreTool {
 			var schema map[string]any
 			if len(row.Schema) > 0 {
@@ -470,9 +459,6 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool, trafficEnabled .
 			}
 			if !row.Enabled || !contains(row.Agents, agentKey) {
 				continue // disabled globally or not bound to this agent → drop
-			}
-			if noSandbox && (row.Kind == "command" || row.Kind == "script" || row.Kind == "http") {
-				continue // custom tools run in, or under the egress policy of, a task sandbox
 			}
 			out = append(out, resolve(t, row))
 		}
@@ -519,27 +505,13 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool, trafficEnabled .
 		// web_search), NOT by tools-table binding. Orchestration-only and reporting
 		// agents (auto, mainagent, reporter) have no shell execution tools and never
 		// receive shell_* even if an older DB had interactive_shell=true.
-		// In ARTEX_SANDBOX=required mode, sandbox interactive shell is opt-in via
-		// ARTEX_SANDBOX_INTERACTIVE_SHELL=1 (and excludes planner) so default
-		// sandbox deployments keep the Bash-only interception surface unchanged.
 		if agentKey != "auto" && agentKey != "mainagent" && agentKey != "reporter" && !actool.InteractiveShellDisabled() {
 			if a, err := pg.GetAgentByKey(agentKey); err == nil && a != nil && a.InteractiveShell {
-				attached := false
-				if agent.SandboxRequired() {
-					if agentKey != "planner" && agent.SandboxInteractiveShellEnabled() && !noSandbox {
-						out = append(out, agent.SandboxShellSessionTools()...)
-						attached = true
-					}
-				} else {
-					out = append(out, actool.ShellSessionTools()...)
-					attached = true
-				}
-				if attached {
-					for i, t := range out {
-						if t.Name() == "Bash" {
-							out[i] = agent.DecorateTool(t, t.Description()+bashInteractiveShellNote, t.InputSchema())
-							break
-						}
+				out = append(out, actool.ShellSessionTools()...)
+				for i, t := range out {
+					if t.Name() == "Bash" {
+						out[i] = agent.DecorateTool(t, t.Description()+bashInteractiveShellNote, t.InputSchema())
+						break
 					}
 				}
 			}
@@ -556,15 +528,13 @@ func contains(ss []string, v string) bool {
 // defaults remain available during a catalog outage, while tools whose binding
 // or sandbox context cannot be verified fail closed: Auto's nil base list stays
 // empty (Norma treats nil as unconfined default tools), worker Grep and
-// cve_lookup stay unavailable, sandbox-gated tools are withheld without a task
-// sandbox, and custom tools carry their loaded DB eligibility so disabled or
+// cve_lookup stay unavailable, and custom tools carry their loaded DB eligibility so disabled or
 // unbound rows are excluded while eligible ones receive the OperatorTool
 // retention marker for Tool RAG.
 func resolveCatalogFallback(ctx context.Context, agentKey string, tools []actool.CoreTool) []actool.CoreTool {
 	if tools == nil {
 		return []actool.CoreTool{}
 	}
-	noSandbox := agent.SandboxContextMissing(ctx)
 	out := make([]actool.CoreTool, 0, len(tools))
 	for _, t := range tools {
 		if agentKey == "worker" && t.Name() == "Grep" {
@@ -573,14 +543,8 @@ func resolveCatalogFallback(ctx context.Context, agentKey string, tools []actool
 		if t.Name() == "cve_lookup" {
 			continue
 		}
-		if noSandbox {
-			switch t.Name() {
-			case "Bash", "WebFetch", "shell_open", "shell_write", "shell_close", "py_exec":
-				continue
-			}
-		}
 		if ct, ok := t.(*customTool); ok {
-			if !ct.eligible(agentKey, noSandbox) {
+			if !ct.eligible(agentKey, false) {
 				continue
 			}
 			t = agent.OperatorTool(t)
@@ -639,25 +603,4 @@ func jsonStrMap(raw json.RawMessage) map[string]string {
 		_ = json.Unmarshal(raw, &out)
 	}
 	return out
-}
-
-// sharedBrowserAllowedInSandbox requires either the task's target gate to be
-// enabled or an explicit proxy to be configured on the browser/panel before
-// attaching the opt-in panel-hosted shared browser in ARTEX_SANDBOX=required mode.
-func sharedBrowserAllowedInSandbox(ctx context.Context, m *db.MCPServer) bool {
-	if scope, ok := intercept.TargetScopeFromContext(ctx); ok && scope.Enabled != nil && scope.Enabled() {
-		return true
-	}
-	if m != nil {
-		proxy, _ := browserMCPProxy(jsonStrSlice(m.Args), jsonStrMap(m.Env))
-		if strings.TrimSpace(proxy) != "" {
-			return true
-		}
-	}
-	for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ARTEX_EGRESS_PROXY"} {
-		if strings.TrimSpace(os.Getenv(k)) != "" {
-			return true
-		}
-	}
-	return false
 }

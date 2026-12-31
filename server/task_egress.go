@@ -59,7 +59,7 @@ func (s *Server) taskEgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := taskEgressResponse{
-		SandboxMode: s.sandboxMode,
+		SandboxMode: "off",
 		Domains:     []string{},
 		CIDRs:       []string{},
 		Entries:     []sandbox.EgressLogEntry{},

@@ -36,7 +36,6 @@ import (
 	"github.com/Autumn-27/artex/llmpool"
 	"github.com/Autumn-27/artex/llmrec"
 	"github.com/Autumn-27/artex/report"
-	"github.com/Autumn-27/artex/sandbox"
 	"github.com/Autumn-27/artex/server/perm"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/llm"
@@ -68,10 +67,8 @@ type Server struct {
 
 	scrubSecrets bool // drop ARTEX_PG_DSN and the API keys from the environment once read (binary only)
 
-	execPriv      ExecPrivilege // identity agent processes run under; zero keeps the server's own
-	isolation     IsolationStatus
-	sandboxMode   string
-	sandboxClient SandboxClient // result of the startup isolation self-test (isolation.go); zero when not run
+	execPriv  ExecPrivilege // identity agent processes run under; zero keeps the server's own
+	isolation IsolationStatus
 
 	// browser is the shared Chromium the operator can watch and take over
 	// (sharedbrowser.go); nil when turned off (-shared-browser=false).
@@ -120,9 +117,8 @@ type Server struct {
 	// concMu serializes concurrency-cap decisions (admission + reconcile) so a
 	// scheduler tick and an HTTP settings change / task creation can't both count
 	// free slots off the same snapshot and over-promote past the limit.
-	concMu            sync.Mutex
-	restoringTasks    atomic.Bool // prevent startup ticks from passing unconfirmed stops
-	sandboxStopCursor int         // under concMu, rotate retries past an unavailable worker
+	concMu         sync.Mutex
+	restoringTasks atomic.Bool // prevent startup ticks from passing unconfirmed stops
 	// mirroredStopCleanupWaitCheckpoint is a test checkpoint (nil in
 	// production) fired just before cleanupMirroredStop waits on concMu,
 	// so the lock-wait cancellation test can cancel at the exact point
@@ -177,14 +173,6 @@ type Server struct {
 	chatTurnSeq uint64
 	// Includes retest sandbox cleanup before shutdown.
 	conversationWG sync.WaitGroup
-	// pausedSandboxSeen records when the sandbox reaper first observed a paused
-	// task's sandbox as idle (taskID -> sandboxIdleWindow), so it can be released after a
-	// grace period while keeping recently paused tasks warm.
-	pausedSandboxSeen   sync.Map
-	startupSandboxSweep sync.Once
-	pendingReaps        sync.Map // task ID -> cleanup token in scheduler_state
-	reapRestoreMu       sync.Mutex
-	reapsRestored       atomic.Bool
 	// startupWG tracks the bounded background retry of a startup activity replay
 	// that timed out, so shutdown waits for it.
 	startupWG sync.WaitGroup
@@ -313,16 +301,6 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	}
 	s.engine.SetKillSwitchConfig(dataDir, s.execPriv)
 	agent.SetPyExecCommand(s.pyExecCommand)
-	s.engine.SetSandbox(s.sandboxClient, s.sandboxMode, dataDir)
-	if s.sandboxMode != "" {
-		agent.SetSandboxExecutor(&agent.SandboxExecutor{
-			Mode:          s.sandboxMode,
-			Runner:        s.sandboxClient,
-			OnUnavailable: s.pauseTaskForSandboxFailure,
-			CaptureCACert: m.ProxyCACert,
-			CaptureToken:  m.ProxyCaptureToken,
-		})
-	}
 	s.initSetupToken()
 	s.loadPasswordVersion()
 	s.initSideQuestions()
@@ -458,7 +436,6 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	go s.discoverEmptyMCPsOnStartup()
 	m.SetTerminalHook(s.releaseFinishedTask)
 	s.restoreTaskRuntimes()
-	s.startStaleSandboxReap()
 	if ctx.Err() == nil {
 		go s.reconcileConcurrency()
 	}
@@ -529,7 +506,7 @@ func (s *Server) restoreTaskRuntimes() {
 	s.restoringTasks.Store(true)
 	defer s.restoringTasks.Store(false)
 	m := s.m
-	var replayRetry, terminalHeavy []*Task
+	var replayRetry []*Task
 	heavyLimit := m.HeavyConcurrencyLimit()
 	// reload tasks persisted on disk so the task list survives a restart, and
 	// restore persisted paused state (so a task paused before restart stays paused).
@@ -570,8 +547,6 @@ func (s *Server) restoreTaskRuntimes() {
 		// loop — inactive tasks also get wrapped up on time after a restart (an already-passed deadline runs the wrap-up sequence immediately).
 		if !isTerminalStatus(lifecycle.Status) {
 			s.engine.startDeadlineCoordinator(s.ctx, t)
-		} else if heavyLimit > 0 && s.engine.sandboxMode == sandbox.ModeRequired && t.isHeavy() {
-			terminalHeavy = append(terminalHeavy, t)
 		}
 	}
 	s.scheduleActivityReplayRetry(replayRetry)
@@ -587,45 +562,18 @@ func (s *Server) restoreTaskRuntimes() {
 		}
 		return taskIDLess(a.ID, b.ID)
 	})
-	if len(toRestore) == 0 && len(terminalHeavy) == 0 {
+	if len(toRestore) == 0 {
 		return
 	}
-	readiness := s.engine.sandboxReadiness(s.ctx)
-	// A chat or explicit admission can win while startup probes the runner.
+	readiness := sandboxReadiness{}
 	s.concMu.Lock()
 	defer s.concMu.Unlock()
-	// Stop workers that must wait before restarting any planners. A panel
-	// restart alone leaves the runner and its background processes alive.
-	// Share one cleanup deadline across the restore pass under concMu.
-	// The scheduler retries unfinished stops, one per tick.
-	stopCtx, cancelStops := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancelStops()
 	var ready, heavyReady []*Task
 	park := func(t *Task, mode string) bool {
-		if s.engine.sandboxMode == sandbox.ModeRequired {
-			if err := s.parkSandboxTask(stopCtx, t, mode, agent.AbortPausedOnReload); err != nil {
-				log.Printf("[concurrency] task %s restore pending stop: %v", t.ID, err)
-				return false
-			}
-			return true
-		}
 		state := t.lifecycleSnapshot()
 		s.engine.holdExecution(t.ID, agent.AbortPausedOnReload)
 		s.queueHeldTask(t, state.Status, mode)
 		return true
-	}
-	// A panel restart loses the in-flight count, but a command can outlive
-	// terminal publication. Confirm its stop before restoring or dequeuing
-	// successors. A complete inventory avoids probing every historical task.
-	complete := completeSandboxInventory(readiness.health)
-	for _, t := range terminalHeavy {
-		if !isTerminalStatus(t.lifecycleSnapshot().Status) || s.heavyChatActive(t) || t.localPauseIncomplete ||
-			s.engine.Started(t.ID) || s.engine.IsDeleting(t.ID) || t.mirroredStopCleanupOwed() {
-			continue
-		}
-		if !complete || slices.Contains(readiness.health.TaskIDs, t.ID) {
-			park(t, "resume")
-		}
 	}
 	for _, t := range toRestore {
 		lifecycle := t.lifecycleSnapshot()
@@ -633,10 +581,10 @@ func (s *Server) restoreTaskRuntimes() {
 			t.localPauseIncomplete || s.heavyChatActive(t) || t.mirroredStopCleanupOwed() {
 			continue
 		}
-		// Keep the existing local runtime path. Only sandboxed tasks
-		// can lose a queued bootstrap while waiting for a runner.
+		// Heavy tasks keep the existing bootstrap inference; the local
+		// execution path otherwise resumes directly.
 		mode := "resume"
-		if s.engine.sandboxMode == sandbox.ModeRequired || t.isHeavy() {
+		if t.isHeavy() {
 			mode = s.resumeAdmissionMode(t)
 		}
 		switch {
@@ -3191,7 +3139,7 @@ func scopeApprovalTarget(ts db.TaskScope) string {
 }
 
 // taskPathScopeList returns the task's filesystem grant requests and approvals.
-// Approved rows are what artex-runner forwards to the worker's Landlock policy.
+// Approved rows are what the worker's Landlock policy may enforce.
 func (s *Server) taskPathScopeList(w http.ResponseWriter, r *http.Request) {
 	t, ok := s.m.Task(r.PathValue("id"))
 	if !ok {
@@ -5093,11 +5041,6 @@ func (s *Server) getTrafficBlob(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// settingsSandboxHealthTimeout bounds the runner health lookup performed when
-// building the settings payload so GET/PUT /api/settings never hangs when
-// artex-runner is down or unreachable.
-var settingsSandboxHealthTimeout = 1500 * time.Millisecond
-
 // getSettings returns the runtime app settings the UI toggles. The Brave API key
 // is returned as a boolean presence flag (brave_key_set), never the value itself,
 // so the UI can show "configured" without echoing the secret back.
@@ -5121,16 +5064,6 @@ func (s *Server) settingsPayloadContext(ctx context.Context) map[string]any {
 	if concLimit == 0 {
 		concLimit = defaultConcurrencyLimit // when off, still echo a sane default to the UI
 	}
-	var egressUpstreamProxyConfigured *bool
-	if s.sandboxMode == sandbox.ModeRequired && s.sandboxClient != nil {
-		hctx, cancel := context.WithTimeout(ctx, settingsSandboxHealthTimeout)
-		h, err := s.sandboxClient.Health(hctx)
-		cancel()
-		if err == nil {
-			configured := h.EgressUpstreamProxyConfigured
-			egressUpstreamProxyConfigured = &configured
-		}
-	}
 	return map[string]any{
 		"traffic_capture":                  s.m.TrafficEnabled(),
 		"traffic_retention_days":           trafficRetentionDays(s.m.pg),
@@ -5149,12 +5082,12 @@ func (s *Server) settingsPayloadContext(ctx context.Context) map[string]any {
 		"global_proxy_pool_entry":          poolEntry,                   // {id,label} of the active pool entry, null when set by hand or direct
 		"proxy_check_url":                  maskedSecret(proxyCheckURL), // echo URL for the pool health check, masked when set (a path or query can hold a token), "" = reachability only
 		"proxy_check_url_set":              proxyCheckURL != "",
-		"sandbox_mode":                     s.sandboxMode,
-		"egress_upstream_proxy_configured": egressUpstreamProxyConfigured, // true/false when sandbox=required and runner answered; null otherwise
-		"python_interpreter":               strings.TrimSpace(pyStored),   // user/auto-set value (empty = use runtime detection)
-		"workers":                          s.m.Workers(),                 // number of concurrent worker agents (default 3); applies to tasks started afterwards
-		"task_concurrency_enabled":         concOn,                        // task concurrency cap switch (default off)
-		"task_concurrency_limit":           concLimit,                     // max simultaneously running tasks (default 5 when enabled)
+		"sandbox_mode":                     "off",
+		"egress_upstream_proxy_configured": nil,
+		"python_interpreter":               strings.TrimSpace(pyStored), // user/auto-set value (empty = use runtime detection)
+		"workers":                          s.m.Workers(),               // number of concurrent worker agents (default 3); applies to tasks started afterwards
+		"task_concurrency_enabled":         concOn,                      // task concurrency cap switch (default off)
+		"task_concurrency_limit":           concLimit,                   // max simultaneously running tasks (default 5 when enabled)
 		// LLM failover pool. Default off; when on, agents on the global active profile automatically
 		// switch to the next profile when the current one is unavailable. bind_fallback only matters when the pool is on (default off).
 		"llm_pool_enabled":       s.m.LLMPoolEnabled(),
@@ -5740,7 +5673,7 @@ func (s *Server) canStartHeavyChat(t *Task) bool {
 func (s *Server) lockChatAdmission(t *Task, heavy bool) (func(), error) {
 	if heavy {
 		unlock, err := s.lockTaskControl(t, "chat")
-		if err != nil && !errors.Is(err, errSandboxCleanupPending) {
+		if err != nil {
 			return nil, errTaskChatDeleting
 		}
 		return unlock, err
@@ -5762,9 +5695,8 @@ func (s *Server) startTaskChat(t *Task, turn taskChatTurn) (mode, reply string, 
 	heavyChat := t.isHeavy()
 	stopGen := t.stopGen.Load()
 	useLLM := s.taskRuntimeAvailable(t, "mainagent")
-	// Check the runner before taking the scheduler lock or recording a turn.
 	// Local rule replies need no worker, but heavy tasks still require sandbox mode.
-	if heavyChat && (useLLM || s.sandboxMode != sandbox.ModeRequired) {
+	if heavyChat {
 		if err := s.checkSandboxWorkerMemoryProfile(s.ctx, db.WorkerMemoryProfileHeavy); err != nil {
 			return "", "", err
 		}
@@ -5853,9 +5785,6 @@ func (s *Server) startTaskChat(t *Task, turn taskChatTurn) (mode, reply string, 
 			var answer string
 			var turnErr error
 			defer func() {
-				if heavyChat && s.m.HeavyConcurrencyLimit() > 0 {
-					s.stopIdleChatWorker(t)
-				}
 				s.finishTaskChat(t.ID, cancel)
 				if turn.Done != nil {
 					turn.Done(answer, turnErr)
@@ -5942,22 +5871,6 @@ func (s *Server) cancelTaskChatTurn(taskID string, turn uint64, cause error) boo
 	}
 	s.chatMu.Unlock()
 	return cancel != nil
-}
-
-// A shell command may leave background processes after the final reply.
-// Serialize with Resume so cleanup cannot stop a newly admitted worker.
-func (s *Server) stopIdleChatWorker(t *Task) {
-	s.concMu.Lock()
-	defer s.concMu.Unlock()
-	state := t.lifecycleSnapshot()
-	if !state.stopped() {
-		return
-	}
-	if err := s.engine.killSandboxTask(t.ID); err != nil && !t.localPauseIncomplete {
-		// Transfer the reservation to the scheduler's stop retry before
-		// finishTaskChat clears chatBusy.
-		t.localPauseIncomplete, t.sandboxParkPending = true, true
-	}
 }
 
 func (s *Server) finishTaskChat(taskID string, cancel context.CancelCauseFunc) {

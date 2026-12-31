@@ -408,11 +408,9 @@ const sandboxTaskDirMode = runDirMode | os.ModeSticky
 // makeRunDir creates the run directory leaf below base. Every directory between
 // base and the leaf is root:root 0755, and the leaf alone is shared with the
 // executor group. A parent is set before the next level is touched: once it is
-// root-only, the executor cannot swap what is below it. In sandbox mode the task
-// directory has sandboxTaskDirMode: artex-runner gives it to the worker only when
-// it starts a container, so a root-only one here would lock /workspace again.
+// root-only, the executor cannot swap what is below it.
 func makeRunDir(base, leaf string, gid int) error {
-	return makeLeafDir(base, leaf, gid, runDirMode, agent.SandboxRequired())
+	return makeLeafDir(base, leaf, gid, runDirMode, false)
 }
 
 // spillDirMode is the mode of a command-output spill directory: the executor group

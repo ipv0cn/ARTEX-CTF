@@ -238,10 +238,6 @@ type EgressPolicy struct {
 	denyIPs     []netip.Addr
 	denyCIDRs   []netip.Prefix
 
-	// upstream, when set, opens every connection to a target instead of Dialer
-	// (UseUpstreamProxy).
-	upstream *upstreamProxy
-
 	// failClosedErr, when non-nil, causes every policy check to refuse the
 	// destination before allow/scope matching (for example while runner
 	// infrastructure NeverCIDRs have not yet been discovered).
@@ -1193,9 +1189,6 @@ func (p *EgressPolicy) current(ctx context.Context) (*EgressPolicy, error) {
 	if p.Dialer != nil {
 		current.Dialer = p.Dialer
 	}
-	if p.upstream != nil {
-		current.upstream = p.upstream
-	}
 	if p.Logger != nil {
 		current.Logger = p.Logger
 	}
@@ -1811,20 +1804,12 @@ func (p *EgressPolicy) dialPinnedAddr(ctx context.Context, host string, port int
 		d := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
 		dialFn = d.DialContext
 	}
-	// An ADB endpoint is the operator's device server, not a target: the
-	// upstream proxy could not reach its local address.
-	if p.upstream != nil && !(strings.HasSuffix(protocol, "socks5") && p.IsADBEndpoint(addr, port)) {
-		dialFn = p.upstream.dial
-		p.logDecision(host, port, addr.String(), protocol, EgressDecisionUpstreamProxy, 0)
-	}
 	conn, err := dialFn(ctx, "tcp", target)
 	if err != nil {
 		decision := EgressDecisionError
 		switch {
 		case errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, context.Canceled):
 			decision = EgressDecisionCancelled
-		case errors.Is(err, errUpstreamProxy):
-			decision = EgressDecisionUpstreamProxyError
 		}
 		p.logDecision(host, port, addr.String(), protocol, decision, 0)
 		return nil, fmt.Errorf("egress: %w to %s: %w", ErrEgressUpstream, target, err)

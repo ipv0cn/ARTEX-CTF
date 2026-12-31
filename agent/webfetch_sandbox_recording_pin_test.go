@@ -202,9 +202,6 @@ func TestWebFetchRecordingProxyAttributesTaskID(t *testing.T) {
 	}
 
 	t.Run("sandbox_required_pin_upstream", func(t *testing.T) {
-		SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired})
-		t.Cleanup(func() { SetSandboxExecutor(nil) })
-
 		ctx := WithRunInfo(context.Background(), RunInfo{TaskID: 42})
 		ctx = WithSandboxRunInfo(ctx, SandboxRunInfo{
 			TaskID:     "42",
@@ -265,8 +262,6 @@ func TestWebFetchRecordingProxyAttributesTaskID(t *testing.T) {
 		waitExchange(t, retestURL, "retest-55")
 
 		// Sandbox-required call with PanelProxyURL still matches SandboxProxyHop and pins upstream.
-		SetSandboxExecutor(&SandboxExecutor{Mode: sandbox.ModeRequired})
-		t.Cleanup(func() { SetSandboxExecutor(nil) })
 		sbCtx := WithSandboxRunInfo(WithTrafficTaskID(context.Background(), "retest-56"), SandboxRunInfo{
 			TaskID:     "retest-56",
 			ScopeCIDRs: []string{"127.0.0.1/32"},

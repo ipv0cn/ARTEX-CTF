@@ -455,31 +455,10 @@ func wirePolicyDialFor(ctx context.Context, toolName, auditTool string) wire.Dia
 			return nil, wire.WrapLocalError(fmt.Errorf("sandbox %s blocked: missing task egress policy", toolName))
 		}
 		targetHostPort := net.JoinHostPort(host, strconv.Itoa(port))
-		useSandboxProxy := SandboxTaskDialEnabled()
 
 		pinned, err := pol.ResolveAndCheckPort(dctx, host, port)
 		if err != nil {
-			if useSandboxProxy && errors.Is(err, sandbox.ErrEgressDNS) {
-				if _, ctxScoped := intercept.TargetScopeFromContext(dctx); scoped && !ctxScoped {
-					_, gateErr := intercept.PinnedDialerVia(toolName, true, nil)(dctx, network, targetHostPort)
-					pol.LogDecision(host, port, "", proto, "deny", 0)
-					return nil, wire.WrapLocalError(gateErr)
-				}
-				if !intercept.GateOn(dctx) && pol.AllowsDomainPort(host, port) {
-					conn, derr := SandboxTaskDial(dctx, auditTool, network, targetHostPort)
-					if derr != nil {
-						if errors.Is(derr, sandbox.ErrEgressDenied) {
-							return nil, wire.WrapLocalError(fmt.Errorf("sandbox %s blocked: %w", toolName, derr))
-						}
-						if errors.Is(derr, sandbox.ErrEgressDNS) || errors.Is(derr, sandbox.ErrPanelDialAuth) ||
-							errors.Is(derr, sandbox.ErrPanelDialUnavailable) || errors.Is(derr, sandbox.ErrRunnerUnavailable) ||
-							errors.Is(derr, sandbox.ErrMissingSandboxContext) {
-							return nil, wire.WrapLocalError(derr)
-						}
-					}
-					return conn, derr
-				}
-			}
+			_ = targetHostPort
 			ipStr := ""
 			if pinned.IsValid() {
 				ipStr = pinned.String()
@@ -489,36 +468,6 @@ func wirePolicyDialFor(ctx context.Context, toolName, auditTool string) wire.Dia
 		}
 		dctx = intercept.WithSandboxIdentity(dctx, host, pinned)
 		pinnedAddr := net.JoinHostPort(pinned.String(), strconv.Itoa(port))
-
-		if useSandboxProxy {
-			// In ARTEX_SANDBOX=required mode with an egress-dial runner, every
-			// panel wire dial MUST exit through the task's artex-egress-<id>
-			// proxy via authenticated raw-TCP CONNECT (never directly from the
-			// panel network namespace). Target gate checks still run first via
-			// intercept.PinnedDialerVia, and the gate-approved IP is forwarded
-			// in X-Artex-Pinned-IP so artex-egress-<id> connects only to that
-			// exact verified address.
-			tunnelOpen := func(octx context.Context, netw, dialedAddr string) (net.Conn, error) {
-				return SandboxTaskDialPinned(octx, auditTool, netw, targetHostPort, extractPinnedIP(dialedAddr))
-			}
-			conn, derr := intercept.PinnedDialerVia(toolName, scoped, tunnelOpen)(dctx, network, pinnedAddr)
-			if derr != nil {
-				if _, blocked := intercept.IsTargetBlocked(derr); blocked {
-					pol.LogDecision(host, port, pinned.String(), proto, "deny", 0)
-					return nil, wire.WrapLocalError(derr)
-				}
-				if errors.Is(derr, sandbox.ErrEgressDenied) {
-					return nil, wire.WrapLocalError(fmt.Errorf("sandbox %s blocked: %w", toolName, derr))
-				}
-				if errors.Is(derr, sandbox.ErrEgressDNS) || errors.Is(derr, sandbox.ErrPanelDialAuth) ||
-					errors.Is(derr, sandbox.ErrPanelDialUnavailable) || errors.Is(derr, sandbox.ErrRunnerUnavailable) ||
-					errors.Is(derr, sandbox.ErrMissingSandboxContext) {
-					return nil, wire.WrapLocalError(derr)
-				}
-				return nil, derr
-			}
-			return conn, nil
-		}
 
 		gateDial := intercept.PinnedDialer(toolName, scoped)
 		if proxy := WireUpstreamProxyFrom(dctx); proxy != "" {

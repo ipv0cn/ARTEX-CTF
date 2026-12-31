@@ -1,9 +1,8 @@
 package landlock
 
 // Markers for the two ways a caller can fail to get the policy it asked for.
-// They are printed by artex-exec-wrap and matched by artex-runner and the
-// panel, so they belong with the integration that speaks that protocol rather
-// than with the policy model or its system calls. Keep the wording stable.
+// They belong with the integration that reports them rather than with the
+// policy model or its system calls. Keep the wording stable.
 
 // DegradedNotice is the marker a host-side wrapper prints when it could not
 // apply the policy and started the command without it. The runner looks for it

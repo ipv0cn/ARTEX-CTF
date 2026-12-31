@@ -122,7 +122,7 @@ func TestFingerprintTargetIPv6Literal(t *testing.T) {
 			srv.Start()
 			defer srv.Close()
 			if sandboxed {
-				setTestSandboxRequired(t)
+				setTestLocalExecution(t)
 			}
 
 			m, err := NewManager(t.TempDir(), "")
