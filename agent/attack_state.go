@@ -144,7 +144,7 @@ func (t *ToolSet) attackState(ctx context.Context, about []string) *attackState 
 }
 
 // declaredScope returns whether the scope that the operator approved for the task or a
-// direct source covers a host. A company or an ICP number covers no name by itself.
+// direct source covers a host. An ICP number covers no name by itself.
 func (t *ToolSet) declaredScope() (func(host string) bool, error) {
 	rows, err := t.as.ListTaskScopeWithSources(t.taskID)
 	if err != nil {

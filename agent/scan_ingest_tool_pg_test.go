@@ -30,7 +30,7 @@ func TestIngestScanOutputPG(t *testing.T) {
 	store := d.Exploration(task.ExplorationID)
 	tsx := NewToolSet(store, "worker-1")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(d.Assets(), d.Companies())
+	tsx.SetAssetStore(d.Assets())
 
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "scan.xml"), []byte(nmapFixture), 0o600); err != nil {
@@ -135,7 +135,7 @@ func TestIngestScanOutputJSONPG(t *testing.T) {
 	store := d.Exploration(task.ExplorationID)
 	tsx := NewToolSet(store, "worker-1")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(d.Assets(), d.Companies())
+	tsx.SetAssetStore(d.Assets())
 	dir := t.TempDir()
 	tool := tsx.ingestScanOutput()
 	formats := map[string]string{"nuclei-jsonl": nucleiFixture, "httpx-jsonl": httpxFixture, "ffuf-json": ffufFixture}
@@ -218,7 +218,7 @@ func TestIngestScanOutputUserinfoPG(t *testing.T) {
 	store := d.Exploration(task.ExplorationID)
 	tsx := NewToolSet(store, "worker-1")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(d.Assets(), d.Companies())
+	tsx.SetAssetStore(d.Assets())
 	dir := t.TempDir()
 	tool := tsx.ingestScanOutput()
 	ingest := func(format, content string) map[string]any {

@@ -21,10 +21,10 @@ func TestDiscoveryCoverageCrossHostAndMinimumWordlist(t *testing.T) {
 	as := d.Assets()
 	workerTS := NewToolSet(store, "worker#1")
 	workerTS.SetTaskID(task.ID)
-	workerTS.SetAssetStore(as, as.Companies())
+	workerTS.SetAssetStore(as)
 	plannerTS := NewToolSet(store, "planner")
 	plannerTS.SetTaskID(task.ID)
-	plannerTS.SetAssetStore(as, as.Companies())
+	plannerTS.SetAssetStore(as)
 
 	// 1. A tiny 1-entry wordlist run CANNOT satisfy criterion (a).
 	tinyCov := json.RawMessage(`{

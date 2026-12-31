@@ -334,7 +334,7 @@ func TestSandboxProxyNeverTaskScopePG(t *testing.T) {
 	store := d.Exploration(task.ExplorationID)
 	tsx := NewToolSet(store, "planner")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(d.Assets(), d.Companies())
+	tsx.SetAssetStore(d.Assets())
 
 	in, _ := json.Marshal(map[string]any{"reason": "probe", "entries": []any{
 		map[string]any{"kind": "ip", "value": "172.29.0.2"},

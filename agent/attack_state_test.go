@@ -586,7 +586,7 @@ func (f *checkpointFixture) scope(kind, value string) {
 func (f *checkpointFixture) tools() *ToolSet {
 	tsx := NewToolSet(f.s, "worker-1")
 	tsx.SetTaskID(f.task)
-	tsx.SetAssetStore(f.as, f.as.Companies())
+	tsx.SetAssetStore(f.as)
 	return tsx
 }
 

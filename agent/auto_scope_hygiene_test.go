@@ -64,7 +64,7 @@ func TestAutoScopeOutsideDeclaredRootExcluded(t *testing.T) {
 
 	worker := NewToolSet(store, "worker")
 	worker.SetTaskID(task.ID)
-	worker.SetAssetStore(assets, d.Companies())
+	worker.SetAssetStore(assets)
 	worker.SetOwnerNode(intentID)
 	out := callInsertAssets(t, worker, map[string]any{"assets": []any{
 		map[string]any{"type": "subdomain", "domain": inside},
@@ -89,7 +89,7 @@ func TestAutoScopeOutsideDeclaredRootExcluded(t *testing.T) {
 
 	planner := NewToolSet(store, "planner")
 	planner.SetTaskID(task.ID)
-	planner.SetAssetStore(assets, d.Companies())
+	planner.SetAssetStore(assets)
 	coverage, ok := planner.graphOverviewData()["coverage"].(map[string]any)
 	if !ok {
 		t.Fatal("coverage block missing from graph overview")
@@ -157,7 +157,7 @@ func TestAutoScopeRowRecordsItsOrigin(t *testing.T) {
 
 	worker := NewToolSet(store, "worker")
 	worker.SetTaskID(task.ID)
-	worker.SetAssetStore(assets, d.Companies())
+	worker.SetAssetStore(assets)
 	worker.SetOwnerNode(intentID)
 	endpointID := insertedAssetID(t, callInsertAssets(t, worker, map[string]any{"assets": []any{
 		map[string]any{"type": "endpoint", "url": "https://" + workerHost + "/login", "method": "GET"},
@@ -165,7 +165,7 @@ func TestAutoScopeRowRecordsItsOrigin(t *testing.T) {
 
 	planner := NewToolSet(store, "planner")
 	planner.SetTaskID(task.ID)
-	planner.SetAssetStore(assets, d.Companies())
+	planner.SetAssetStore(assets)
 	subdomainID := insertedAssetID(t, callInsertAssets(t, planner, map[string]any{"assets": []any{
 		map[string]any{"type": "subdomain", "domain": plannerHost},
 	}}))

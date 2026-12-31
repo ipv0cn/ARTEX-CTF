@@ -199,11 +199,11 @@ func parseInitialGoalTarget(goal string, appScopes map[string]bool, androidTask 
 }
 
 // seedInitialOperatorScope grants an initial operator scope row for the goal host from
-// the primary target of an operator-submitted Goal when the task has no linked
-// company or existing manual scope. Must only be called from operator HTTP task
+// the primary target of an operator-submitted Goal when the task has no existing
+// manual scope. Must only be called from operator HTTP task
 // creation (createTask), never from LLM-triggered paths such as spawn_task.
-func (s *Server) seedInitialOperatorScope(t *Task, goal string, hasCompanyScope bool) {
-	if s == nil || s.m == nil || t == nil || hasCompanyScope {
+func (s *Server) seedInitialOperatorScope(t *Task, goal string) {
+	if s == nil || s.m == nil || t == nil {
 		return
 	}
 	as := s.m.Assets()

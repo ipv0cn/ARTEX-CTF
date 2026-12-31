@@ -90,7 +90,7 @@ func TestSearchAllWorkerTracesSummaryFirst(t *testing.T) {
 
 	tools := NewToolSet(store, "worker")
 	tools.SetOwnerNode(owner)
-	tools.SetAssetStore(d.Assets(), d.Companies())
+	tools.SetAssetStore(d.Assets())
 
 	// Default: summary-only search finds summary matches and advertises that detail was not searched.
 	search := callReadJSON(t, tools.searchAllWorkerTraces(), `{"q":"trace summary needle"}`).(map[string]any)

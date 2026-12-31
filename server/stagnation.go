@@ -170,7 +170,8 @@ func (l *stagnationLink) unreachableHandler() func(traffic.TargetHealthEvent) {
 }
 
 // startStagnation attaches the detector to the traffic observer. It runs
-// independently of any world model and does nothing when there is no traffic store.
+// independently of the other traffic observers and does nothing when there is
+// no traffic store.
 func (m *Manager) startStagnation() {
 	if m.traffic == nil {
 		return

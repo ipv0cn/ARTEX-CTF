@@ -44,11 +44,11 @@ func TestDiscoveryQualityGateTableDriven(t *testing.T) {
 
 	workerTS := NewToolSet(store, "worker#1")
 	workerTS.SetTaskID(task.ID)
-	workerTS.SetAssetStore(as, as.Companies())
+	workerTS.SetAssetStore(as)
 
 	plannerTS := NewToolSet(store, "planner")
 	plannerTS.SetTaskID(task.ID)
-	plannerTS.SetAssetStore(as, as.Companies())
+	plannerTS.SetAssetStore(as)
 
 	// Normal facts, normal hypotheses, non-route coverage, and captured flags MUST NOT require discovery_artifact.
 	normalFact := json.RawMessage(`{"facts":[{"summary":"POST /api/v1/certificates/upload returns flag in proof","detail":"verified with tenant B cert ID","evidence":"HTTP 200 proof=flag1","confidence":"observed","source":"tool_output"}]}`)

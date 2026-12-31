@@ -146,7 +146,7 @@ func TestIngestBbotToolConfined(t *testing.T) {
 	t.Parallel()
 	f := newBbotConfinedFixture(t)
 	tsx := NewToolSet(&db.ExplorationStore{}, "worker-1")
-	tsx.SetAssetStore(&db.AssetStore{}, nil)
+	tsx.SetAssetStore(&db.AssetStore{})
 	tsx.SetWorkBase(f.base)
 	tool := tsx.ingestBbot()
 	call := func(tc *actool.ToolContext, path string) actool.Result {
@@ -179,7 +179,7 @@ func TestIngestBbotToolConfined(t *testing.T) {
 		t.Errorf("without a working directory: %q, want an open error", res.Flatten())
 	}
 	noBase := NewToolSet(&db.ExplorationStore{}, "worker-1")
-	noBase.SetAssetStore(&db.AssetStore{}, nil)
+	noBase.SetAssetStore(&db.AssetStore{})
 	in, _ := json.Marshal(map[string]string{"path": inside})
 	if res, err := noBase.ingestBbot().Call(context.Background(), in, tc); err != nil || !res.IsError || !strings.HasPrefix(res.Flatten(), "open: ") {
 		t.Errorf("without a base: %q %v, want an open error", res.Flatten(), err)

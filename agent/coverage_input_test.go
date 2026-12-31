@@ -102,7 +102,7 @@ func TestRecordCoverageCoercedStringSliceWrites(t *testing.T) {
 	t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
 	ts := NewToolSet(d.Exploration(task.ExplorationID), "worker-1")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	input := `{"surface":"/api","risk_area":"route_discovery","outcome":"no_issue_found","evidence":"fixture fact 12","discovery_artifact":{` +
 		`"wordlist_run":{"wordlist":"routes.txt","entries_tested":50,"discovered":"/api/v1/admin"},` +
 		`"nested_paths":"/api/v1/users","parameters_tested":"id","method_matrix":"GET /api/users: 404","static_docs_js_reviewed":"app.js"}}`

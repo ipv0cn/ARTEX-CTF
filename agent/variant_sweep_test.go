@@ -332,7 +332,7 @@ func TestVariantSweepInGraphOverview(t *testing.T) {
 	as, s := d.Assets(), d.Exploration(task.ExplorationID)
 	tsx := NewToolSet(s, "planner")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(as, d.Companies())
+	tsx.SetAssetStore(as)
 	host := fmt.Sprintf("sweep-%d.example.test", task.ID)
 	if _, err := as.AddOperatorScope(task.ID, "root_domain", "example.test", "declared root"); err != nil {
 		t.Fatal(err)

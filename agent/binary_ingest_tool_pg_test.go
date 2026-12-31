@@ -41,7 +41,7 @@ func newBinaryPG(t *testing.T, opts db.TaskCreateOptions, scope map[string]strin
 	}
 	p := &binaryPG{d: d, task: task, ts: NewToolSet(d.Exploration(task.ExplorationID), "worker-1"), dir: t.TempDir()}
 	p.ts.SetTaskID(task.ID)
-	p.ts.SetAssetStore(d.Assets(), d.Companies())
+	p.ts.SetAssetStore(d.Assets())
 	return p
 }
 

@@ -425,8 +425,8 @@ func TestPromoteStagedUploadsReportsAMissingNameWithLeadingPunctuation(t *testin
 }
 
 // A creation waiting for the creation gate has to honor its request context: a
-// client that goes away must not keep the goroutine, and any company gate it
-// holds, waiting for the creation in progress.
+// client that goes away must not keep the goroutine waiting for the creation
+// in progress.
 func TestCreateTaskHonorsContextWhileWaitingForTheCreationGate(t *testing.T) {
 	t.Parallel()
 	m := &Manager{}

@@ -231,18 +231,11 @@ func (s *Server) exportTrafficHAR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	hosts, err := s.companyHosts(int64(atoiDefault(q.Get("company"), 0)))
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
-		return
-	}
 	pq, err := parseTrafficPageQuery(q)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	pq.Hosts = hosts
-	pq.MatchNone = q.Get("company") != "" && len(hosts) == 0
 	doc, meta, err := tr.ExportHAR(pq, traffic.HARExportOptions{CreatorVersion: BuildVersion})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())

@@ -1418,7 +1418,7 @@ func (e *Engine) runAdmitted(ctx context.Context, t *Task) bool {
 		return false
 	}
 	// Loud, not silent (#830): a chat-spawned task can carry scope rows that
-	// grant no egress (agent-stamped company links stay unapproved), leaving
+	// grant no egress (agent-stamped scope rows stay unapproved), leaving
 	// the proxy allowlist empty so every connection 403s with no hint why.
 	// Checked only once the task really starts: Run is called again on a task
 	// that is already running (resume, intent rerun, follow-ups), and each of

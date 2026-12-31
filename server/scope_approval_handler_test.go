@@ -13,7 +13,7 @@ import (
 // discovery or adds again does not. A wider grant that covers the request
 // counts as approving it (#1690).
 func TestTaskScopeAddWakesPlannerOnlyForRequestedRow(t *testing.T) {
-	f := newCompanyEgressFixture(t)
+	f := newTaskScopeFixture(t)
 	task, err := f.m.CreateTask("scope approval wake", "owned fixture", nil, 0, 0)
 	if err != nil {
 		t.Fatal(err)

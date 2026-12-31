@@ -66,7 +66,6 @@ type Task struct {
 	rotateNext        int
 	LLMFailoverReason string  `json:"llm_failover_reason,omitempty"`
 	SourceTaskIDs     []int64 `json:"source_task_ids,omitempty"`
-	CompanyIDs        []int64 `json:"company_ids,omitempty"`
 	Status            string  `json:"status"` // persisted lifecycle status (done/failed/timeout are terminal; empty/other is derived from runtime state)
 	// Task-level timeout (see docs/task-timeout-and-settle-design.md). DeadlineAt/FirstRunAt are unix seconds, 0 = unset/not yet run.
 	TimeoutSeconds       int                    `json:"timeout_seconds"`
@@ -167,7 +166,6 @@ type taskLifecycleState struct {
 	DeadlineAt     int64
 	TimeoutSeconds int
 	SourceTaskIDs  []int64
-	CompanyIDs     []int64
 	CategoryID     *int64
 	CategoryName   string
 }
@@ -256,7 +254,6 @@ func (t *Task) lifecycleSnapshotLocked() taskLifecycleState {
 		DeadlineAt:     t.DeadlineAt,
 		TimeoutSeconds: t.TimeoutSeconds,
 		SourceTaskIDs:  append([]int64(nil), t.SourceTaskIDs...),
-		CompanyIDs:     append([]int64(nil), t.CompanyIDs...),
 		CategoryID:     cloneInt64Ptr(t.CategoryID),
 		CategoryName:   t.CategoryName,
 	}
@@ -288,7 +285,6 @@ func (t *Task) updateLifecycle(update func(*taskLifecycleState)) {
 	t.DeadlineAt = state.DeadlineAt
 	t.TimeoutSeconds = state.TimeoutSeconds
 	t.SourceTaskIDs = append(t.SourceTaskIDs[:0], state.SourceTaskIDs...)
-	t.CompanyIDs = append(t.CompanyIDs[:0], state.CompanyIDs...)
 	t.CategoryID = cloneInt64Ptr(state.CategoryID)
 	t.CategoryName = state.CategoryName
 	t.lifecycleGen.Add(1)
@@ -416,17 +412,10 @@ type Manager struct {
 	// around the snapshot and the publication, in the same order, so the window
 	// cannot be observed. A channel rather than a mutex because a request waiting
 	// here honors its own context: a client that goes away must not keep a
-	// goroutine, and any company gate it holds, waiting for the current creation.
+	// goroutine waiting for the current creation.
 	createGateOnce sync.Once
 	createGate     chan struct{}
 
-	// companyMu is a one-slot gate (not a sync.Mutex) serializing task/company-scope
-	// commits with live handle registration. A channel lets acquisition honor a
-	// request's context deadline (lockCompanyCtx) so a slow company deletion cannot
-	// hang task creation past its timeout. companyMuOnce builds it lazily so a
-	// zero-value Manager (tests) still works.
-	companyMu     chan struct{}
-	companyMuOnce sync.Once
 	// taskStateMu preserves commit order between PostgreSQL lifecycle writes and
 	// their in-memory mirrors. lifecycleMu makes snapshots race-free, but without
 	// this outer write lock an older request could commit first and publish last.
@@ -1453,7 +1442,6 @@ func taskFromPG(pt *pgdb.Task, store *pgdb.ExplorationStore, ic *intercept.Inter
 		LLMChainRevision: pt.LLMChainRevision,
 		LLMFailoverState: pt.LLMFailoverState, LLMFailoverReason: pt.LLMFailoverReason,
 		SourceTaskIDs:  append([]int64(nil), pt.SourceTaskIDs...),
-		CompanyIDs:     append([]int64(nil), pt.CompanyIDs...),
 		TimeoutSeconds: pt.TimeoutSeconds, PlanHeartbeatSeconds: pt.PlanHeartbeatSeconds,
 		PlanQuietMode:       pt.PlanQuietMode,
 		CoverageEnabled:     pt.CoverageEnabled,
@@ -1610,41 +1598,11 @@ func (m *Manager) lockCreateCtx(ctx context.Context) error {
 func (m *Manager) lockCreate()   { m.createGateChan() <- struct{}{} }
 func (m *Manager) unlockCreate() { <-m.createGateChan() }
 
-// companyGate lazily builds the one-slot companyMu gate so a zero-value Manager
-// still works, and returns it.
-func (m *Manager) companyGate() chan struct{} {
-	m.companyMuOnce.Do(func() { m.companyMu = make(chan struct{}, 1) })
-	return m.companyMu
-}
-
-// lockCompanyCtx acquires the company gate, honoring ctx cancellation so a
-// blocked company deletion cannot hold task creation past its deadline.
-func (m *Manager) lockCompanyCtx(ctx context.Context) error {
-	gate := m.companyGate()
-	select {
-	case gate <- struct{}{}:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-// lockCompany acquires the company gate, blocking until it is free. Use it where
-// there is no request deadline to honor.
-func (m *Manager) lockCompany()   { m.companyGate() <- struct{}{} }
-func (m *Manager) unlockCompany() { <-m.companyGate() }
-
 // createTaskWithContext creates the task row and publishes the task to readers.
 // finalize, when set, runs on the new task after its row exists and before it is
 // published, so a change it makes (a rewritten description, say) is complete
 // before any concurrent reader can hold the pointer to the task.
 func (m *Manager) createTaskWithContext(ctx context.Context, description, goal string, opts pgdb.TaskCreateOptions, finalize func(*Task)) (*Task, error) {
-	if len(opts.CompanyIDs) > 0 {
-		if err := m.lockCompanyCtx(ctx); err != nil {
-			return nil, err
-		}
-		defer m.unlockCompany()
-	}
 	if err := m.lockCreateCtx(ctx); err != nil {
 		return nil, err
 	}
@@ -1774,61 +1732,6 @@ func (m *Manager) SetTasksCategory(taskIDs []string, categoryID *int64) (map[str
 		})
 	}
 	return updated, category, nil
-}
-
-// DeleteCompanyWithAssets keeps the database cascade and live task handles in
-// one manager-level critical section. This closes the gap where a task could
-// commit its company scope immediately before registration and miss the
-// post-delete in-memory sweep.
-func (m *Manager) DeleteCompanyWithAssets(id int64, deleteAssets bool) (int64, error) {
-	m.lockCompany()
-	defer m.unlockCompany()
-	assetsDeleted, err := m.pg.Companies().DeleteCompanyWithAssets(id, deleteAssets)
-	if err != nil {
-		return 0, err
-	}
-	m.mu.Lock()
-	for _, task := range m.tasks {
-		task.updateLifecycle(func(state *taskLifecycleState) {
-			companyIDs := make([]int64, 0, len(state.CompanyIDs))
-			for _, companyID := range state.CompanyIDs {
-				if companyID != id {
-					companyIDs = append(companyIDs, companyID)
-				}
-			}
-			state.CompanyIDs = companyIDs
-		})
-	}
-	m.mu.Unlock()
-	return assetsDeleted, nil
-}
-
-// refreshTaskCompanies copies a task's committed company scope rows onto its live
-// handle, which GET /api/tasks?company= filters on. It reads every company row,
-// approved or not, as ListTasks does at startup: the list is a label for the
-// operator, not an authorization, and an agent-linked company stays listed. Call it
-// after the scope edit commits; companyMu orders it with company deletion.
-func (m *Manager) refreshTaskCompanies(task *Task) error {
-	id, err := strconv.ParseInt(task.ID, 10, 64)
-	if err != nil {
-		return err
-	}
-	m.lockCompany()
-	defer m.unlockCompany()
-	rows, err := m.Assets().ListTaskScope(id)
-	if err != nil {
-		return err
-	}
-	var companyIDs []int64
-	for _, row := range rows {
-		if row.Kind == "company" && row.CompanyID != nil {
-			companyIDs = append(companyIDs, *row.CompanyID)
-		}
-	}
-	task.updateLifecycle(func(state *taskLifecycleState) {
-		state.CompanyIDs = companyIDs
-	})
-	return nil
 }
 
 // ReplaceTaskLLMProfiles resets a task's ordered provider chain and mirrors the

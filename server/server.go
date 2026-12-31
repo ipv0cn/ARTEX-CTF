@@ -1381,14 +1381,6 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "POST /api/assets", perm.Authenticated, s.insertAssets)
 	s.handle(mux, "DELETE /api/assets", perm.Authenticated, s.deleteAssets)
 
-	// company system
-	s.handle(mux, "GET /api/companies", perm.Authenticated, s.listCompanies)
-	s.handle(mux, "POST /api/companies", perm.Authenticated, s.createCompany)
-	s.handle(mux, "GET /api/companies/{id}", perm.Authenticated, s.getCompany)
-	s.handle(mux, "DELETE /api/companies/{id}", perm.Authenticated, s.deleteCompany)
-	s.handle(mux, "POST /api/companies/{id}/scope", perm.Authenticated, s.addCompanyScope)
-	s.handle(mux, "POST /api/companies/reattribute", perm.Authenticated, s.reattribute)
-
 	s.handle(mux, "GET /api/exploration/frontier", perm.Authenticated, s.frontier)
 	s.handle(mux, "GET /api/exploration/findings", perm.Authenticated, s.findings)
 	s.handle(mux, "GET /api/exploration/findings/groups", perm.Authenticated, s.findingGroups)
@@ -1760,17 +1752,10 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[tasks] list metrics query failed — metrics zeroed: %v", err)
 	}
 	archiveBlockers, _ := s.m.PG().TaskArchiveBlockers()
-	// company keeps the tasks scoped to that company (the sidebar switcher). A
-	// non-numeric id, or one no task is scoped to, returns an empty list.
-	companyParam := strings.TrimSpace(r.URL.Query().Get("company"))
-	companyID, companyErr := strconv.ParseInt(companyParam, 10, 64)
 	// goal=excerpt cuts long goals, for clients that poll the list.
 	excerpt := r.URL.Query().Get("goal") == "excerpt"
 	dtos := make([]TaskDTO, 0, len(list))
 	for _, t := range list {
-		if companyParam != "" && (companyErr != nil || !slices.Contains(t.lifecycleSnapshot().CompanyIDs, companyID)) {
-			continue
-		}
 		dto := taskDTO(t, s.resolvedTaskStatus(t))
 		applyTaskArchiveBlocker(&dto, archiveBlockers)
 		s.applyTaskMetrics(&dto, t, metrics[t.ExpID])
@@ -2410,15 +2395,14 @@ type createTaskReq struct {
 	LLMProfileID         *int64   `json:"llm_profile_id,omitempty"`  // the LLM profile to run this task on; omitted/null = use the active profile
 	LLMProfileIDs        []int64  `json:"llm_profile_ids,omitempty"` // ordered task-level profile chain; the first entry takes effect initially
 	SourceTaskIDs        []string `json:"source_task_ids,omitempty"` // direct, read-only inherited source tasks
-	CompanyIDs           []int64  `json:"company_ids,omitempty"`     // links the company scope and snapshots its current assets; does not copy assets or force intent generation
 	TimeoutSeconds       int      `json:"timeout_seconds"`
 	LLMRotate            *bool    `json:"llm_rotate"`                      // distribute worker intents across the ordered profiles
 	PlanHeartbeatSeconds int      `json:"plan_heartbeat_seconds"`          // planner heartbeat interval (seconds); 0/omitted = default 600 (10min); lower values are raised to the floor, ARTEX_MIN_PLAN_HEARTBEAT_S (default 600, at least 60)
 	PlanQuietMode        *bool    `json:"plan_quiet_mode,omitempty"`       // planner quiet-mode switch (#86); omitted = default on (off in ctf mode); false = edge rounds always plan
-	TargetGate           *bool    `json:"target_gate,omitempty"`           // approval gate for asset targets; omitted/null defaults ON for scoped tasks (company_ids or intercept_rules) and OFF otherwise; pass false to explicitly opt out
+	TargetGate           *bool    `json:"target_gate,omitempty"`           // approval gate for asset targets; omitted/null defaults ON for scoped tasks (intercept_rules) and OFF otherwise; pass false to explicitly opt out
 	Turbo                *bool    `json:"turbo,omitempty"`                 // Turbo mode: approval requests of the task are accepted automatically and recorded as decided by turbo; omitted/null/true = on, false = off. It does not change target_gate, block rules or sandbox egress.
 	SeedFirstIntent      *bool    `json:"seed_first_intent,omitempty"`     // issue one seed intent at creation (content = description + goal) so a worker can start right away without waiting for the first planner round; omitted/null = default off, the standard plan-then-execute flow. Pass true explicitly to enable (for CTF tasks often solved in one work, this skips the pre-start planner round).
-	CoverageEnabled      *bool    `json:"coverage_enabled,omitempty"`      // asset coverage feature; omitted/null = default on (true). false = disables coverage calculation/display/auto-accumulated scope + hides add_task_scope/list_untested_assets. company links are unaffected.
+	CoverageEnabled      *bool    `json:"coverage_enabled,omitempty"`      // asset coverage feature; omitted/null = default on (true). false = disables coverage calculation/display/auto-accumulated scope + hides add_task_scope/list_untested_assets.
 	TaskMode             string   `json:"task_mode,omitempty"`             // "goal" (default), "coverage" (Active-SLAM frontier mode) or "ctf" (isolated lab or benchmark: no pacing rules for production targets, see docs/ctf-mode.md)
 	WorkerMemoryProfile  string   `json:"worker_memory_profile,omitempty"` // immutable task worker memory profile: standard (default) or heavy
 	// SkipGoalDecomposition makes the goal, as typed, the single goal of the task, without
@@ -2505,12 +2489,6 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		seenSources[id] = true
 		sourceIDs = append(sourceIDs, id)
 	}
-	companyIDs, err := db.NormalizeTaskCompanyIDs(req.CompanyIDs)
-	if err != nil {
-		writeErr(w, 400, fmt.Sprintf("invalid linked companies: at most %d valid companies may be selected", db.MaxTaskCompanyCount))
-		return
-	}
-	req.CompanyIDs = companyIDs
 	interceptRules, err := buildTaskInterceptRules(req.InterceptRules)
 	if err != nil {
 		writeErr(w, 400, "invalid task-level intercept rules: "+err.Error())
@@ -2537,7 +2515,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	ctx := r.Context()
-	if len(credentials) > 0 && len(req.CompanyIDs) > 0 {
+	if len(credentials) > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
@@ -2557,7 +2535,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	}
 	t, err := s.m.createTaskWithContext(ctx, req.Description, req.Goal, db.TaskCreateOptions{
 		Name: strings.TrimSpace(req.Name), CategoryID: req.CategoryID,
-		SourceTaskIDs: sourceIDs, CompanyIDs: req.CompanyIDs, LLMProfileIDs: req.LLMProfileIDs,
+		SourceTaskIDs: sourceIDs, LLMProfileIDs: req.LLMProfileIDs,
 		TimeoutSeconds: req.TimeoutSeconds, PlanHeartbeatSeconds: req.PlanHeartbeatSeconds, PlanQuietMode: req.PlanQuietMode,
 		CoverageEnabled:     req.CoverageEnabled,
 		TaskMode:            req.TaskMode,
@@ -2577,10 +2555,6 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "task category not found or invalid")
 			return
 		}
-		if errors.Is(err, db.ErrTaskCompanyIDsInvalid) || errors.Is(err, db.ErrTaskCompanyNotFound) {
-			writeErr(w, 400, "linked company not found or invalid")
-			return
-		}
 		if errors.Is(err, db.ErrTaskCredentialInvalid) || errors.Is(err, db.ErrTaskModeInvalid) || errors.Is(err, db.ErrCoverageProfileInvalid) {
 			writeErr(w, 400, err.Error())
 			return
@@ -2593,8 +2567,8 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	// published, so the launch text and the task row carry the same paths.
 	req.Description = t.Description
 	// Seed exact-host operator scope from the operator-typed Goal before launchTask
-	// starts workers, when no company or manual scope was supplied.
-	s.seedInitialOperatorScope(t, req.Goal, len(req.CompanyIDs) > 0)
+	// starts workers, when no manual scope was supplied.
+	s.seedInitialOperatorScope(t, req.Goal)
 	skipGoals := t.ctf()
 	if req.SkipGoalDecomposition != nil {
 		skipGoals = *req.SkipGoalDecomposition
@@ -3061,7 +3035,7 @@ func (s *Server) taskCoverage(w http.ResponseWriter, r *http.Request) {
 }
 
 // taskCoverageGraph returns the force-directed asset coverage graph for a task:
-// all in-scope assets (of every type) + the connecting root-domain/company nodes, each carrying tested/in_scope.
+// all in-scope assets (of every type) + the connecting root-domain nodes, each carrying tested/in_scope.
 func (s *Server) taskCoverageGraph(w http.ResponseWriter, r *http.Request) {
 	t, ok := s.m.Task(r.PathValue("id"))
 	if !ok {
@@ -3135,9 +3109,8 @@ func (s *Server) taskScopeList(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	// The banner needs the same grants the target gate honors, including the
-	// CIDRs frozen from approved company grants (task_scope_egress). They are
-	// not task_scope rows, so they cannot be derived from the list above.
+	// The banner needs the same grants the target gate honors (approved task
+	// scope rows normalized into egress entries).
 	grants, err := s.m.PG().TaskEgressGrants(taskID)
 	if err != nil {
 		writeErr(w, 500, err.Error())
@@ -3184,10 +3157,6 @@ func (s *Server) taskScopeAdd(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	// The edit is committed, so a failed refresh only leaves the filter stale.
-	if err := s.m.refreshTaskCompanies(t); err != nil {
-		log.Printf("[tasks] refresh companies of task %s: %v", t.ID, err)
-	}
 	s.resetTaskFrontierGate(t.ID)
 	notifyScopeApproval(t, ts)
 	writeJSON(w, 200, ts)
@@ -3215,13 +3184,8 @@ func scopeApprovalTarget(ts db.TaskScope) string {
 	if ts.Net != "" {
 		return db.FormatScopeCIDRWire(ts.Net, ts.Port)
 	}
-	for _, label := range []string{ts.Value, ts.CompanyName} {
-		if label != "" {
-			return label
-		}
-	}
-	if ts.CompanyID != nil && *ts.CompanyID > 0 {
-		return fmt.Sprintf("company #%d", *ts.CompanyID)
+	if ts.Value != "" {
+		return ts.Value
 	}
 	return ts.Kind
 }
@@ -3367,9 +3331,6 @@ func (s *Server) taskScopeDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.resetTaskFrontierGate(t.ID)
-	if err := s.m.refreshTaskCompanies(t); err != nil {
-		log.Printf("[tasks] refresh companies of task %s: %v", t.ID, err)
-	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
@@ -3391,7 +3352,7 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 	if taskParam == "" {
 		// With page/limit → server-side pagination {items,total,...}; without → a bare array (for dashboard aggregation,
 		// same compat policy as the intents endpoint). Filtering/sorting is pushed down to SQL uniformly, and the bare
-		// array honours the filters too: the dashboard narrows by the active company through asset_scope.
+		// array honours the filters too.
 		if q.Get("page") == "" && q.Get("limit") == "" {
 			fs, _ := s.m.pg.ListFindingsFiltered(findingFilterFromQuery(q), 500)
 			assets := s.resolveFindingAssets(fs)
@@ -3521,8 +3482,7 @@ func (s *Server) resolveAssetIDs(ids []int64) map[int64]*db.Asset {
 // findingStats serves the whole-table aggregates (stat cards + vuln-class filter)
 // for the paginated Findings page.
 func (s *Server) findingStats(w http.ResponseWriter, r *http.Request) {
-	// company narrows the cards to the sidebar's company, with the list's rule.
-	st, err := s.m.pg.FindingStatsForCompany(r.URL.Query().Get("company"))
+	st, err := s.m.pg.FindingStats()
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -4829,20 +4789,11 @@ func (s *Server) getTraffic(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	// company narrows the list to the hosts that company owns, so the page
-	// follows the sidebar switcher like every other asset-backed view.
-	hosts, err := s.companyHosts(int64(atoiDefault(q.Get("company"), 0)))
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
 	pq, err := parseTrafficPageQuery(q)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	pq.Hosts = hosts
-	pq.MatchNone = q.Get("company") != "" && len(hosts) == 0 // a company owning no host matches nothing
 	ex, matched, err := tr.Page(pq, int(page), size)
 	if err != nil {
 		// A failed query is not an empty result: answering 200 with no exchanges

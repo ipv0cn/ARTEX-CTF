@@ -529,7 +529,7 @@ func TestScanIngestHTTPXDedupWithQuotedHookRefusal(t *testing.T) {
 	tsx := NewToolSet(s, "worker-5")
 	tsx.SetOwnerNode(intent)
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(d.Assets(), d.Companies())
+	tsx.SetAssetStore(d.Assets())
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "httpx.jsonl")

@@ -32,11 +32,6 @@ func TestEmptyEgressWarningOncePerStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
-	approvedCo, _, _, _, _, err := m.pg.Companies().CreateCompanyWithScope("WarnOnceCo-"+suffix, "",
-		[]db.ScopeInput{{Kind: "cidr", Value: "203.0.113.0/24"}}, "test fixture", true)
-	if err != nil {
-		t.Fatalf("CreateCompanyWithScope: %v", err)
-	}
 
 	newTask := func(t *testing.T, name string, opts db.TaskCreateOptions) *Task {
 		t.Helper()
@@ -45,6 +40,14 @@ func TestEmptyEgressWarningOncePerStart(t *testing.T) {
 			t.Fatalf("CreateTaskWithOptions(%s): %v", name, err)
 		}
 		t.Cleanup(func() { _ = m.pg.DeleteTask(mustTaskID(t, task.ID)) })
+		return task
+	}
+	agentScopeTask := func(t *testing.T, name string) *Task {
+		t.Helper()
+		task := newTask(t, name, db.TaskCreateOptions{})
+		if _, err := m.pg.Assets().AddAgentScope(mustTaskID(t, task.ID), "root_domain", "agent-"+name+"-"+suffix+".example", "test fixture", "agent"); err != nil {
+			t.Fatalf("AddAgentScope: %v", err)
+		}
 		return task
 	}
 	newEngine := func(t *testing.T, mode string, task *Task) *Engine {
@@ -84,9 +87,9 @@ func TestEmptyEgressWarningOncePerStart(t *testing.T) {
 		return warn, off
 	}
 
-	// The trap of #830: the agent stamped the company link, nothing is approved.
-	t.Run("agent stamped company warns once per start", func(t *testing.T) {
-		task := newTask(t, "warn-once-trap", db.TaskCreateOptions{CompanyIDs: []int64{approvedCo}, CompanyScopeByAgent: true})
+	// The trap of #830: the agent added a scope row, nothing is approved.
+	t.Run("agent stamped scope warns once per start", func(t *testing.T) {
+		task := agentScopeTask(t, "warn-once-trap")
 		e := newEngine(t, sandbox.ModeRequired, task)
 		if logs := run(t, e, task, 3); logs != 1 {
 			t.Errorf("3 Run calls wrote %d warning log lines, want 1", logs)
@@ -109,7 +112,7 @@ func TestEmptyEgressWarningOncePerStart(t *testing.T) {
 	// The engine already runs the task (its own start is where the warning
 	// belongs), so every later Run is a nudge and never warns.
 	t.Run("already started task never warns on a nudge", func(t *testing.T) {
-		task := newTask(t, "warn-once-started", db.TaskCreateOptions{CompanyIDs: []int64{approvedCo}, CompanyScopeByAgent: true})
+		task := agentScopeTask(t, "warn-once-started")
 		e := newEngine(t, sandbox.ModeRequired, task)
 		e.started.Store(task.ID, true)
 		if logs := run(t, e, task, 3); logs != 0 {
@@ -137,20 +140,24 @@ func TestEmptyEgressWarningOncePerStart(t *testing.T) {
 		name  string
 		setup func(t *testing.T) *Task
 	}{
-		{"operator selected approved company", func(t *testing.T) *Task {
-			return newTask(t, "warn-once-op-company", db.TaskCreateOptions{CompanyIDs: []int64{approvedCo}})
+		{"operator approved scope", func(t *testing.T) *Task {
+			task := newTask(t, "warn-once-op-scope", db.TaskCreateOptions{})
+			if _, err := m.pg.Assets().AddOperatorScope(mustTaskID(t, task.ID), "cidr", "203.0.113.0/24", "test fixture"); err != nil {
+				t.Fatalf("AddOperatorScope(cidr): %v", err)
+			}
+			return task
 		}},
-		{"agent company plus intercept allow rule", func(t *testing.T) *Task {
-			task := newTask(t, "warn-once-intercept", db.TaskCreateOptions{CompanyIDs: []int64{approvedCo}, CompanyScopeByAgent: true})
+		{"agent scope plus intercept allow rule", func(t *testing.T) *Task {
+			task := agentScopeTask(t, "warn-once-intercept")
 			if _, err := m.pg.Exec(`INSERT INTO task_intercept_rules(task_id, enabled, action, kind, pattern) VALUES ($1,true,'allow','domain_suffix','example.test')`, mustTaskID(t, task.ID)); err != nil {
 				t.Fatalf("insert intercept rule: %v", err)
 			}
 			return task
 		}},
-		{"agent company approved by the operator", func(t *testing.T) *Task {
-			task := newTask(t, "warn-once-approved", db.TaskCreateOptions{CompanyIDs: []int64{approvedCo}, CompanyScopeByAgent: true})
-			if _, err := m.pg.Assets().AddOperatorScope(mustTaskID(t, task.ID), "company", strconv.FormatInt(approvedCo, 10), "test fixture"); err != nil {
-				t.Fatalf("AddOperatorScope(company): %v", err)
+		{"agent scope approved by the operator", func(t *testing.T) *Task {
+			task := newTask(t, "warn-once-approved", db.TaskCreateOptions{})
+			if _, err := m.pg.Assets().AddOperatorScope(mustTaskID(t, task.ID), "root_domain", "operator-approved-"+suffix+".example", "test fixture"); err != nil {
+				t.Fatalf("AddOperatorScope(root_domain): %v", err)
 			}
 			return task
 		}},
@@ -176,7 +183,7 @@ func TestEmptyEgressWarningOncePerStart(t *testing.T) {
 	// sandbox=off has no egress proxy: no egress warning. The off note keeps its
 	// existing behaviour (one per Run call, not changed here) and must not grow.
 	t.Run("sandbox off never warns", func(t *testing.T) {
-		task := newTask(t, "warn-once-off", db.TaskCreateOptions{CompanyIDs: []int64{approvedCo}, CompanyScopeByAgent: true})
+		task := agentScopeTask(t, "warn-once-off")
 		e := newEngine(t, sandbox.ModeOff, task)
 		const runs = 3
 		if logs := run(t, e, task, runs); logs != 0 {

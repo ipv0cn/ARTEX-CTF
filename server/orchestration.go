@@ -261,7 +261,7 @@ func (s *Server) delegateToTask(ctx context.Context, in json.RawMessage, write b
 	inner, _ := json.Marshal(m)
 	tsx := agent.NewToolSet(t.Store, "orchestrator")
 	if s.m.Assets() != nil {
-		tsx.SetAssetStore(s.m.Assets(), s.m.Assets().Companies())
+		tsx.SetAssetStore(s.m.Assets())
 	}
 	tsx.SetNotify(t.Notify)                                // generic wake-up (write ops without a dedicated callback go through it; no-op for read tools)
 	tsx.SetResumeTask(func() { s.reviveTaskFromAgent(t) }) // set_goals → pulls a completed/paused task back to running (never timed-out/settling/budget-exhausted)
@@ -758,7 +758,6 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 			"goal":                   strParam("task goal (what to achieve)"),
 			"parent_ref":             strParam("optional: parent task id (for parent-child linking)"),
 			"source_task_ids":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": fmt.Sprintf("optional: ids of source tasks to inherit read-only (at most %d). The subtask may read the assets/conclusions those tasks already explored as its starting point; unlike parent_ref's plain parent-child pointer, this is content inheritance.", db.MaxTaskSourceCount)},
-			"company_ids":            map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": fmt.Sprintf("optional: ids of companies to link to this task at creation (at most %d). Populates task_scope from the linked companies and makes the task visible in company-filtered views.", db.MaxTaskCompanyCount)},
 			"llm_profile_id":         map[string]any{"type": "integer", "description": "optional: the LLM profile id this subtask's planner/worker uses (see list_llm_profiles); empty inherits the parent task, then falls back to the global active profile"},
 			"timeout_seconds":        map[string]any{"type": "integer", "description": "optional: task-level timeout (seconds). When it fires, a graceful wrap-up runs and the task enters the timeout terminal state; empty or 0 = no time limit"},
 			"plan_heartbeat_seconds": map[string]any{"type": "integer", "description": "optional: planner heartbeat interval (seconds). When this much time has passed since the last planning round ended/the task started with no trigger in between → run one planning round (deadlock backstop + wakes the planner to supervise in-flight workers). Empty or 0 = default 600 (10min);"},
@@ -770,7 +769,6 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 				Goal                 string          `json:"goal"`
 				ParentRef            string          `json:"parent_ref"`
 				SourceTaskIDs        []string        `json:"source_task_ids"`
-				CompanyIDs           []int64         `json:"company_ids"`
 				LLMProfileID         json.RawMessage `json:"llm_profile_id"`
 				TimeoutSeconds       int             `json:"timeout_seconds"`
 				PlanHeartbeatSeconds int             `json:"plan_heartbeat_seconds"`
@@ -803,10 +801,6 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 				seenSources[id] = true
 				sourceIDs = append(sourceIDs, id)
 			}
-			companyIDs, err := db.NormalizeTaskCompanyIDs(a.CompanyIDs)
-			if err != nil {
-				return actool.Errorf(fmt.Sprintf("invalid linked companies: at most %d valid companies may be selected", db.MaxTaskCompanyCount)), nil
-			}
 			// LLM profile resolution: explicit id > inherit parent's pin > active(nil).
 			var pin *int64
 			if id := parseProfileID(a.LLMProfileID); id > 0 {
@@ -828,9 +822,9 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 			// from parent_ref (optional and written by the model). Pins and allow rules
 			// are never copied. Gate-off caller or no scope: created as before.
 			// The caller id is read whether or not the gate is on (#841, review
-			// 6154399166): it is the trust boundary for company-grant inheritance,
+			// 6154399166): it is used to carry the caller's block rules to the child,
 			// and a chat session (ConversationID, no TaskID) leaves it 0 so nothing
-			// is auto-approved for the child.
+			// is inherited for the child.
 			var gate *bool
 			var blockRules []db.TaskInterceptRuleInput
 			var callerID int64
@@ -863,9 +857,6 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 			}
 			t, err := s.m.CreateTaskWithOptions(a.Description, a.Goal, db.TaskCreateOptions{
 				SourceTaskIDs:        sourceIDs,
-				CompanyIDs:           companyIDs,
-				CompanyScopeByAgent:  true,
-				CompanyScopeCallerID: callerID,
 				LLMProfileIDs:        llmIDs,
 				TimeoutSeconds:       a.TimeoutSeconds,
 				PlanHeartbeatSeconds: a.PlanHeartbeatSeconds,
@@ -1116,8 +1107,7 @@ func (s *Server) seedOrchestrationTools() {
 	s.seedAutoGoalConstraintBindings()
 	s.seedPlannerDefaultBindings()
 	s.seedPlannerListAssetsBinding()
-	s.seedCompanyScopeRebind()
-	s.seedWorkerReadToolsUnbind()  // list_facts/list_companies/list_worker_traces unbound from worker's defaults (one-time)
+	s.seedWorkerReadToolsUnbind()  // list_facts/list_worker_traces unbound from worker's defaults (one-time)
 	s.seedWorkerReadbackRebind()   // repairs an old migration's wrong removal: re-binds search_all_worker_traces/get_worker_trace/node_detail back onto worker (one-time)
 	s.seedTaskCredentialBindings() // save/list_task_credential onto worker + pentest (one-time, #3)
 	s.healListTaskCredentialsSchema()
@@ -1142,7 +1132,7 @@ func (s *Server) seedOrchestrationTools() {
 	s.seedTaskScopeDescription()       // add_task_scope: "coverage scope, not enforced" replaces the authorization-boundary text
 	s.seedListLLMProfilesDescription() // list_llm_profiles: report the global engine default even when saved profiles are empty
 	// Note: pentest's default tool bindings need no migration — BuiltinToolSeeds already seeds
-	// list_assets/insert_assets/report_finding/list_findings/list_companies together with
+	// list_assets/insert_assets/report_finding/list_findings together with
 	// pentest at fresh initialization (no old DBs exist in this project, so no migration).
 }
 
@@ -1209,12 +1199,23 @@ WHERE key='record_fact' AND system AND (schema->'properties'->'facts'->'items') 
 }
 
 // oldTaskScopeDescription is the add_task_scope description as seeded up to commit
-// 0dc8bdf, which called task_scope the task's authorization boundary. Kept verbatim:
-// seedTaskScopeDescription replaces only a row that still holds exactly this text.
+// 0dc8bdf, which called task_scope the task's authorization boundary. Kept verbatim
+// as a historical migration matcher (the company kind it mentions is no longer
+// supported): seedTaskScopeDescription replaces only a row that still holds
+// exactly this text.
 const oldTaskScopeDescription = "Add test scope to [this task] — this is the task's authorization boundary, and also the denominator of asset test coverage.\n" +
 	"Supported kinds: company (all assets under the company) / root_domain (a whole root domain, including all subdomains) / subdomain (a single precise subdomain) / ip / cidr / icp / keyword.\n" +
 	"Note: hosts a worker touches one by one are [automatically] added to the scope by the system (precise subdomains); this tool is for [deliberate widening] — pulling in a whole root domain / whole company, or adding a specific subdomain/IP.\n" +
 	"value: for company pass the company name or id (the company must already exist); for root_domain/subdomain pass a domain; for ip/cidr pass an IP or range; for icp/keyword pass an ICP number or company keyword.\n" +
+	"Always give reason explaining the basis (auditable). Use the entries array for multiple entries."
+
+// previousCompanyTaskScopeDescription is the add_task_scope description seeded
+// before the company kind was removed. Kept verbatim as a historical migration
+// matcher so existing databases are upgraded to the company-free text.
+const previousCompanyTaskScopeDescription = "Add test scope to [this task] — coverage scope, not enforced: it is the denominator of asset test coverage; this tool does not grant network access. In Docker mode the proxy enforces operator-approved scope; use network_access for a network approval request.\n" +
+	"Supported kinds: company (all assets under the company) / root_domain (a whole root domain, including all subdomains) / subdomain (a single precise subdomain) / ip / cidr / icp / keyword / app (an Android package id declared as the APK surface coverage root; app scope never grants network egress).\n" +
+	"Note: hosts a worker touches one by one are [automatically] added to the scope by the system (precise subdomains), but they count toward coverage and list_untested_assets only under a declared domain or IP root (a root_domain/subdomain/ip/cidr goal target or scope added here or manually; a company/icp/keyword entry is not such a root); this tool is for [deliberate widening] — pulling in a whole root domain / whole company, or adding a specific subdomain/IP.\n" +
+	"value: for company pass the company name or id (the company must already exist); for root_domain/subdomain pass a domain; for ip/cidr pass an IP or range; for icp/keyword pass an ICP number or company keyword; for app pass the Android package id (e.g. com.example.app).\n" +
 	"Always give reason explaining the basis (auditable). Use the entries array for multiple entries."
 
 // seedTaskScopeDescription brings the add_task_scope description of existing
@@ -1231,7 +1232,7 @@ func (s *Server) seedTaskScopeDescription() {
 			"it is the denominator of asset test coverage; this tool does not grant network access. In Docker mode the proxy enforces operator-approved scope; use network_access for a network approval request.",
 			"it is the denominator of asset test coverage; nothing blocks a tool call outside it.", 1)
 		_, err := s.m.pg.Exec(`UPDATE tools SET description=$1,updated_at=now()
-WHERE key='add_task_scope' AND system AND description IN ($2,$3)`, seed.Desc, oldTaskScopeDescription, previousCoverageDescription)
+WHERE key='add_task_scope' AND system AND description IN ($2,$3,$4)`, seed.Desc, oldTaskScopeDescription, previousCoverageDescription, previousCompanyTaskScopeDescription)
 		if err != nil {
 			log.Printf("[tools] upgrade add_task_scope description: %v", err)
 		}
@@ -1245,7 +1246,7 @@ WHERE key='add_task_scope' AND system AND description IN ($2,$3)`, seed.Desc, ol
 // reaches an old DB otherwise. Preserves each tool's agent binding + enabled flag.
 // Bump the flag whenever these tools' schemas/descriptions change in code.
 func (s *Server) refreshBuiltinToolSchemas() {
-	const flag = "tool_schema_refresh_v8_spawn_task_company_ids"
+	const flag = "tool_schema_refresh_v9"
 	if v, _, _ := s.m.pg.GetSetting(flag); v == "true" {
 		return
 	}
@@ -1593,31 +1594,9 @@ func (s *Server) seedPlannerListAssetsBinding() {
 	_ = s.m.pg.SetSetting(flag, "true")
 }
 
-// seedCompanyScopeRebind changes add_company_scope's default binding ONCE on
-// existing DBs (guarded by a settings flag): the tool moves off worker and onto
-// planner — defining a company's asset scope is a planning/main/auto concern, not
-// something a worker does mid-exploration. Fresh DBs already get planner via
-// PlannerTools() and lack worker via WorkerTools(); this only backfills old rows.
-// One-shot + flag-guarded so a user who later re-binds worker isn't overridden.
-func (s *Server) seedCompanyScopeRebind() {
-	const flag = "company_scope_rebind_v1" // worker→planner default-binding switch
-	if v, _, _ := s.m.pg.GetSetting(flag); v == "true" {
-		return
-	}
-	if err := s.m.pg.AddAgentToToolBinding("planner", []string{"add_company_scope"}); err != nil {
-		log.Printf("[planner] add_company_scope default binding failed: %v", err)
-		return
-	}
-	if err := s.m.pg.RemoveAgentFromTool("worker", "add_company_scope"); err != nil {
-		log.Printf("[worker] failed to unbind add_company_scope: %v", err)
-		return
-	}
-	_ = s.m.pg.SetSetting(flag, "true")
-}
-
 // seedWorkerReadToolsUnbind strips the read-context tools off worker's default
 // binding ONCE on existing DBs (guarded by a settings flag): a worker executes one
-// intent and writes back — reading facts/companies and listing all workers' traces is
+// intent and writes back — reading facts and listing all workers' traces is
 // a planning/main concern, not the executor's. Fresh DBs already lack these via
 // WorkerTools(); this only backfills old rows without overriding a user who
 // deliberately re-binds worker. Each RemoveAgentFromTool is per-tool +
@@ -1633,7 +1612,7 @@ func (s *Server) seedWorkerReadToolsUnbind() {
 		return
 	}
 	for _, k := range []string{
-		"list_facts", "list_companies", "list_worker_traces",
+		"list_facts", "list_worker_traces",
 	} {
 		if err := s.m.pg.RemoveAgentFromTool("worker", k); err != nil {
 			log.Printf("[worker] failed to unbind %s from worker: %v", k, err)
@@ -1780,7 +1759,7 @@ func (s *Server) seedWorkerReadbackRebind() {
 // before Auto existed still give Auto its default toolset — without re-adding it
 // after a user deliberately unbinds.
 func (s *Server) seedAutoDefaultBindings() {
-	const flag = "auto_default_bindings_v3" // v3: replaces old asset tool names, adds insert_assets/add_company_scope
+	const flag = "auto_default_bindings_v3" // v3: replaces old asset tool names, adds insert_assets
 	if v, _, _ := s.m.pg.GetSetting(flag); v == "true" {
 		return
 	}
@@ -1790,8 +1769,8 @@ func (s *Server) seedAutoDefaultBindings() {
 	}
 	keys = append(keys, platformToolKeys...)
 	// Asset & task-goal tools: Auto operating the platform views/registers assets,
-	// manages company scopes, and adds goals/constraints to existing tasks.
-	keys = append(keys, "insert_assets", "add_company_scope", "list_assets", "set_goals", "set_constraints")
+	// and adds goals/constraints to existing tasks.
+	keys = append(keys, "insert_assets", "list_assets", "set_goals", "set_constraints")
 	if err := s.m.pg.AddAgentToToolBinding("auto", keys); err != nil {
 		log.Printf("[auto] default binding failed: %v", err)
 		return

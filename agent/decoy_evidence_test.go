@@ -162,7 +162,7 @@ func TestDecoyFindingDoesNotCloseGoalPG(t *testing.T) {
 	rec := evidence.New(d, tr, t.TempDir())
 	ts := NewToolSet(store, "planner")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	ts.SetFindingRecorder(rec)
 	ts.SetTrafficProofChecker(rec.TrafficExists)
 	report := func(id string) string {

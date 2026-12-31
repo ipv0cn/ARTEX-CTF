@@ -118,7 +118,7 @@ func TestSeedIntentBudgetAndFirstWriteNotify(t *testing.T) {
 	store := d.Exploration(mustCreateExploration(t))
 	as := d.Assets()
 	tsx := NewToolSet(store, "work#1")
-	tsx.SetAssetStore(as, as.Companies())
+	tsx.SetAssetStore(as)
 	var woken atomic.Int32
 	tsx.SetNotify(func() { woken.Add(1) })
 	tsx.SetNotifyFinding(func(int64, string) {})

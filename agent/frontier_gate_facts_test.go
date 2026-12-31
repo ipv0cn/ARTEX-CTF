@@ -102,7 +102,7 @@ func gateTask(t *testing.T, domain string, n int) (*db.DB, *db.Task, *db.Explora
 	s := d.Exploration(task.ExplorationID)
 	tools := NewToolSet(s, "worker-1")
 	tools.SetTaskID(task.ID)
-	tools.SetAssetStore(d.Assets(), d.Assets().Companies())
+	tools.SetAssetStore(d.Assets())
 	var routes []string
 	var assets []map[string]any
 	for i := range n {

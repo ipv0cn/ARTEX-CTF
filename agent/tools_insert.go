@@ -74,11 +74,10 @@ func assetInputLabel(item assetInputItem) string {
 // Unified asset insertion tools
 // =====================================================================
 
-// SetAssetStore wires the asset store and company store onto this ToolSet
-// so the insert_assets, add_company_scope, and list_assets tools are active.
-func (t *ToolSet) SetAssetStore(as *db.AssetStore, cs *db.CompanyStore) {
+// SetAssetStore wires the asset store onto this ToolSet so the insert_assets
+// and list_assets tools are active.
+func (t *ToolSet) SetAssetStore(as *db.AssetStore) {
 	t.as = as
-	t.cs = cs
 }
 
 // assetInputItem is one element of the insert_assets "assets" array.
@@ -102,7 +101,6 @@ type assetInputItem struct {
 	Category    string `json:"category"`
 	Description string `json:"description"`
 	AppICP      string `json:"app_icp"`
-	CompanyID   *int64 `json:"company_id"` // explicit company link (app only; others auto-attribute via scope)
 
 	// ---- service (http) ----
 	URL           string           `json:"url"`
@@ -206,11 +204,6 @@ func (t *ToolSet) triggerEnrichment(ctx context.Context, typ string, id int64, i
 		}
 	}
 	ctx = enrich.WithAttributionIP(ctx, ip)
-	if t.as != nil {
-		if cid, err := t.as.AssetCompanyID(ctx, id); err == nil && cid != nil {
-			ctx = enrich.WithOriginCompany(ctx, cid)
-		}
-	}
 	switch typ {
 	case "root_domain", "subdomain":
 		if host := strings.TrimSpace(item.Domain); host != "" {
@@ -275,7 +268,6 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 					"category":    str("application category (optional)"),
 					"description": str("application description (optional)"),
 					"app_icp":     str("application ICP registration (optional)"),
-					"company_id":  intp("owning company id (optional for app type; an app cannot be auto-attributed via scope, so specify it explicitly. The id is returned by add_company_scope)"),
 					// service (http)
 					"url":         str("full URL, including scheme and port (required for HTTP service; service_type is auto-set to http)"),
 					"status_code": intp("HTTP response status code, e.g. 200/301/403/404 (optional)"),
@@ -425,7 +417,6 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 						Category:    item.Category,
 						Description: item.Description,
 						ICP:         item.AppICP,
-						CompanyID:   item.CompanyID,
 						TaskID:      taskID,
 					})
 
@@ -561,59 +552,6 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 	)
 }
 
-// addCompanyScope writes to company_scope table and triggers asset attribution.
-func (t *ToolSet) addCompanyScope() actool.CoreTool {
-	return writeTool(
-		"add_company_scope",
-		"Add domains/IPs/CIDRs/ICP registrations/company keywords to a company's [asset scope] — domains, networks, and ICPs automatically claim matching assets; keywords are only provided to the agent as scope hints.\n"+
-			"Company names are unique: if the company doesn't exist it is created; if it exists it is reused (the scope is just merged in).\n"+
-			"scope is one entry per line; the system auto-recognizes: root domain / URL / single IP / CIDR range / ICP registration / company keyword.\n"+
-			"Always give reason explaining the attribution basis (whois/certificates/ASN etc.).\n"+
-			"Guardrails: bare TLDs and overly wide ranges are rejected (IPv4 prefixes must be /16-/32, IPv6 prefixes /32-/128); invalid lines are skipped and reported in errors.",
-		obj(map[string]any{
-			"company": str("company name (created if absent, reused if present; names are unique)"),
-			"scope":   str("asset scope, one entry per line: domain / URL / IP / CIDR / ICP registration / company keyword"),
-			"reason":  str("attribution basis (evidence/source); required"),
-			"logo":    str("company logo URL (optional; only effective when creating a new company)"),
-		}, "company", "scope"),
-		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
-			if t.cs == nil {
-				return actool.Errorf("add_company_scope is not enabled: CompanyStore is not initialized"), nil
-			}
-			var a struct {
-				Company string `json:"company"`
-				Scope   string `json:"scope"`
-				Reason  string `json:"reason"`
-				Logo    string `json:"logo"`
-			}
-			if err := json.Unmarshal(in, &a); err != nil {
-				return actool.Errorf(err.Error()), nil
-			}
-			if strings.TrimSpace(a.Company) == "" {
-				return actool.Errorf("company must not be empty"), nil
-			}
-			companyID, _, err := t.cs.UpsertCompany(a.Company, a.Logo)
-			if err != nil {
-				return actool.Errorf("failed to create/get company: " + err.Error()), nil
-			}
-			lines := splitLines(a.Scope)
-			// Agent-written rules attribute assets but are never copied into a
-			// task's sandbox egress by an operator company approval.
-			added, skipped, invalid, errMsgs := t.cs.AddScope(companyID, lines, a.Reason, false)
-			out := map[string]any{
-				"company_id": companyID,
-				"added":      added,
-				"skipped":    skipped,
-				"invalid":    invalid,
-			}
-			if len(errMsgs) > 0 {
-				out["errors"] = errMsgs
-			}
-			return jsonResult(out)
-		},
-	)
-}
-
 // taskScopeLabel is the honest description of task_scope while the RoE is not back:
 // it drives coverage and asset filters, and nothing enforces it on tool calls.
 const taskScopeLabel = "coverage scope, not enforced"
@@ -621,30 +559,30 @@ const taskScopeLabel = "coverage scope, not enforced"
 // addTaskScope lets the plan agent add test scope to THE CURRENT TASK — the coverage
 // denominator (coverage scope, not enforced). Worker discoveries are auto-scoped
 // (precise host) by insertAssets; this tool is for DELIBERATELY WIDENING: pull a whole
-// root domain or whole company into scope, or add a specific subdomain / ip.
+// root domain into scope, or add a specific subdomain / ip.
 func (t *ToolSet) addTaskScope() actool.CoreTool {
 	return writeTool(
 		"add_task_scope",
 		"Add test scope to [this task] — "+taskScopeLabel+": it is the denominator of asset test coverage; this tool does not grant network access. In Docker mode the proxy enforces operator-approved scope; use network_access for a network approval request.\n"+
-			"Supported kinds: company (all assets under the company) / root_domain (a whole root domain, including all subdomains) / subdomain (a single precise subdomain) / ip / cidr / icp / keyword / app (an Android package id declared as the APK surface coverage root; app scope never grants network egress).\n"+
-			"Note: hosts a worker touches one by one are [automatically] added to the scope by the system (precise subdomains), but they count toward coverage and list_untested_assets only under a declared domain or IP root (a root_domain/subdomain/ip/cidr goal target or scope added here or manually; a company/icp/keyword entry is not such a root); this tool is for [deliberate widening] — pulling in a whole root domain / whole company, or adding a specific subdomain/IP.\n"+
-			"value: for company pass the company name or id (the company must already exist); for root_domain/subdomain pass a domain; for ip/cidr pass an IP or range; for icp/keyword pass an ICP number or company keyword; for app pass the Android package id (e.g. com.example.app).\n"+
+			"Supported kinds: root_domain (a whole root domain, including all subdomains) / subdomain (a single precise subdomain) / ip / cidr / icp / keyword / app (an Android package id declared as the APK surface coverage root; app scope never grants network egress).\n"+
+			"Note: hosts a worker touches one by one are [automatically] added to the scope by the system (precise subdomains), but they count toward coverage and list_untested_assets only under a declared domain or IP root (a root_domain/subdomain/ip/cidr goal target or scope added here or manually; an icp/keyword entry is not such a root); this tool is for [deliberate widening] — pulling in a whole root domain, or adding a specific subdomain/IP.\n"+
+			"value: for root_domain/subdomain pass a domain; for ip/cidr pass an IP or range; for icp/keyword pass an ICP number or keyword; for app pass the Android package id (e.g. com.example.app).\n"+
 			"Always give reason explaining the basis (auditable). Use the entries array for multiple entries.",
 		obj(map[string]any{
 			"entries": map[string]any{
 				"type":        "array",
-				"description": "batch: [{kind, value, port?}]. kind ∈ company/root_domain/subdomain/ip/cidr/icp/keyword/app; optional port (1..65535) for network kinds.",
+				"description": "batch: [{kind, value, port?}]. kind ∈ root_domain/subdomain/ip/cidr/icp/keyword/app; optional port (1..65535) for network kinds.",
 				"items": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
-						"kind":  str("company / root_domain / subdomain / ip / cidr / icp / keyword / app"),
-						"value": str("company name or id / domain / IP / CIDR / ICP / keyword / Android package id"),
+						"kind":  str("root_domain / subdomain / ip / cidr / icp / keyword / app"),
+						"value": str("domain / IP / CIDR / ICP / keyword / Android package id"),
 						"port":  map[string]any{"type": "integer", "minimum": 1, "maximum": 65535, "description": "optional exact TCP port (1..65535) for host/IP/CIDR kinds"},
 					},
 				},
 			},
-			"kind":   str("[single] company / root_domain / subdomain / ip / cidr / icp / keyword / app"),
-			"value":  str("[single] company name or id / domain / IP / CIDR / ICP / keyword / Android package id"),
+			"kind":   str("[single] root_domain / subdomain / ip / cidr / icp / keyword / app"),
+			"value":  str("[single] domain / IP / CIDR / ICP / keyword / Android package id"),
 			"port":   map[string]any{"type": "integer", "minimum": 1, "maximum": 65535, "description": "[single] optional exact TCP port (1..65535) for host/IP/CIDR kinds"},
 			"reason": str("basis for adding (for audit); required"),
 		}),
@@ -711,7 +649,7 @@ func (t *ToolSet) addTaskScope() actool.CoreTool {
 				}
 				row := map[string]any{
 					"kind": ts.Kind, "domain": ts.Domain, "net": ts.Net, "value": ts.Value,
-					"company_id": ts.CompanyID, "source": ts.Source, "reason": ts.Reason, "expanded": ts.Expanded,
+					"source": ts.Source, "reason": ts.Reason, "expanded": ts.Expanded,
 				}
 				if ts.Port > 0 {
 					row["port"] = ts.Port
@@ -774,7 +712,7 @@ func (t *ToolSet) listAssets() actool.CoreTool {
 		"Query the asset library: search by DSL expression, or fetch directly by id/ids; supports pagination. Only returns assets inside the test scope of [this task and directly related tasks].\n"+
 			"DSL: field=value fuzzy (ILIKE) | field==value exact | field!=value exclusion | numeric fields support > >= < <= | a bare word = full-text fuzzy; combine with AND/OR (AND binds tighter), parentheses for grouping. The asset type uses the separate type parameter, not the DSL.\n"+
 			"When neither id nor ids is passed, dsl must be non-empty (no unconditional full-table queries).\n"+
-			"Available fields: domain (root/sub/service domain), root_domain, ip, url, page_title, icp, service_name, app_name, method (e.g. GET/POST), service_type (http|other), record_type (e.g. A/CNAME), technology (array, =fuzzy ==exact), port/status_code/company_id (integer).\n"+
+			"Available fields: domain (root/sub/service domain), root_domain, ip, url, page_title, icp, service_name, app_name, method (e.g. GET/POST), service_type (http|other), record_type (e.g. A/CNAME), technology (array, =fuzzy ==exact), port/status_code (integer).\n"+
 			"Examples: status_code>=400 AND technology=shiro ; (port==80 OR port==443) AND technology=nginx",
 		obj(map[string]any{
 			"dsl":    str(`DSL query expression (syntax/fields in the tool description). Must be non-empty when id/ids are not passed.`),
@@ -823,63 +761,6 @@ func (t *ToolSet) listAssets() actool.CoreTool {
 	)
 }
 
-// listCompanies lets an agent enumerate companies with their scope + asset count.
-func (t *ToolSet) listCompanies() actool.CoreTool {
-	return readTool(
-		"list_companies",
-		"List the [companies] in the asset library with their asset scopes (scope) and attributed asset counts. Used to see which companies exist and "+
-			"to get a company_id (used when insert_assets links an app, or when list_assets filters by company_id)."+
-			"The optional search fuzzy-filters by company name (case-insensitive); empty returns all.",
-		obj(map[string]any{
-			"search": str("fuzzy filter by company name (optional, case-insensitive); empty returns all"),
-		}),
-		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
-			if t.cs == nil {
-				return actool.Errorf("list_companies is not enabled: CompanyStore is not initialized"), nil
-			}
-			var a struct {
-				Search string `json:"search"`
-			}
-			_ = json.Unmarshal(in, &a)
-			cos, err := t.cs.ListCompanies()
-			if err != nil {
-				return actool.Errorf("failed to query companies: " + err.Error()), nil
-			}
-			q := strings.ToLower(strings.TrimSpace(a.Search))
-			type companyOut struct {
-				ID         int64    `json:"id"`
-				Name       string   `json:"name"`
-				AssetCount int      `json:"asset_count"`
-				Scope      []string `json:"scope"`
-			}
-			out := make([]companyOut, 0, len(cos))
-			for _, c := range cos {
-				if q != "" && !strings.Contains(strings.ToLower(c.Name), q) {
-					continue
-				}
-				scope := make([]string, 0, len(c.Scope))
-				for _, r := range c.Scope {
-					scope = append(scope, r.Raw)
-				}
-				out = append(out, companyOut{ID: c.ID, Name: c.Name, AssetCount: c.AssetCount, Scope: scope})
-			}
-			return jsonResult(map[string]any{"count": len(out), "companies": out})
-		},
-	)
-}
-
-// splitLines splits a multi-line string into non-empty trimmed lines.
-func splitLines(s string) []string {
-	var out []string
-	for line := range strings.SplitSeq(s, "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" {
-			out = append(out, line)
-		}
-	}
-	return out
-}
-
 // WorkerTools returns the tool set for a work agent.
 func (t *ToolSet) WorkerTools() []actool.CoreTool {
 	return []actool.CoreTool{
@@ -891,8 +772,6 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// coverage ledger (coverage-only: dropped when coverage_enabled=false).
 		t.recordCoverage(),
 		// asset management (handlers guard nil store internally).
-		// add_company_scope is not given to workers: defining a company's asset scope is
-		// the duty of planning/main-control/Auto; a worker only executes exploration.
 		t.insertAssets(), t.listAssets(),
 		// bbot output by path: in-scope assets via insert_assets, the rest as
 		// third_party_intel facts (never auto-scoped).
@@ -940,7 +819,7 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// The following tools are still [not given] to workers, reserved for
 		// planner/main (reading context, cross-work retrospection are planning duties; a
 		// worker only executes and writes back its single intent):
-		// list_facts / list_companies / list_worker_traces.
+		// list_facts / list_worker_traces.
 	}
 }
 
@@ -960,7 +839,7 @@ func (t *ToolSet) MainAgentTools() []actool.CoreTool {
 		// runtime, bounding the planner/workers' exploration.
 		t.setConstraints(),
 		// asset management (handlers guard nil store internally)
-		t.insertAssets(), t.addCompanyScope(), t.listAssets(),
+		t.insertAssets(), t.listAssets(),
 		t.addFinding(), t.recordFact(),
 		t.addTaskScope(),
 		// list_untested_assets: query untested assets in this task's scope on demand

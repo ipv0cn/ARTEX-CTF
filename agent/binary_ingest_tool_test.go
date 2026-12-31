@@ -869,7 +869,7 @@ func TestIngestBinarySurfaceToolRegistration(t *testing.T) {
 	if res, _ = ts.ingestBinarySurface().Call(context.Background(), in, nil); !strings.Contains(res.Flatten(), "is not enabled") {
 		t.Errorf("without assets: %s", res.Flatten())
 	}
-	ts.SetAssetStore(&db.AssetStore{}, nil)
+	ts.SetAssetStore(&db.AssetStore{})
 	if res, _ = ts.ingestBinarySurface().Call(context.Background(), in, nil); !strings.Contains(res.Flatten(), "requires a task context") {
 		t.Errorf("without a task id: %s", res.Flatten())
 	}

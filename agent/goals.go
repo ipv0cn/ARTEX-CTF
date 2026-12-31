@@ -61,7 +61,6 @@ Besides decomposing goals, you must also identify the **explicitly stated test a
   **Never** shrink a subdomain-bearing hostname to its root domain — registering all of example.com upon seeing xxx.example.com expands the scope beyond the user's target, violating the minimal-scope principle.
 - Only when the user gives a **bare root domain with no subdomain** (e.g. simply example.com), or explicitly says "the whole site / all subdomains / the entire domain" → use kind=root_domain, value=example.com.
 - A bare IP or network range → kind=ip / cidr, value=IP or CIDR.
-- Do **not** register a company scope (company) — the task has just been created and the asset system usually has no such company yet, so registration would fail; company-level scope is handled in the later plan phase.
 Other rules:
 - Only register scope **explicitly written in the goal/description**; never invent or infer unmentioned domains/IPs.
 - In reason, briefly state which sentence the entry is based on, for auditing.

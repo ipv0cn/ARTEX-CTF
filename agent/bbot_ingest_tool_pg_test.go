@@ -41,7 +41,7 @@ func TestIngestBbotScopeSplit(t *testing.T) {
 	store := d.Exploration(task.ExplorationID)
 	tsx := NewToolSet(store, "worker-1")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(d.Assets(), d.Companies())
+	tsx.SetAssetStore(d.Assets())
 
 	// The file is read through the run's working directory under the data directory.
 	base := t.TempDir()

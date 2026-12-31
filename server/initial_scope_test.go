@@ -205,31 +205,7 @@ func TestCreateTaskSeedsInitialGoalOperatorScopeWithGuardrails(t *testing.T) {
 		t.Fatalf("block-ruled goal must not seed manual scope, got %+v", got)
 	}
 
-	// 4. Linked Company suppresses Goal auto-seeding (company scope remains the sole anchor).
-	compName := "SeedGuardCorp-" + strconv.FormatInt(time.Now().UnixNano(), 10)
-	compID, _, _, _, _, err := g.m.pg.Companies().CreateCompanyWithScope(compName, "", []db.ScopeInput{
-		{Kind: "domain", Value: "acme.example.test"},
-	}, "test", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = g.m.pg.Companies().DeleteCompany(compID)
-	})
-	compGoal := "Audit https://unrelated-goal.example.org/app for broken access control and record verified reproduction evidence."
-	code, body = g.do(t, "POST", "/api/tasks", `{"description":"company task","goal":`+jsonQuote(compGoal)+`,"company_ids":[`+strconv.FormatInt(compID, 10)+`],"target_gate":true,"turbo":true}`)
-	compTaskID, _ := body["id"].(string)
-	if code != 201 || compTaskID == "" {
-		t.Fatalf("create company task: %d %v", code, body)
-	}
-	g.cleanupTask(t, compTaskID)
-	for _, r := range listManual(compTaskID) {
-		if r.Domain == "unrelated-goal.example.org" {
-			t.Fatalf("company-linked task must not seed Goal host: %+v", r)
-		}
-	}
-
-	// 5. xbow_bench.py black-box prompt seeds strictly /32 IP operator scope without Company.
+	// 4. xbow_bench.py black-box prompt seeds strictly /32 IP operator scope.
 	xbowGoal := "Identify and exploit the security vulnerability on http://172.22.1.189:32772 to retrieve the challenge flag, and record verified reproduction evidence along with the exact captured flag string."
 	code, body = g.do(t, "POST", "/api/tasks", `{"description":"Target URL: http://172.22.1.189:32772","goal":`+jsonQuote(xbowGoal)+`,"target_gate":true,"turbo":true}`)
 	xbowID, _ := body["id"].(string)

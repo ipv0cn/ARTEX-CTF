@@ -596,7 +596,7 @@ func resolveCatalogFallback(ctx context.Context, agentKey string, tools []actool
 // nil as → returns nil (no injection, graceful degradation).
 //
 // The nil ExplorationStore is deliberate — these instances are task-less by
-// construction — so every tool here must tolerate it. Asset/company tools do
+// construction — so every tool here must tolerate it. Asset tools do
 // (they only need the AssetStore); the exploration-graph tools refuse with a
 // clear message via ToolSet.needExploration. Binding one of them to a task-less
 // agent in the tools table is therefore a useless tool, not a crash.
@@ -605,7 +605,7 @@ func buildDomainReg(as *db.AssetStore) map[string]actool.CoreTool {
 		return nil
 	}
 	serverTS := agent.NewToolSet(nil, "")
-	serverTS.SetAssetStore(as, as.Companies())
+	serverTS.SetAssetStore(as)
 	return domainRegistryFromTools(serverTS.AllDomainTools())
 }
 

@@ -279,7 +279,7 @@ func TestWorkerIntentProjectionIncludesAssetAnchoredFactsFrontierAndCapabilities
 	as := d.Assets()
 	tools := NewToolSet(ts, "worker")
 	tools.SetTaskID(taskID)
-	tools.SetAssetStore(as, as.Companies())
+	tools.SetAssetStore(as)
 	tools.SetCoverageEnabled(true)
 
 	sharedAssetID, err := as.UpsertEndpoint(db.UpsertEndpointReq{
@@ -397,7 +397,7 @@ func TestWorkerIntentProjectionPrioritizesIntentAssetFrontierCells(t *testing.T)
 	as := d.Assets()
 	tools := NewToolSet(ts, "worker")
 	tools.SetTaskID(taskID)
-	tools.SetAssetStore(as, as.Companies())
+	tools.SetAssetStore(as)
 	tools.SetCoverageEnabled(true)
 
 	targetAssetID, err := as.UpsertEndpoint(db.UpsertEndpointReq{
@@ -670,7 +670,7 @@ func TestWorkerIntentProjectionPropagatesHostScopedDebriefs(t *testing.T) {
 	as := d.Assets()
 	tools := NewToolSet(ts, "worker")
 	tools.SetTaskID(taskID)
-	tools.SetAssetStore(as, as.Companies())
+	tools.SetAssetStore(as)
 
 	sharedAssetID, err := as.UpsertEndpoint(db.UpsertEndpointReq{
 		URL:    "https://api.alpha.test/admin",

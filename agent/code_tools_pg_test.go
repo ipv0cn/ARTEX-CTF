@@ -27,7 +27,7 @@ func TestCodeToolsPG(t *testing.T) {
 	f.ts = NewToolSet(store, "worker-1")
 	f.ts.SetTaskID(task.ID)
 	f.ts.SetWorkBase(f.base)
-	f.ts.SetAssetStore(d.Assets(), d.Companies())
+	f.ts.SetAssetStore(d.Assets())
 	f.write(codeRepo())
 	facts := func() (out []string) {
 		t.Helper()

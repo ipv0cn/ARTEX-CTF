@@ -19,8 +19,7 @@ import (
 )
 
 func TestRuntimeScriptTargetsThroughCustomHandlers(t *testing.T) {
-	f := newCompanyEgressFixture(t)
-	disableRuntimeGlobalRules(t, f.pg)
+	f := newTaskScopeFixture(t)
 
 	task, err := f.m.CreateTask("script literals", "owned fixture", nil, 0, 0)
 	if err != nil {
@@ -64,36 +63,6 @@ func TestRuntimeScriptTargetsThroughCustomHandlers(t *testing.T) {
 	}
 }
 
-func TestRuntimeScriptDefaultBlockRulesKeepApproval(t *testing.T) {
-	f := newCompanyEgressFixture(t)
-	rules, err := f.pg.ListAssetInterceptRules()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var enabled int
-	for _, rule := range rules {
-		if rule.Enabled {
-			enabled++
-		}
-	}
-	if enabled < 4 {
-		t.Fatalf("missing seeded block rules: %d", enabled)
-	}
-	on := true
-	task, err := f.pg.CreateTaskWithOptions("default runtime policy", "test", db.TaskCreateOptions{TargetGate: &on})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = f.pg.DeleteTask(task.ID) })
-	gate := intercept.New(f.pg)
-	scope := intercept.TargetScope{TaskID: strconv.FormatInt(task.ID, 10), Enabled: func() bool { return true }, Interceptor: gate}
-	ctx := intercept.WithRuntimeEgress(intercept.WithTargetScope(t.Context(), scope))
-	requests, res := gate.CheckTargets(ctx, scope, "Bash", []byte(`{"command":"printf 'https://nonexistent.invalid/path'"}`))
-	if res.Code != "" || len(requests) != 1 || requests[0].Reason != "no_pin" {
-		t.Fatalf("default rules lost classic approval: %+v %+v", requests, res)
-	}
-}
-
 func TestRuntimeScriptSkipStillRequiresApprovedProxyScope(t *testing.T) {
 	f, ctx, scope, _ := newRuntimeScriptFixture(t)
 	tid, _ := strconv.ParseInt(scope.TaskID, 10, 64)
@@ -121,31 +90,9 @@ func TestRuntimeScriptSkipStillRequiresApprovedProxyScope(t *testing.T) {
 	}
 }
 
-func disableRuntimeGlobalRules(t *testing.T, pg *db.DB) {
+func newRuntimeScriptFixture(t *testing.T) (*taskScopeFixture, context.Context, intercept.TargetScope, *stubSandboxClient) {
 	t.Helper()
-	// The manager seeds global deny rules. Exercise the block-free policy path,
-	// restoring those fixture rules after this test.
-	rules, err := pg.ListAssetInterceptRules()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, rule := range rules {
-		if !rule.Enabled {
-			continue
-		}
-		id := rule.ID
-		if _, err := pg.Exec(`UPDATE asset_intercept_rules SET enabled=false WHERE id=$1`, id); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _, _ = pg.Exec(`UPDATE asset_intercept_rules SET enabled=true WHERE id=$1`, id) })
-	}
-
-}
-
-func newRuntimeScriptFixture(t *testing.T) (*companyEgressFixture, context.Context, intercept.TargetScope, *stubSandboxClient) {
-	t.Helper()
-	f := newCompanyEgressFixture(t)
-	disableRuntimeGlobalRules(t, f.pg)
+	f := newTaskScopeFixture(t)
 	on := true
 	task, err := f.pg.CreateTaskWithOptions("runtime target gates", "test", db.TaskCreateOptions{TargetGate: &on})
 	if err != nil {

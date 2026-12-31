@@ -7,14 +7,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/sandbox"
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -224,68 +221,6 @@ func TestSandboxSharedBrowserBlocksNonScopeNavigation(t *testing.T) {
 	}
 	if called != 2 {
 		t.Fatalf("expected 2 allowed navigations, got %d", called)
-	}
-}
-
-// TestTaskSandboxRunInfoIncludesCompanyScope verifies that task_scope.kind='company'
-// rows expand the operator-approved company_scope domains/CIDRs into the task's
-// sandbox egress allowlist, and that attributed company assets do not: the agent
-// can write assets, so an asset host needs its own company or task scope rule.
-func TestTaskSandboxRunInfoIncludesCompanyScope(t *testing.T) {
-	dsn := strings.TrimSpace(os.Getenv("ARTEX_PG_DSN"))
-	if dsn == "" {
-		t.Skip("ARTEX_PG_DSN not set")
-	}
-	pg, err := db.Open(dsn)
-	if err != nil {
-		db.SkipPGUnavailable(t, err)
-	}
-	t.Cleanup(func() { _ = pg.Close() })
-
-	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
-	scopeDom := "corp-" + suffix + ".example.com"
-	rootDom := "extra-" + suffix + ".example.com"
-	subDom := "api." + rootDom
-	compID, _, _, _, _, err := pg.Companies().CreateCompanyWithScope(
-		"Sandbox Co "+suffix,
-		"",
-		[]db.ScopeInput{
-			{Kind: "domain", Value: scopeDom},
-			{Kind: "cidr", Value: "198.51.100.0/24"},
-		},
-		"test",
-		true,
-	)
-	if err != nil {
-		t.Fatalf("CreateCompanyWithScope: %v", err)
-	}
-	if _, err := pg.Exec(`INSERT INTO assets(type, domain, root_domain, ip, company_id, last_seen) VALUES ('subdomain', $1, $2, '203.0.113.42', $3, now())`, subDom, rootDom, compID); err != nil {
-		t.Fatalf("insert company asset: %v", err)
-	}
-
-	task, err := pg.CreateTaskWithOptions("company scoped sandbox task", "goal", db.TaskCreateOptions{
-		CompanyIDs: []int64{compID},
-	})
-	if err != nil {
-		t.Fatalf("CreateTaskWithOptions: %v", err)
-	}
-
-	info := taskSandboxRunInfo(pg, t.TempDir(), strconv.FormatInt(task.ID, 10))
-	domJoined := strings.Join(info.ScopeDomains, ",")
-	cidrJoined := strings.Join(info.ScopeCIDRs, ",")
-	if !strings.Contains(domJoined, scopeDom) {
-		t.Fatalf("expected company domain %q in ScopeDomains=%v", scopeDom, info.ScopeDomains)
-	}
-	if !strings.Contains(cidrJoined, "198.51.100.0/24") {
-		t.Fatalf("expected company CIDR %q in ScopeCIDRs=%v", "198.51.100.0/24", info.ScopeCIDRs)
-	}
-	for _, asset := range []string{subDom, rootDom} {
-		if strings.Contains(domJoined, asset) {
-			t.Fatalf("attributed asset domain %q reached ScopeDomains=%v", asset, info.ScopeDomains)
-		}
-	}
-	if strings.Contains(cidrJoined, "203.0.113.42") {
-		t.Fatalf("attributed asset IP reached ScopeCIDRs=%v", info.ScopeCIDRs)
 	}
 }
 

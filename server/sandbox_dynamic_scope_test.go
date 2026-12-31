@@ -26,7 +26,6 @@ type fakeScopeRow struct {
 	domain             string
 	netStr             string
 	value              string
-	companyID          int64
 	port               int64
 	expanded           bool
 	approvedByOperator bool
@@ -92,13 +91,12 @@ func (c *fakeScopeConn) QueryContext(_ context.Context, query string, args []dri
 					r.domain,
 					r.netStr,
 					r.value,
-					r.companyID,
 					r.port,
 				})
 			}
 		}
 		return &fakeScopeRows{
-			cols: []string{"kind", "domain", "net", "value", "company_id", "port"},
+			cols: []string{"kind", "domain", "net", "value", "port"},
 			data: out,
 		}, nil
 	}

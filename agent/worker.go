@@ -812,7 +812,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	coverageEnabled := coverageOn(as, taskID)
 	tsx.SetCoverageEnabled(coverageEnabled)
 	if as != nil {
-		tsx.SetAssetStore(as, as.Companies())
+		tsx.SetAssetStore(as)
 	}
 	tsx.SetWorkBase(w.workDir)  // ingest_bbot reads its file under the same base as the file tools below
 	tsx.SetOwnerNode(intent.ID) // assets this worker discovers anchor to its intent → visible to the task

@@ -120,7 +120,7 @@ func (m *MainAgent) Chat(ctx context.Context, taskID int64, mainSeg int, as *db.
 		tsx.SetTaskTrafficChecker(c.TrafficExistsForTask)
 	}
 	if as != nil {
-		tsx.SetAssetStore(as, as.Companies())
+		tsx.SetAssetStore(as)
 	}
 	tsx.SetTaskID(taskID)
 	tsx.SetCoverageEnabled(coverageOn(as, taskID))

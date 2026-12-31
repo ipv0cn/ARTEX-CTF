@@ -221,7 +221,7 @@ func TestInsertAssetsSeedsCoverageFrontier(t *testing.T) {
 	}
 	tools := NewToolSet(d.Exploration(task.ExplorationID), "worker-1")
 	tools.SetTaskID(task.ID)
-	tools.SetAssetStore(as, as.Companies())
+	tools.SetAssetStore(as)
 	tools.SetCoverageEnabled(true)
 
 	// Insert: (1) an in-scope URL with uppercase host and embedded credentials,

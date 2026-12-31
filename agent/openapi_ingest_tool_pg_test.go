@@ -25,7 +25,7 @@ func TestIngestOpenAPISurfacePG(t *testing.T) {
 	}
 	ts := NewToolSet(d.Exploration(task.ExplorationID), "worker-1")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(as, d.Companies())
+	ts.SetAssetStore(as)
 	dir := t.TempDir()
 	write := func(doc string) {
 		if err := os.WriteFile(filepath.Join(dir, "api.yaml"), []byte(doc), 0o600); err != nil {

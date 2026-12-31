@@ -1167,9 +1167,7 @@ func TestBrowserPolicyDBReadsHonorCancellationAndUnblockProxyClose(t *testing.T)
 	}{
 		{name: "gateway_profiles", taskID: "42", blockMark: "FROM llm_profiles"},
 		{name: "task_scope", taskID: "42", blockMark: "FROM task_scope "},
-		{name: "task_scope_egress", taskID: "42", blockMark: "FROM task_scope_egress"},
 		{name: "task_intercept_rules", taskID: "42", blockMark: "FROM task_intercept_rules"},
-		{name: "asset_intercept_rules", taskID: "42", blockMark: "FROM asset_intercept_rules"},
 		{name: "retest_lookup", taskID: "retest-9", blockMark: "FROM finding_retests"},
 		{name: "retest_finding", taskID: "retest-9", blockMark: "FROM findings f"},
 		{name: "retest_conversation", taskID: "retest-9", blockMark: "FROM conversations"},
@@ -1224,8 +1222,8 @@ func TestBrowserPolicyDBReadsHonorCancellationAndUnblockProxyClose(t *testing.T)
 					}, nil
 				case strings.Contains(query, "FROM task_scope "):
 					return &fakePolicySQLRows{
-						cols: []string{"kind", "domain", "net", "value", "company_id", "port"},
-						rows: [][]driver.Value{{"company", "", "", "", int64(5), int64(0)}},
+						cols: []string{"kind", "domain", "net", "value", "port"},
+						rows: [][]driver.Value{{"domain", "allowed.example", "", "", int64(0)}},
 					}, nil
 				default:
 					return &fakePolicySQLRows{}, nil
@@ -1417,17 +1415,14 @@ func TestBrowserProxyTargetGateDBOpsHonorCancellationAndUnblockClose(t *testing.
 		taskID         string
 		turbo          bool
 		grantDomain    bool
-		grantCompany   bool
 		blockMark      string
 		blockNth       int // 1-based; 0 means 1
 		blockOnBeginTx bool
 	}{
-		{name: "block_rules_global", taskID: "42", blockMark: "FROM asset_intercept_rules"},
 		{name: "block_rules_task", taskID: "42", blockMark: "FROM task_intercept_rules"},
 		{name: "exemptions", taskID: "42", blockMark: "FROM settings WHERE key=$1"},
 		{name: "derived_exemptions_profiles", taskID: "42", blockMark: "FROM llm_profiles", blockNth: 2},
 		{name: "egress_grants_task_scope", taskID: "42", blockMark: "FROM task_scope "},
-		{name: "egress_grants_company_egress", taskID: "42", grantCompany: true, blockMark: "FROM task_scope_egress"},
 		{name: "scope_pins", taskID: "42", blockMark: "FROM target_pins"},
 		{name: "log_decision_first_use", taskID: "42", grantDomain: true, blockMark: "INSERT INTO intercept_pending"},
 		{name: "open_target_request", taskID: "42", blockMark: "ON CONFLICT (COALESCE(task_id"},
@@ -1509,13 +1504,8 @@ func TestBrowserProxyTargetGateDBOpsHonorCancellationAndUnblockClose(t *testing.
 						}, nil
 					case strings.Contains(query, "FROM task_scope ") && tc.grantDomain:
 						return &fakePolicySQLRows{
-							cols: []string{"kind", "domain", "net", "value", "company_id", "port"},
-							rows: [][]driver.Value{{"domain", "allowed.example", "", "", int64(0), int64(0)}},
-						}, nil
-					case strings.Contains(query, "FROM task_scope ") && tc.grantCompany:
-						return &fakePolicySQLRows{
-							cols: []string{"kind", "domain", "net", "value", "company_id", "port"},
-							rows: [][]driver.Value{{"company", "", "", "", int64(5), int64(0)}},
+							cols: []string{"kind", "domain", "net", "value", "port"},
+							rows: [][]driver.Value{{"domain", "allowed.example", "", "", int64(0)}},
 						}, nil
 					case strings.Contains(query, "ON CONFLICT (COALESCE(task_id"):
 						return &fakePolicySQLRows{

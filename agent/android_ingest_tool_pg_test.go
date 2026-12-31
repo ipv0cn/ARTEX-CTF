@@ -80,7 +80,7 @@ func TestIngestAndroidSurfacePG(t *testing.T) {
 	store := d.Exploration(task.ExplorationID)
 	tsx := NewToolSet(store, "worker-1")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(as, d.Companies())
+	tsx.SetAssetStore(as)
 
 	dir := t.TempDir()
 	surfacePath := filepath.Join(dir, "android_surface.json")
@@ -268,7 +268,7 @@ func TestIngestAndroidSurfacePG(t *testing.T) {
 	t.Cleanup(func() { _ = d.DeleteTask(task2.ID) })
 	ts2 := NewToolSet(d.Exploration(task2.ExplorationID), "worker-2")
 	ts2.SetTaskID(task2.ID)
-	ts2.SetAssetStore(d.Assets(), d.Companies())
+	ts2.SetAssetStore(d.Assets())
 	out2, res := call(ts2, "android_surface.json")
 	if res.IsError {
 		t.Fatalf("unscoped ingestion failed: %s", res.Flatten())
@@ -362,7 +362,7 @@ func TestIngestAndroidSurfaceReconcilesLegacyPriorPG(t *testing.T) {
 	}
 	tsx := NewToolSet(store, "worker-2")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(as, d.Companies())
+	tsx.SetAssetStore(as)
 
 	call := func() (map[string]any, actool.Result) {
 		t.Helper()
@@ -436,7 +436,7 @@ SELECT $1, 'prefill:' || g, 'prefill', '', 'v', false, 'untested' FROM generate_
 	store := d.Exploration(task.ExplorationID)
 	tsx := NewToolSet(store, "worker-1")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(as, d.Companies())
+	tsx.SetAssetStore(as)
 	dir := t.TempDir()
 	raw, _ := json.Marshal(androidTestSurface())
 	if err := os.WriteFile(filepath.Join(dir, "android_surface.json"), raw, 0o600); err != nil {
@@ -519,7 +519,7 @@ func TestIngestAndroidSurfaceSkipsUnlistedThirdPartySDKURLPG(t *testing.T) {
 	}
 	tsx := NewToolSet(d.Exploration(task.ExplorationID), "worker-1")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(as, d.Companies())
+	tsx.SetAssetStore(as)
 	in, _ := json.Marshal(map[string]string{"path": "android_surface.json"})
 	res, err := tsx.ingestAndroidSurface().Call(context.Background(), in, &actool.ToolContext{WorkingDir: dir})
 	if err != nil {
@@ -578,7 +578,7 @@ func TestIngestAndroidSurfaceIPLiteralEndpointReceivesAPICellsPG(t *testing.T) {
 	}
 	tsx := NewToolSet(d.Exploration(task.ExplorationID), "worker-1")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(as, d.Companies())
+	tsx.SetAssetStore(as)
 	in, _ := json.Marshal(map[string]string{"path": "android_surface.json"})
 	res, err := tsx.ingestAndroidSurface().Call(context.Background(), in, &actool.ToolContext{WorkingDir: dir})
 	if err != nil {
@@ -675,7 +675,7 @@ func TestIngestAndroidSurfaceEndpointTruncationAndOversizedPersistOmissionPG(t *
 	}
 	tsx := NewToolSet(d.Exploration(task.ExplorationID), "worker-1")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(as, d.Companies())
+	tsx.SetAssetStore(as)
 	call := func() (map[string]any, actool.Result) {
 		t.Helper()
 		in, _ := json.Marshal(map[string]string{"path": "android_surface.json"})
@@ -766,7 +766,7 @@ func TestIngestAndroidSurfaceReconcilesEndpointsOnPriorMatchingHashPG(t *testing
 	}
 	tsx := NewToolSet(store, "worker-2")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(as, d.Companies())
+	tsx.SetAssetStore(as)
 	call := func() (map[string]any, actool.Result) {
 		t.Helper()
 		in, _ := json.Marshal(map[string]string{"path": "android_surface.json"})

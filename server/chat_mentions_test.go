@@ -52,11 +52,7 @@ func TestChatMentionPagination(t *testing.T) {
 		}
 		t.Cleanup(func() { _, _ = pg.DeleteFinding(id) })
 	}
-	var companyID, assetID int64
-	if err := pg.QueryRow(`INSERT INTO companies(name,nkey) VALUES($1,$1) RETURNING id`, query).Scan(&companyID); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = pg.Exec(`DELETE FROM companies WHERE id=$1`, companyID) })
+	var assetID int64
 	if err := pg.QueryRow(`INSERT INTO assets(type,app_name,bundle_id) VALUES('app',$1,$1) RETURNING id`, query).Scan(&assetID); err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +90,7 @@ func TestChatMentionPagination(t *testing.T) {
 			break
 		}
 	}
-	if len(seen) != 45 {
+	if len(seen) != 44 {
 		t.Fatalf("lost records: %d", len(seen))
 	}
 	page, err := pg.SearchChatMentionsPage(t.Context(), "finding", fmt.Sprint(fid), "")
@@ -227,21 +223,13 @@ func TestChatMentionBoundedJSON(t *testing.T) {
 func TestChatMentionCatalogAndContext(t *testing.T) {
 	s, fid := newRetestServer(t)
 	pg := s.m.pg
-	var cid int64
-	if err := pg.QueryRow(`INSERT INTO companies(name,nkey) VALUES('mention test company','mention-test-company') RETURNING id`).Scan(&cid); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = pg.Exec(`DELETE FROM companies WHERE id=$1`, cid) })
-	if _, err := pg.Exec(`INSERT INTO company_scope(company_id,kind,domain,raw) VALUES($1,'domain','mention.example','mention.example')`, cid); err != nil {
-		t.Fatal(err)
-	}
 	var refs strings.Builder
-	fmt.Fprintf(&refs, "Analyze @[finding#%d client-forged title] @[company#%d company] ", fid, cid)
+	fmt.Fprintf(&refs, "Analyze @[finding#%d client-forged title] ", fid)
 	for _, kind := range []string{"root_domain", "subdomain", "ip", "app", "service", "endpoint"} {
 		var id int64
-		if err := pg.QueryRow(`INSERT INTO assets(type,company_id,domain,ip,app_name,url,method,extra)
-          VALUES($1,$2,$3,'192.0.2.81','mention test app',$4,'GET','{"note":"parameters and extra info"}') RETURNING id`,
-			kind, cid, kind+".mention.example", "https://"+kind+".mention.example/path").Scan(&id); err != nil {
+		if err := pg.QueryRow(`INSERT INTO assets(type,domain,ip,app_name,url,method,extra)
+          VALUES($1,$2,'192.0.2.81','mention test app',$3,'GET','{"note":"parameters and extra info"}') RETURNING id`,
+			kind, kind+".mention.example", "https://"+kind+".mention.example/path").Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _, _ = pg.Exec(`DELETE FROM assets WHERE id=$1`, id) })
@@ -272,7 +260,7 @@ func TestChatMentionCatalogAndContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"full report content", "latest summary", "original proof", "mention.example", "mention test company", "parameters and extra info"} {
+	for _, want := range []string{"full report content", "latest summary", "original proof", "parameters and extra info"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("context missing %s", want)
 		}
@@ -280,7 +268,7 @@ func TestChatMentionCatalogAndContext(t *testing.T) {
 	if _, err := composeChatMentionMessage(pg, "@[finding#9223372036854775807]"); err == nil {
 		t.Fatal("accepted missing record")
 	}
-	for _, kind := range []string{"finding", "company", "asset", ""} {
+	for _, kind := range []string{"finding", "asset", ""} {
 		r := httptest.NewRequest("GET", "/api/chat/mentions?kind="+kind+"&q="+url.QueryEscape("mention"), nil)
 		w := httptest.NewRecorder()
 		s.searchChatMentions(w, r)
@@ -296,7 +284,7 @@ func TestChatMentionCatalogAndContext(t *testing.T) {
 		}
 	}
 	// Wildcards are literal input; no whole-table match for a '%' query.
-	items, err := pg.SearchChatMentions(t.Context(), "company", "%")
+	items, err := pg.SearchChatMentions(t.Context(), "asset", "%")
 	if err != nil || len(items) != 0 {
 		t.Fatalf("literal wildcard: %+v %v", items, err)
 	}

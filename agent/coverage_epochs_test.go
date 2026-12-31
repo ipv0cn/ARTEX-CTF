@@ -115,7 +115,7 @@ func TestNewRoutesDoNotHoldThePlannerForEverPG(t *testing.T) {
 	d, task, s, _ := gateTask(t, "gate-epochs.test", 1)
 	tools := NewToolSet(s, "worker-1")
 	tools.SetTaskID(task.ID)
-	tools.SetAssetStore(d.Assets(), d.Assets().Companies())
+	tools.SetAssetStore(d.Assets())
 	p := &Planner{}
 	for i := 1; i <= frontierGateMaxRouteEpochs+1; i++ {
 		veto, stalled := p.evaluateFrontierCompletenessGate(t.Context(), task.ID, d.Assets(), s, map[string]any{}, nil, nil, nil)

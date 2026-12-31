@@ -39,7 +39,7 @@ func TestProveGoalFindingProofGatePG(t *testing.T) {
 	// Planner toolset has both report_finding and prove_goal in PlannerTools().
 	planner := NewToolSet(store, "planner")
 	planner.SetTaskID(task.ID)
-	planner.SetAssetStore(d.Assets(), d.Companies())
+	planner.SetAssetStore(d.Assets())
 
 	// 1. Planner reports a finding without traffic: saved & visible, but cannot close goalHTTP.
 	repIn, _ := json.Marshal(map[string]any{
@@ -172,7 +172,7 @@ func TestProveGoalBaselineTrafficDoesNotProvePG(t *testing.T) {
 
 	planner := NewToolSet(store, "planner")
 	planner.SetTaskID(task.ID)
-	planner.SetAssetStore(d.Assets(), d.Companies())
+	planner.SetAssetStore(d.Assets())
 	planner.SetTrafficProofChecker(func(_ context.Context, tid string) (bool, error) {
 		return tid == "ex-role-baseline" || tid == "ex-role-supporting", nil
 	})
@@ -260,7 +260,7 @@ func TestScopeExpansionClassificationPG(t *testing.T) {
 	store := d.Exploration(task.ExplorationID)
 	tsx := NewToolSet(store, "planner")
 	tsx.SetTaskID(task.ID)
-	tsx.SetAssetStore(d.Assets(), d.Companies())
+	tsx.SetAssetStore(d.Assets())
 
 	callScope := func(kind, value, reason string) map[string]any {
 		t.Helper()
@@ -353,7 +353,7 @@ func TestProveGoalEvidenceVersionFencePG(t *testing.T) {
 
 	planner := NewToolSet(store, "planner")
 	planner.SetTaskID(task.ID)
-	planner.SetAssetStore(d.Assets(), d.Companies())
+	planner.SetAssetStore(d.Assets())
 
 	repIn, _ := json.Marshal(map[string]any{
 		"vulnclass": "auth_bypass",

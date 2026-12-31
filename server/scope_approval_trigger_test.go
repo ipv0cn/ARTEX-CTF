@@ -48,10 +48,9 @@ func TestScopeApprovalIgnoresUnrequestedRow(t *testing.T) {
 	}
 }
 
-// The trigger names an address for an IP row and a company id for a company row.
+// The trigger names an address for an IP row and the value for a value row.
 func TestScopeApprovalTargetLabel(t *testing.T) {
 	t.Parallel()
-	id := int64(42)
 	cases := []struct {
 		name string
 		ts   db.TaskScope
@@ -60,7 +59,6 @@ func TestScopeApprovalTargetLabel(t *testing.T) {
 		{"subdomain", db.TaskScope{Kind: "subdomain", Domain: "api.example.test"}, "api.example.test"},
 		{"ip", db.TaskScope{Kind: "ip", Net: "203.0.113.9/32"}, "203.0.113.9/32"},
 		{"keyword", db.TaskScope{Kind: "keyword", Value: "acme"}, "acme"},
-		{"company", db.TaskScope{Kind: "company", CompanyID: &id}, "company #42"},
 		{"fallback", db.TaskScope{Kind: "app"}, "app"},
 	}
 	for _, c := range cases {

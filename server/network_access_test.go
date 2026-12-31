@@ -16,7 +16,7 @@ import (
 )
 
 func TestNetworkAccessOperatorApprovalAndRevocation(t *testing.T) {
-	f := newCompanyEgressFixture(t)
+	f := newTaskScopeFixture(t)
 	task, err := f.m.CreateTask("network intent", "owned fixture", nil, 0, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -30,7 +30,7 @@ func TestNetworkAccessOperatorApprovalAndRevocation(t *testing.T) {
 	ctx := agent.WithSandboxRunInfo(t.Context(), taskSandboxRunInfo(f.pg, t.TempDir(), task.ID))
 	ts := agent.NewToolSet(nil, "worker")
 	ts.SetTaskID(tid)
-	ts.SetAssetStore(f.as, f.pg.Companies())
+	ts.SetAssetStore(f.as)
 	var tool actool.CoreTool
 	for _, candidate := range ts.WorkerTools() {
 		if candidate.Name() == "network_access" {

@@ -195,7 +195,7 @@ func TestRecordCoverageToolWritesEntry(t *testing.T) {
 	t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
 	ts := NewToolSet(d.Exploration(task.ExplorationID), "worker-1")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	if s := ts.coverageLedgerBlock(false, newDataEnvelope()); s != "" {
 		t.Fatalf("planner line before any entry: %q", s)
 	}
@@ -218,7 +218,7 @@ func TestRecordCoverageCanceledWithoutDiscoveryPG(t *testing.T) {
 	t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
 	ts := NewToolSet(d.Exploration(task.ExplorationID), "worker")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	res, err := ts.recordCoverage().Call(ctx, json.RawMessage(`{"surface":"/fixture","risk_area":"example","outcome":"needs_follow_up"}`), nil)
@@ -289,7 +289,7 @@ func TestRecordCoverageChecksCitedTrafficIDs(t *testing.T) {
 	t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
 	ts := NewToolSet(d.Exploration(task.ExplorationID), "worker-1")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	checkCalls := map[string]int{}
 	ts.SetTrafficProofChecker(func(_ context.Context, id string) (bool, error) {
 		checkCalls[id]++
@@ -367,7 +367,7 @@ func TestRecordCoverageEnforcesTrafficTaskOwnershipPG(t *testing.T) {
 	ev := evidence.New(d, tr, t.TempDir())
 	ts := NewToolSet(d.Exploration(taskA.ExplorationID), "worker-1")
 	ts.SetTaskID(taskA.ID)
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	ts.SetFindingRecorder(ev)
 	ts.SetTrafficProofChecker(ev.TrafficExists)
 	ts.SetTaskTrafficChecker(ev.TrafficExistsForTask)
@@ -428,7 +428,7 @@ func TestRecordCoverageValidatesAutoSummaryGeneratedEvidencePG(t *testing.T) {
 	exp := d.Exploration(task.ExplorationID)
 	ts := NewToolSet(exp, "worker-1")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 
 	const (
 		missingID = "1700000009-9999"
@@ -518,7 +518,7 @@ func TestRecordCoverageConfigReadFailurePG(t *testing.T) {
 	defer d.DeleteTask(task.ID)
 	ts := NewToolSet(d.Exploration(task.ExplorationID), "worker")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	// Hide the profile columns on this connection, leaving task locking and writes intact.
 	d.SetMaxOpenConns(1)
 	if _, err := d.Exec(`CREATE TEMP VIEW tasks AS SELECT id, task_mode FROM tasks`); err != nil {
@@ -555,7 +555,7 @@ func TestRecordCoverageConfigDeadlinePG(t *testing.T) {
 	defer d.DeleteTask(task.ID)
 	ts := NewToolSet(d.Exploration(task.ExplorationID), "worker")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	d.SetMaxOpenConns(1)
 	conn, err := d.Conn(t.Context())
 	if err != nil {
@@ -590,7 +590,7 @@ func TestRecordCoverageDiscoverySurfacePG(t *testing.T) {
 			t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
 			ts := NewToolSet(d.Exploration(task.ExplorationID), "worker")
 			ts.SetTaskID(task.ID)
-			ts.SetAssetStore(d.Assets(), d.Companies())
+			ts.SetAssetStore(d.Assets())
 			const input = `{
 				"surface":" GET\t https://app.example.test/Items  ", "risk_area":"route_discovery",
 				"outcome":"no_issue_found", "discovery_artifact":{
@@ -648,7 +648,7 @@ func TestRecordCoverageOverlongDiscoveryMakesNoWritesPG(t *testing.T) {
 	exp := d.Exploration(task.ExplorationID)
 	ts := NewToolSet(exp, "worker-1")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	before, err := exp.ListByKind(db.KindFact, 500)
 	if err != nil {
 		t.Fatal(err)
@@ -729,7 +729,7 @@ func TestRecordCoverageNULDiscoveryMakesNoWritesPG(t *testing.T) {
 	exp := d.Exploration(task.ExplorationID)
 	ts := NewToolSet(exp, "worker-1")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	before, err := exp.ListByKind(db.KindFact, 500)
 	if err != nil {
 		t.Fatal(err)

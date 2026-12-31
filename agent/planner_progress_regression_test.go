@@ -577,7 +577,7 @@ func TestPlannerWaitCandidatesOverviewAndStructuredError(t *testing.T) {
 	}
 	ts := NewToolSet(s, "planner")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	ov := ts.graphOverviewDataFor(t.Context(), true)
 	cands, ok := ov["wait_candidates"].([]db.PlanningWaitCandidate)
 	if !ok || len(cands) != 1 || cands[0].NodeID != paused || cands[0].ReasonCode != "PAUSED" {

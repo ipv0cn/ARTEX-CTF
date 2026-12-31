@@ -113,7 +113,7 @@ func TestAddTaskScopePortSchemaAndDecodeErrors(t *testing.T) {
 
 	ts := NewToolSet(nil, "planner")
 	ts.SetTaskID(42)
-	ts.SetAssetStore(&db.AssetStore{}, nil)
+	ts.SetAssetStore(&db.AssetStore{})
 	tool := ts.addTaskScope()
 
 	// 1. Both single-mode top-level schema and batch entries.items schema declare "port".

@@ -150,7 +150,7 @@ func TestCoverageCellClosesOnlyOnRecordedProofPG(t *testing.T) {
 
 	ts := NewToolSet(s, "worker-1")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(as, d.Companies())
+	ts.SetAssetStore(as)
 	ts.SetFindingRecorder(evidence.New(d, tr, t.TempDir()))
 	if _, err := as.AddOperatorScope(task.ID, "root_domain", domain, "test scope"); err != nil {
 		t.Fatal(err)
@@ -267,7 +267,7 @@ func TestGoalModeCoverageAsksForNoProof(t *testing.T) {
 	t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
 	ts := NewToolSet(d.Exploration(task.ExplorationID), "worker-1")
 	ts.SetTaskID(task.ID)
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	if out := callGuardTool(t, ts.recordCoverage(), `{"surface":"/q","risk_area":"sqli","outcome":"no_issue_found","evidence":"looks fine"}`).Flatten(); out != "recorded" {
 		t.Fatalf("goal mode answers %q", out)
 	}

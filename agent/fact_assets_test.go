@@ -512,7 +512,7 @@ func TestAddIntentMissingAndInvalidAssetsHintScopeIsolation(t *testing.T) {
 	}
 
 	toolsA := NewToolSet(d.Exploration(taskA.ExplorationID), "planner")
-	toolsA.SetAssetStore(assets, d.Companies())
+	toolsA.SetAssetStore(assets)
 	toolsA.SetTaskID(taskA.ID)
 
 	// 1. Single missing asset ID includes Task A's valid scoped assets only.
@@ -579,7 +579,7 @@ func TestAddIntentMissingAndInvalidAssetsHintScopeIsolation(t *testing.T) {
 
 	// 4. Empty task gets explicit no-assets guidance and leaks nothing from other tasks.
 	toolsEmpty := NewToolSet(d.Exploration(taskEmpty.ExplorationID), "planner")
-	toolsEmpty.SetAssetStore(assets, d.Companies())
+	toolsEmpty.SetAssetStore(assets)
 	toolsEmpty.SetTaskID(taskEmpty.ID)
 	emptyRes := callGuardTool(t, toolsEmpty.addIntent(), fmt.Sprintf(`{"summary":"recon","asset_ids":[%d]}`, deletedID))
 	emptyText := emptyRes.Flatten()
@@ -590,7 +590,7 @@ func TestAddIntentMissingAndInvalidAssetsHintScopeIsolation(t *testing.T) {
 
 	// 5. Task without approved scope falls back strictly to QueryByTask (no cross-task leak).
 	toolsNoScope := NewToolSet(d.Exploration(taskNoScope.ExplorationID), "planner")
-	toolsNoScope.SetAssetStore(assets, d.Companies())
+	toolsNoScope.SetAssetStore(assets)
 	toolsNoScope.SetTaskID(taskNoScope.ID)
 	noScopeRes := callGuardTool(t, toolsNoScope.addIntent(), fmt.Sprintf(`{"summary":"recon","asset_ids":[%d]}`, deletedID))
 	noScopeText := noScopeRes.Flatten()
@@ -602,7 +602,7 @@ func TestAddIntentMissingAndInvalidAssetsHintScopeIsolation(t *testing.T) {
 
 	// 6. Unknown taskID (0) must never query global unscoped assets.
 	toolsZero := NewToolSet(d.Exploration(taskA.ExplorationID), "planner")
-	toolsZero.SetAssetStore(assets, d.Companies())
+	toolsZero.SetAssetStore(assets)
 	zeroRes := callGuardTool(t, toolsZero.addIntent(), fmt.Sprintf(`{"summary":"recon","asset_ids":[%d]}`, deletedID))
 	zeroText := zeroRes.Flatten()
 	if !zeroRes.IsError || !strings.Contains(zeroText, "asset IDs do not exist") ||
@@ -626,7 +626,7 @@ func TestAddIntentMissingAndInvalidAssetsHintScopeIsolation(t *testing.T) {
 	blocked1 := mustRoot("all-blocked.example", taskAllBlocked.ID)
 	blocked2 := mustSub("api.all-blocked.example", taskAllBlocked.ID)
 	toolsBlocked := NewToolSet(d.Exploration(taskAllBlocked.ExplorationID), "planner")
-	toolsBlocked.SetAssetStore(assets, d.Companies())
+	toolsBlocked.SetAssetStore(assets)
 	toolsBlocked.SetTaskID(taskAllBlocked.ID)
 	blockedRes := callGuardTool(t, toolsBlocked.addIntent(), fmt.Sprintf(`{"summary":"recon","asset_ids":[%d]}`, deletedID))
 	blockedText := blockedRes.Flatten()

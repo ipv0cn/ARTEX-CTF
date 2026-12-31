@@ -31,7 +31,7 @@ var egressGuardDomainRE = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(
 
 // ExportEgressGuardScope derives the egress-guard allowlist from the same
 // source as the per-task sandbox egress proxy: taskSandboxRunInfo, parsed by
-// sandbox.NewEgressPolicy. Only operator-approved task scope, frozen company
+// sandbox.NewEgressPolicy. Only operator-approved task scope
 // grants and operator task allow rules are exported; agent-added, auto-added
 // and expanded rows are not.
 //

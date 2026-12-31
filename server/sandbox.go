@@ -335,23 +335,15 @@ func taskSandboxRunInfoCheckedContext(ctx context.Context, pg *db.DB, dataDir, t
 		seenDeny[key] = true
 		info.DenyRules = append(info.DenyRules, sandbox.DenyRule{Kind: req.Kind, Pattern: req.Pattern})
 	}
-	var companyIDs []int64
-	seenComp := map[int64]bool{}
-	if rows, err := pg.QueryContext(ctx, `SELECT kind, COALESCE(domain,''), COALESCE(net::text,''), COALESCE(value,''), COALESCE(company_id,0), COALESCE(port,0) FROM task_scope WHERE task_id=$1 AND approved_by_operator=true AND COALESCE(expanded,false)=false`, tid); err == nil {
+	if rows, err := pg.QueryContext(ctx, `SELECT kind, COALESCE(domain,''), COALESCE(net::text,''), COALESCE(value,''), COALESCE(port,0) FROM task_scope WHERE task_id=$1 AND approved_by_operator=true AND COALESCE(expanded,false)=false`, tid); err == nil {
 		defer rows.Close()
 		for rows.Next() {
 			var kind, dom, netStr, val string
-			var compID int64
 			var port int
-			if err := rows.Scan(&kind, &dom, &netStr, &val, &compID, &port); err != nil {
+			if err := rows.Scan(&kind, &dom, &netStr, &val, &port); err != nil {
 				errs = append(errs, fmt.Errorf("task_scope: %w", err))
 			} else {
 				switch kind {
-				case "company":
-					if compID > 0 && !seenComp[compID] {
-						seenComp[compID] = true
-						companyIDs = append(companyIDs, compID)
-					}
 				case "domain", "root_domain", "subdomain":
 					if dom != "" {
 						addDom(dom, port)
@@ -384,29 +376,6 @@ func taskSandboxRunInfoCheckedContext(ctx context.Context, pg *db.DB, dataDir, t
 		info.ScopeDomains = nil
 		info.ScopeCIDRs = nil
 		return info, errors.Join(errs...)
-	}
-	// Company grants are frozen at operator-approval time in task_scope_egress.
-	// Reading live company_scope/assets here let the planner's add_company_scope
-	// widen an approved task's egress without a new operator decision.
-	for _, cid := range companyIDs {
-		entries, err := pg.CompanyEgressForTaskContext(ctx, tid, cid)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("task_scope_egress: %w", err))
-			if ctx.Err() != nil {
-				info.ScopeDomains = nil
-				info.ScopeCIDRs = nil
-				return info, errors.Join(errs...)
-			}
-			continue
-		}
-		for _, e := range entries {
-			switch e.Kind {
-			case "domain":
-				addDom(e.Value, e.Port)
-			case "cidr":
-				addCIDR(e.Value, e.Port)
-			}
-		}
 	}
 	// Read both actions in one query so a concurrent edit cannot split the
 	// task's allow and block decisions across two different snapshots.

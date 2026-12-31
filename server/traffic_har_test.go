@@ -17,34 +17,10 @@ import (
 	"github.com/Autumn-27/artex/traffic"
 )
 
-func TestTrafficHARExportMatchesCompanyView(t *testing.T) {
-	s, request := ingestServer(t)
+func TestTrafficHARExportMatchesListView(t *testing.T) {
+	_, request := ingestServer(t)
 	stamp := strconv.FormatInt(time.Now().UnixNano(), 10)
-	company := func(name string) int64 {
-		t.Helper()
-		id, _, err := s.m.pg.Companies().UpsertCompany("HAR "+name+" "+stamp, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _, _ = s.m.pg.Companies().DeleteCompanyWithAssets(id, true) })
-		return id
-	}
-	a, b, empty := company("A"), company("B"), company("empty")
-	for _, asset := range []struct {
-		kind, domain, ip string
-		company          int64
-	}{
-		{"root_domain", "har-" + stamp + ".example", "", a},
-		{"subdomain", "api.har-" + stamp + ".example", "", a},
-		{"ip", "", "203.0.113.42", a},
-		{"root_domain", "other-har-" + stamp + ".example", "", b},
-	} {
-		if _, err := s.m.pg.Exec(`INSERT INTO assets(type, domain, ip, company_id)
-			VALUES ($1, NULLIF($2, ''), NULLIF($3, ''), $4)`, asset.kind, asset.domain, asset.ip, asset.company); err != nil {
-			t.Fatal(err)
-		}
-	}
-	hosts := []string{"har-" + stamp + ".example", "api.har-" + stamp + ".example", "203.0.113.42", "other-har-" + stamp + ".example", "unassigned.example"}
+	hosts := []string{"har-" + stamp + ".example", "api.har-" + stamp + ".example", "203.0.113.42", "other-har-" + stamp + ".example"}
 	for i, host := range hosts {
 		body := fmt.Sprintf(`{"exchanges":[{"method":"GET","url":"https://%s/fixture","status":200,"responseBody":"fixture"}]}`, host)
 		w := request(http.MethodPost, "/api/traffic/ingest", body)
@@ -53,27 +29,22 @@ func TestTrafficHARExportMatchesCompanyView(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct {
-		name, company string
-		want          []string
+		name string
+		q    url.Values
+		want []string
 	}{
-		{"company A", strconv.FormatInt(a, 10), hosts[:3]},
-		{"company B", strconv.FormatInt(b, 10), hosts[3:4]},
-		{"company without hosts", strconv.FormatInt(empty, 10), nil},
-		{"all companies", "", hosts},
+		{"host filter", url.Values{"host": {"har-" + stamp + ".example"}}, hosts[:1]},
+		{"all hosts", url.Values{}, hosts},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			q := url.Values{}
-			if tc.company != "" {
-				q.Set("company", tc.company)
-			}
-			listed := request(http.MethodGet, "/api/traffic?"+q.Encode(), "")
+			listed := request(http.MethodGet, "/api/traffic?"+tc.q.Encode(), "")
 			var list struct {
 				Exchanges []TrafficExchangeDTO `json:"exchanges"`
 			}
 			if listed.Code != http.StatusOK || json.Unmarshal(listed.Body.Bytes(), &list) != nil {
 				t.Fatalf("list: %d %s", listed.Code, listed.Body)
 			}
-			w := request(http.MethodGet, "/api/traffic/export/har?"+q.Encode(), "")
+			w := request(http.MethodGet, "/api/traffic/export/har?"+tc.q.Encode(), "")
 			var doc traffic.HAR
 			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &doc) != nil || doc.Log == nil {
 				t.Fatalf("export: %d %s", w.Code, w.Body)

@@ -130,7 +130,7 @@ func TestTaskBriefAndCompetingMutatingIntentRejection(t *testing.T) {
 	// 1. task_brief tool & prompt section render compact state (goals, intents+holder, leases, last 5 facts/findings).
 	workerTS := NewToolSet(store, "work#2")
 	workerTS.SetTaskID(task.ID)
-	workerTS.SetAssetStore(as, as.Companies())
+	workerTS.SetAssetStore(as)
 	workerTS.SetStatefulGuard(sg)
 
 	brief := workerTS.taskBriefData(t.Context())
@@ -173,7 +173,7 @@ func TestTaskBriefAndCompetingMutatingIntentRejection(t *testing.T) {
 	// 2. Planner rejects competing mutating intent on host with active lease.
 	plannerTS := NewToolSet(store, "planner")
 	plannerTS.SetTaskID(task.ID)
-	plannerTS.SetAssetStore(as, as.Companies())
+	plannerTS.SetAssetStore(as)
 	plannerTS.SetStatefulGuard(sg)
 
 	competing := json.RawMessage(`{"summary":"POST new certificate payload to https://edge.lab.local/api/v1/deploy"}`)

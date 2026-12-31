@@ -756,7 +756,7 @@ func BudgetWrapupBlocks(tool string) bool {
 func PlannerWrapupBlocks(tool string) bool {
 	switch tool {
 	case "add_intent", "set_goals", "set_constraints",
-		"add_task_scope", "add_company_scope",
+		"add_task_scope",
 		"Bash", "py_exec", "WebFetch", "web_search",
 		"Write", "Edit", "MultiEdit",
 		"shell_open", "shell_exec", "shell_write", "shell_read", "shell_close":
