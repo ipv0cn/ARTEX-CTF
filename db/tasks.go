@@ -58,7 +58,6 @@ type Task struct {
 	// ordered failover from the active head.
 	LLMRotate     bool       `json:"llm_rotate"`
 	SourceTaskIDs []int64    `json:"source_task_ids,omitempty"`
-	CompanyIDs    []int64    `json:"company_ids,omitempty"`
 	ParentRef     string     `json:"parent_ref,omitempty"` // parent task id (recorded by orchestration spawn; empty=top level)
 	CreatedAt     time.Time  `json:"created_at"`
 	CompletedAt   *time.Time `json:"completed_at,omitempty"` // when it entered a terminal state (done/failed/timeout); nil for non-terminal
@@ -84,8 +83,7 @@ type Task struct {
 	// CoverageEnabled is the master switch of the "asset coverage" feature (default true). When false:
 	// do not compute/show test coverage, do not auto-accumulate task_scope (source=auto), do not open
 	// add_task_scope/list_untested_assets to the agent, and do not inject the coverage block into the
-	// situation view (the scope field is still kept). company associations (task_scope kind=company)
-	// are unrelated to this switch and never affected. See db/task_scope.go.
+	// situation view (the scope field is still kept). See db/task_scope.go.
 	CoverageEnabled bool `json:"coverage_enabled"`
 	// TaskMode selects existential goal completion ("goal", default) vs
 	// Active-SLAM exhaustive frontier coverage ("coverage").
@@ -149,42 +147,6 @@ func MinPlanHeartbeatSeconds() int {
 // multiplying graph and asset-context queries without limit.
 const MaxTaskSourceCount = 8
 
-// MaxTaskCompanyCount bounds the number of company asset scopes attached to a
-// task. Company scopes are prompt context, and their currently attributed
-// assets are snapshotted into the task at creation time.
-const MaxTaskCompanyCount = 32
-
-const taskCompanyAssetSource = "company"
-
-var (
-	ErrTaskCompanyIDsInvalid = errors.New("invalid task company ids")
-	ErrTaskCompanyNotFound   = errors.New("task company not found")
-)
-
-// NormalizeTaskCompanyIDs validates IDs and removes duplicates while retaining
-// the user's first-seen order.
-func NormalizeTaskCompanyIDs(ids []int64) ([]int64, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	seen := make(map[int64]struct{}, min(len(ids), MaxTaskCompanyCount))
-	normalized := make([]int64, 0, min(len(ids), MaxTaskCompanyCount))
-	for _, id := range ids {
-		if id <= 0 {
-			return nil, fmt.Errorf("%w: company id must be positive", ErrTaskCompanyIDsInvalid)
-		}
-		if _, exists := seen[id]; exists {
-			continue
-		}
-		seen[id] = struct{}{}
-		normalized = append(normalized, id)
-		if len(normalized) > MaxTaskCompanyCount {
-			return nil, fmt.Errorf("%w: got more than %d unique companies", ErrTaskCompanyIDsInvalid, MaxTaskCompanyCount)
-		}
-	}
-	return normalized, nil
-}
-
 // NormalizePlanHeartbeat returns the heartbeat interval to use for sec: the default
 // when none is set, and never less than the floor.
 func NormalizePlanHeartbeat(sec int) int {
@@ -210,7 +172,6 @@ type TaskCreateOptions struct {
 	Name                 string // optional task name; empty=unnamed
 	CategoryID           *int64
 	SourceTaskIDs        []int64
-	CompanyIDs           []int64
 	LLMProfileIDs        []int64
 	TimeoutSeconds       int
 	PlanHeartbeatSeconds int
@@ -236,8 +197,8 @@ type TaskCreateOptions struct {
 	// the ordered-failover semantics.
 	LLMRotate *bool
 	// TargetGate controls the approval gate for asset targets. When nil, it
-	// defaults ON for any task with a scope (CompanyIDs or InterceptRules) and
-	// OFF for unscoped tasks; pass an explicit false pointer to opt out.
+	// defaults ON for any task with intercept rules and OFF for unscoped tasks;
+	// pass an explicit false pointer to opt out.
 	TargetGate *bool
 	// Turbo starts the task in Turbo mode. It is explicit: false (default)
 	// leaves every approval request to an operator. TurboChangedBy and
@@ -245,22 +206,6 @@ type TaskCreateOptions struct {
 	Turbo          bool
 	TurboChangedBy string
 	TurboClientIP  string
-	// CompanyScopeByAgent marks CompanyIDs supplied by an LLM orchestration tool
-	// (spawn_task) rather than an authenticated operator. The link is inserted
-	// approved_by_operator=false (coverage-only), except for a company whose
-	// whole scope inventory the operator approved AND to which the calling
-	// task itself holds an operator-approved link (CompanyScopeCallerID): that
-	// standing consent is inherited, so chat-spawned tasks stop starting with
-	// an empty allowlist against companies the operator configured (#830)
-	// while the caller boundary keeps the agent from self-widening reach
-	// (#841).
-	CompanyScopeByAgent bool
-	// CompanyScopeCallerID is the id of the task running spawn_task when
-	// CompanyScopeByAgent is set (0 = no task caller: chat session or direct
-	// API use). Standing company consent is inherited only for companies the
-	// caller task itself holds operator-approved links to; with no task caller
-	// nothing is auto-approved (#841, review 6154399166).
-	CompanyScopeCallerID int64
 	// Launch holds the opt-in launch settings, stored with the origin node.
 	Launch TaskLaunchOptions
 }
@@ -275,11 +220,6 @@ func (d *DB) CreateTaskWithContext(ctx context.Context, description, goal string
 	if len(opts.SourceTaskIDs) > MaxTaskSourceCount {
 		return nil, fmt.Errorf("too many source tasks: got %d, maximum is %d", len(opts.SourceTaskIDs), MaxTaskSourceCount)
 	}
-	companyIDs, err := NormalizeTaskCompanyIDs(opts.CompanyIDs)
-	if err != nil {
-		return nil, err
-	}
-	opts.CompanyIDs = companyIDs
 	raw, err := d.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -357,7 +297,6 @@ VALUES ($1, 'fact', $2, 0, 'origin', 'system')`, expID, string(originPayload)); 
 		LLMProfileID: active, ActiveLLMProfileID: active,
 		LLMProfileIDs:  append([]int64(nil), opts.LLMProfileIDs...),
 		SourceTaskIDs:  append([]int64(nil), opts.SourceTaskIDs...),
-		CompanyIDs:     append([]int64(nil), opts.CompanyIDs...),
 		TimeoutSeconds: opts.TimeoutSeconds, PlanHeartbeatSeconds: opts.PlanHeartbeatSeconds,
 		PlanQuietMode:       quietMode,
 		CoverageEnabled:     coverageEnabled,
@@ -371,7 +310,7 @@ VALUES ($1, 'fact', $2, 0, 'origin', 'system')`, expID, string(originPayload)); 
 		rotate = *opts.LLMRotate
 	}
 	t.LLMRotate = rotate
-	hasScope := len(opts.CompanyIDs) > 0 || len(opts.InterceptRules) > 0
+	hasScope := len(opts.InterceptRules) > 0
 	targetGateOptOut := false
 	if opts.TargetGate != nil {
 		t.TargetGate = *opts.TargetGate
@@ -394,9 +333,6 @@ RETURNING id, status, paused, created_at`, opts.Name, opts.CategoryID, descripti
 		}
 	}
 	if err := insertTaskRelations(tx, t.ID, opts.SourceTaskIDs); err != nil {
-		return nil, err
-	}
-	if err := insertTaskCompanies(tx, t.ID, opts.CompanyIDs, !opts.CompanyScopeByAgent, opts.CompanyScopeCallerID); err != nil {
 		return nil, err
 	}
 	if err := insertTaskLLMProfiles(tx, t.ID, opts.LLMProfileIDs); err != nil {
@@ -460,153 +396,6 @@ func (q taskCreationTx) Query(query string, args ...any) (*sql.Rows, error) {
 
 func (q taskCreationTx) QueryRow(query string, args ...any) *sql.Row {
 	return q.QueryRowContext(q.ctx, query, args...)
-}
-
-func insertTaskCompanies(tx scopeQuerier, taskID int64, companyIDs []int64, approvedByOperator bool, callerTaskID int64) error {
-	if len(companyIDs) == 0 {
-		return nil
-	}
-	// Company scope edits rebuild assets.company_id. Serialize the creation-time
-	// snapshot with those edits so the task sees one committed attribution state.
-	if err := lockCompanyScopeMutation(tx); err != nil {
-		return err
-	}
-	src := "manual"
-	if !approvedByOperator {
-		src = "agent"
-	}
-	// #830: migration 0025 made each company-scope row an explicit operator
-	// decision, so a company whose whole inventory is operator-approved carries
-	// standing operator consent. An LLM-selected company of that kind grants
-	// nothing new at spawn: its task link is inserted approved and its grant
-	// frozen, exactly as an operator selection would, and chat-spawned tasks
-	// stop starting with an empty allowlist against a company the operator
-	// configured. A company holding any agent-written (unapproved) row, or with
-	// no scope rows at all, stays coverage-only: add_company_scope and invented
-	// ids still cannot self-grant. Provenance is kept either way: source stays
-	// agent, the approval column records who consented.
-	// #841 review 6154399166 adds the trust boundary: that consent only flows
-	// to a child through a caller that already reaches the company, so an
-	// agent spawn inherits only within the calling task's operator-approved
-	// companies, and a spawn with no task caller (chat session, direct API)
-	// inherits nothing silently.
-	var inherited []int64
-	if !approvedByOperator {
-		var err error
-		inherited, err = companiesInheritableByCallerTx(tx, companyIDs, callerTaskID)
-		if err != nil {
-			return err
-		}
-	}
-	grantIDs := companyIDs
-	if !approvedByOperator {
-		grantIDs = inherited
-	}
-	if grantIDs == nil {
-		grantIDs = []int64{}
-	}
-	var inserted int
-	err := tx.QueryRow(`
-WITH requested(company_id, position) AS (
-    SELECT company_id, position
-    FROM unnest($2::bigint[]) WITH ORDINALITY AS requested(company_id, position)
-), inserted AS (
-    INSERT INTO task_scope(task_id, kind, company_id, source, reason, approved_by_operator)
-    SELECT $1, 'company', companies.id, $3, 'associated with company at task creation',
-           $4::boolean OR requested.company_id = ANY($5::bigint[])
-    FROM requested
-    JOIN companies ON companies.id=requested.company_id
-    ORDER BY requested.position
-    RETURNING company_id
-)
-SELECT count(*) FROM inserted`, taskID, companyIDs, src, approvedByOperator, grantIDs).Scan(&inserted)
-	if err != nil {
-		return err
-	}
-	if inserted != len(companyIDs) {
-		return fmt.Errorf("%w: one or more companies do not exist", ErrTaskCompanyNotFound)
-	}
-
-	// Updating task_ids fires sync_task_asset_links, which first creates generic
-	// source rows. The provenance upsert must therefore run afterwards so the
-	// company name and creation-time reason remain visible to operators.
-	if _, err := tx.Exec(`
-UPDATE assets
-SET task_ids=CASE
-    WHEN $1=ANY(task_ids) THEN task_ids
-    ELSE array_append(task_ids, $1)
-END
-WHERE company_id=ANY($2::bigint[])`, taskID, companyIDs); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`
-INSERT INTO task_asset_links(task_id, asset_id, source, source_summary)
-SELECT $1, asset.id, $3, 'associated with company at task creation: ' || company.name
-FROM assets asset
-JOIN companies company ON company.id=asset.company_id
-WHERE asset.company_id=ANY($2::bigint[])
-  AND $1=ANY(asset.task_ids)
-ON CONFLICT (task_id, asset_id) DO UPDATE
-SET source=EXCLUDED.source,
-    source_summary=EXCLUDED.source_summary,
-    source_node_id=NULL`, taskID, companyIDs, taskCompanyAssetSource); err != nil {
-		return err
-	}
-	if len(grantIDs) > 0 {
-		// Freeze the company inventory this operator decision covers: the
-		// sandbox proxy reads the snapshot, not live company_scope/assets. For
-		// an agent spawn that is only the inherited companies; the snapshot
-		// itself copies 0025-approved rows only.
-		if err := snapshotCompanyEgress(tx, taskID, grantIDs); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// companiesInheritableByCallerTx returns the requested companies whose egress
-// inheritance is consented twice over: the company's company_scope inventory
-// exists and is entirely operator-approved (the company-level consent
-// migration 0025 introduced), AND the calling task holds its own
-// operator-approved link to that company (#841, review 6154399166). Selecting
-// such a company at spawn introduces no address the operator has not already
-// approved for it and no reach the caller did not already have; companies
-// without scope rows (an id the LLM invented, or an empty inventory),
-// companies holding any unapproved row, and companies the caller cannot reach
-// are excluded - promoting those would let the agent widen its own sandbox. A
-// callerTaskID of 0 (chat session, direct API) inherits nothing: the child
-// starts coverage-only until the operator confirms the link on the task scope.
-func companiesInheritableByCallerTx(tx scopeQuerier, companyIDs []int64, callerTaskID int64) ([]int64, error) {
-	if len(companyIDs) == 0 || callerTaskID <= 0 {
-		return nil, nil
-	}
-	rows, err := tx.Query(`
-SELECT ids.id
-FROM unnest($1::bigint[]) AS ids(id)
-WHERE EXISTS (SELECT 1 FROM company_scope cs WHERE cs.company_id = ids.id)
-  AND NOT EXISTS (SELECT 1 FROM company_scope cs
-                  WHERE cs.company_id = ids.id
-                    AND cs.approved_by_operator IS DISTINCT FROM TRUE)
-  AND EXISTS (SELECT 1 FROM task_scope ts
-              WHERE ts.task_id = $2
-                AND ts.kind = 'company'
-                AND ts.company_id = ids.id
-                AND ts.approved_by_operator IS TRUE
-                AND ts.source = 'manual')
-ORDER BY ids.id`, companyIDs, callerTaskID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
 }
 
 func insertTaskRelations(tx scopeQuerier, taskID int64, sourceIDs []int64) error {

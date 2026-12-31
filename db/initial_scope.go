@@ -63,12 +63,11 @@ func isDisallowedInitialGoalHost(host string) bool {
 //   - Only two kinds are accepted: "ip" (strictly /32 or /128, never a CIDR
 //     range) or "subdomain" (a row for the goal host, never widened to
 //     root_domain and never a public suffix).
-//   - No-op if the task already has any approved manual scope row (including
-//     linked companies).
+//   - No-op if the task already has any approved manual scope row.
 //   - Hard-deny prefixes (loopback, link-local, IMDS, management overlays,
-//     NAT64 forms), loopback hostname aliases, and all enabled global and
-//     task-level asset block rules (including URL rules against targetURL) are
-//     checked before inserting.
+//     NAT64 forms), loopback hostname aliases, and all enabled task-level
+//     asset block rules (including URL rules against targetURL) are checked
+//     before inserting.
 //
 // Callers must invoke this only from authenticated operator task creation,
 // never from LLM-triggered paths such as spawn_task.
@@ -170,7 +169,7 @@ func (s *AssetStore) SeedInitialGoalOperatorScope(taskID int64, kind, value, tar
 	if err := lockTaskScopeDecisions(context.Background(), tx, taskID); err != nil {
 		return false, err
 	}
-	seeded, err := run(&AssetStore{db: s.db, company: s.company, tx: tx})
+	seeded, err := run(&AssetStore{db: s.db, tx: tx})
 	if err != nil || !seeded {
 		return false, err
 	}

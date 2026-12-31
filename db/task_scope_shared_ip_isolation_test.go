@@ -12,7 +12,7 @@ import (
 // stay out unless they belong to the task context or match a declared domain
 // scope; derived assets under the task's own domain still match.
 func TestSharedIPScopeDoesNotExposeOtherTaskAssets(t *testing.T) {
-	d, assets, _ := testSetup(t)
+	d, assets := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 
 	stamp := time.Now().UnixNano()

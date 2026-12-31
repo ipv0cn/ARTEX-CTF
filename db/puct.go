@@ -12,8 +12,8 @@ import (
 )
 
 // The order in which ready work is taken when something is known about it: what
-// earlier runs on a host or a route gained, and what the traffic, the source or the
-// world model says about them. Work is placed in a tree task -> host -> route -> leaf,
+// earlier runs on a host or a route gained, and what the traffic or the source
+// says about them. Work is placed in a tree task -> host -> route -> leaf,
 // and on each level the branch with the best PUCT score is followed. The score needs
 // no model call, and the same input always gives the same order.
 

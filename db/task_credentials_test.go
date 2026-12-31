@@ -6,7 +6,7 @@ import (
 )
 
 func TestAgentCannotOverwriteOperatorCredential(t *testing.T) {
-	d, _, _ := testSetup(t)
+	d, _ := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	task, err := d.CreateTask("credential source guard", "goal", nil, 0, 0)
 	if err != nil {

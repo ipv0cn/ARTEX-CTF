@@ -31,8 +31,8 @@ func TestValidateDSLRejectsNumericValuesOutsideInt32(t *testing.T) {
 }
 
 // A value that is not an integer keeps its own message, even when it starts with
-// more digits than 32 bits hold. company_id and task_id are BIGINT columns and
-// take the whole 64-bit range.
+// more digits than 32 bits hold. task_id is a BIGINT column and takes the whole
+// 64-bit range.
 func TestValidateDSLIntegerMessagesAndBigintFields(t *testing.T) {
 	t.Parallel()
 	for _, value := range []string{"abc", "1.5", "99999999999x"} {
@@ -41,7 +41,7 @@ func TestValidateDSLIntegerMessagesAndBigintFields(t *testing.T) {
 			t.Errorf("port=%s: got %v, want %q", value, err, want)
 		}
 	}
-	for _, dsl := range []string{"company_id=9223372036854775807", "task_id=2147483648"} {
+	for _, dsl := range []string{"task_id=9223372036854775807", "task_id=2147483648"} {
 		if err := ValidateDSL(dsl); err != nil {
 			t.Errorf("%s: %v, want it accepted", dsl, err)
 		}
@@ -51,7 +51,7 @@ func TestValidateDSLIntegerMessagesAndBigintFields(t *testing.T) {
 // The extremes ValidateDSL accepts must also run in the database, on both query
 // paths, and the agents' scoped path must report the same range error.
 func TestQueryDSLNumericValuesAtInt32Limits(t *testing.T) {
-	d, assets, _ := testSetup(t)
+	d, assets := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 
 	marker := fmt.Sprintf("int4%d.invalid", time.Now().UnixNano())

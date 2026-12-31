@@ -124,7 +124,7 @@ func (s *AssetStore) ToggleTaskInterceptRule(taskID, ruleID int64, enabled bool)
 }
 
 // insertTaskInterceptRules inserts task-level rules within the task-creation
-// transaction (mirrors insertTaskCompanies).
+// transaction.
 func insertTaskInterceptRules(tx scopeQuerier, taskID int64, rules []TaskInterceptRuleInput) error {
 	for _, r := range rules {
 		if _, err := tx.Exec(`

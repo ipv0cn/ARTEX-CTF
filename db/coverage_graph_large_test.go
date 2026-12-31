@@ -7,9 +7,10 @@ import (
 )
 
 // largeCoverageFixture is a task scoped by 800 subdomains spread over 200 root
-// domains and 20 companies, with 1,000 services, 1,200 endpoints and 2,000
-// anchored facts. Every tenth root has no asset row, so the graph needs both
-// real and synthetic ("r:<domain>") connector roots.
+// domains, with 1,000 services, 1,200 endpoints and 2,000 anchored facts. The
+// rows still carry legacy company_id values (company nodes are gone from the
+// graph). Every tenth root has no asset row, so the graph needs both real and
+// synthetic ("r:<domain>") connector roots.
 type largeCoverageFixture struct {
 	taskID, expID int64
 	suffix        string
@@ -101,10 +102,10 @@ func TestBuildCoverageGraphLargeInvariants(t *testing.T) {
 		syntheticRoots = lcRoots / 10
 		realRoots      = lcRoots - syntheticRoots
 		inScope        = lcSubs + lcServices + lcEndpoints
-		wantNodes      = inScope + lcRoots + lcCompanies
+		wantNodes      = inScope + lcRoots
 		// subdomain→root, service→subdomain, endpoint→service (port 443), and
-		// real root→company; a synthetic root has no company.
-		wantEdges = lcSubs + lcServices + lcEndpoints + realRoots
+		// no company layer any more.
+		wantEdges = lcSubs + lcServices + lcEndpoints
 	)
 	if len(g.Nodes) != wantNodes || len(g.Edges) != wantEdges {
 		t.Fatalf("graph size: nodes=%d edges=%d, want %d/%d", len(g.Nodes), len(g.Edges), wantNodes, wantEdges)
@@ -133,17 +134,13 @@ func TestBuildCoverageGraphLargeInvariants(t *testing.T) {
 			}
 		case n.Kind == "root_domain":
 			realConnector++
-			if n.InScope || n.AssetID == 0 || n.CompanyID == 0 {
+			if n.InScope || n.AssetID == 0 {
 				t.Fatalf("connector root: %+v", n)
-			}
-		case n.Kind == "company":
-			if n.InScope || n.Label == "" || n.Key != companyKey(n.CompanyID) {
-				t.Fatalf("company node: %+v", n)
 			}
 		}
 	}
 	if kinds["subdomain"] != lcSubs || kinds["service"] != lcServices || kinds["endpoint"] != lcEndpoints ||
-		kinds["root_domain"] != lcRoots || kinds["company"] != lcCompanies {
+		kinds["root_domain"] != lcRoots || len(kinds) != 4 {
 		t.Fatalf("node kinds: %v", kinds)
 	}
 	if synthetic != syntheticRoots || realConnector != realRoots {
@@ -164,7 +161,7 @@ func TestBuildCoverageGraphLargeInvariants(t *testing.T) {
 			t.Fatalf("duplicate edge %+v", e)
 		}
 		seenEdge[e] = true
-		want := map[string]string{"subdomain": "root_domain", "service": "subdomain", "endpoint": "service", "root_domain": "company"}[src.Kind]
+		want := map[string]string{"subdomain": "root_domain", "service": "subdomain", "endpoint": "service"}[src.Kind]
 		if dst.Kind != want {
 			t.Fatalf("edge %s(%s) -> %s(%s), want parent kind %s", e.Src, src.Kind, e.Dst, dst.Kind, want)
 		}

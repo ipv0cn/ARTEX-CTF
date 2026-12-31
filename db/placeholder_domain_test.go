@@ -1,9 +1,7 @@
 package db
 
 import (
-	"fmt"
 	"testing"
-	"time"
 )
 
 func TestIsPlaceholderExampleDomain(t *testing.T) {
@@ -119,7 +117,6 @@ func TestShouldRejectPlaceholderDomainPG(t *testing.T) {
 	t.Parallel()
 	d := openScratchMigratedDB(t, "placeholder_domain")
 	as := d.Assets()
-	cs := d.Companies()
 
 	check := func(name string, taskID int64, host string, want bool) {
 		t.Helper()
@@ -220,30 +217,27 @@ func TestShouldRejectPlaceholderDomainPG(t *testing.T) {
 	check("mixed task rejects uncovered subdomain of exact_host", mixedTask.ID, "other.example.com", true)
 	check("mixed task rejects unrelated example.org", mixedTask.ID, "api.example.org", true)
 
-	// 7. Task scoped to a company: covered company domain allows, unrelated company rejects.
-	stamp := time.Now().UnixNano()
-	realCoID, _, err := cs.UpsertCompany(fmt.Sprintf("RealCo-%d", stamp), "")
+	// 7. Task scoped to a real domain allows its own names and rejects placeholders.
+	realScoped, err := d.CreateTask("real scoped task", "goal", nil, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cs.AddScope(realCoID, []string{"realco.fr"}, "test", true)
-	realCoTask, err := d.CreateTaskWithOptions("real company task", "goal", TaskCreateOptions{CompanyIDs: []int64{realCoID}})
-	if err != nil {
+	if _, err := as.AddOperatorScope(realScoped.ID, "root_domain", "realco.fr", "operator"); err != nil {
 		t.Fatal(err)
 	}
-	check("real company task rejects placeholder", realCoTask.ID, "subdomain.example.com", true)
+	check("real scoped task rejects placeholder", realScoped.ID, "subdomain.example.com", true)
 
-	exCoID, _, err := cs.UpsertCompany(fmt.Sprintf("ExampleCo-%d", stamp), "")
+	exScoped, err := d.CreateTask("example scoped task", "goal", nil, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cs.AddScope(exCoID, []string{"realco.fr", "example.com"}, "test", true)
-	exCoTask, err := d.CreateTaskWithOptions("example company task", "goal", TaskCreateOptions{CompanyIDs: []int64{exCoID}})
-	if err != nil {
-		t.Fatal(err)
+	for _, root := range []string{"realco.fr", "example.com"} {
+		if _, err := as.AddOperatorScope(exScoped.ID, "root_domain", root, "operator"); err != nil {
+			t.Fatal(err)
+		}
 	}
-	check("company with example.com allows subdomain.example.com", exCoTask.ID, "subdomain.example.com", false)
-	check("company with realco.fr+example.com rejects example.org", exCoTask.ID, "api.example.org", true)
+	check("scope with example.com allows subdomain.example.com", exScoped.ID, "subdomain.example.com", false)
+	check("scope with realco.fr+example.com rejects example.org", exScoped.ID, "api.example.org", true)
 
 	// 8. Enabled task allow rules exempt matching placeholders even on a real-scoped task:
 	// exact_url allows only that exact URL (not the bare host or another path), while

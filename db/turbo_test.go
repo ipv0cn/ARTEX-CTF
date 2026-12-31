@@ -727,145 +727,6 @@ func TestTurboPromoteSingleHostIPPreservesManualCIDRAndReturnSource(t *testing.T
 	}
 }
 
-func TestTurboAgentRepeatDoesNotRefreshManualCompanySnapshot(t *testing.T) {
-	t.Parallel()
-	d := openScratchMigratedDB(t, "turbo_company_snapshot")
-
-	coID, _, _, _, _, err := d.Companies().CreateCompanyWithScope("Frozen Co", "", []ScopeInput{{Kind: "domain", Value: "initial.example.test"}}, "test", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	newCoID, _, _, _, _, err := d.Companies().CreateCompanyWithScope("Fresh Co", "", []ScopeInput{{Kind: "domain", Value: "fresh.example.test"}}, "test", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	on := true
-	task, err := d.CreateTaskWithOptions("turbo frozen co", "goal", TaskCreateOptions{TargetGate: &on, Turbo: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	as := d.Assets()
-	if _, err := as.AddOperatorScope(task.ID, "company", strconv.FormatInt(coID, 10), "operator grant"); err != nil {
-		t.Fatal(err)
-	}
-
-	// Add a second operator-approved domain to the company AFTER task approval.
-	if _, err := d.Exec(`INSERT INTO company_scope(company_id, kind, domain, raw, approved_by_operator) VALUES ($1, 'domain', 'later.example.test', 'later.example.test', TRUE)`, coID); err != nil {
-		t.Fatal(err)
-	}
-
-	// Agent repeats the already manually approved company in Turbo mode.
-	ts, err := as.AddAgentScope(task.ID, "company", strconv.FormatInt(coID, 10), "agent repeat", "agent")
-	if err != nil {
-		t.Fatalf("AddAgentScope manual company repeat: %v", err)
-	}
-	if ts.Source != "manual" || !ts.ApprovedByOperator {
-		t.Fatalf("manual company repeat returned %+v, want source=manual approved=true", ts)
-	}
-	grants, err := d.CompanyEgressForTask(task.ID, coID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(grants) != 1 || grants[0].Value != "initial.example.test" {
-		t.Fatalf("manual company snapshot was refreshed on agent repeat: got %+v, want only initial.example.test", grants)
-	}
-
-	// A company the operator did not grant stays a proposal even in Turbo mode:
-	// approving it would open all of its assets.
-	freshTS, err := as.AddAgentScope(task.ID, "company", strconv.FormatInt(newCoID, 10), "agent new", "agent")
-	if err != nil {
-		t.Fatalf("AddAgentScope fresh company: %v", err)
-	}
-	if freshTS.ApprovedByOperator {
-		t.Fatalf("fresh company returned %+v, want it left for the operator", freshTS)
-	}
-	freshGrants, err := d.CompanyEgressForTask(task.ID, newCoID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(freshGrants) != 0 {
-		t.Fatalf("fresh company snapshot = %+v, want none", freshGrants)
-	}
-}
-
-func TestSpawnDoesNotInheritTurboPromotedCompanyGrant(t *testing.T) {
-	t.Parallel()
-	d := openScratchMigratedDB(t, "turbo_no_inherit")
-
-	coID, _, _, _, _, err := d.Companies().CreateCompanyWithScope("TurboParent Co", "", []ScopeInput{{Kind: "domain", Value: "inherit-guard.example.test"}}, "test", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Parent 1: company was only Turbo-promoted (source='turbo', approved_by_operator=true).
-	turboParent, err := d.CreateTaskWithOptions("turbo parent", "goal", TaskCreateOptions{
-		CompanyIDs:          []int64{coID},
-		CompanyScopeByAgent: true,
-		Turbo:               true,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Turbo no longer approves a company the operator did not grant; a row it
-	// promoted before that change is still in older databases, so write one.
-	var parentApproved bool
-	if err := d.QueryRow(`SELECT approved_by_operator FROM task_scope WHERE task_id=$1 AND kind='company' AND company_id=$2`, turboParent.ID, coID).Scan(&parentApproved); err != nil {
-		t.Fatal(err)
-	}
-	if parentApproved {
-		t.Fatal("Turbo approved a company the operator did not grant")
-	}
-	if _, err := d.Exec(`UPDATE task_scope SET source='turbo', approved_by_operator=TRUE WHERE task_id=$1 AND kind='company' AND company_id=$2`, turboParent.ID, coID); err != nil {
-		t.Fatal(err)
-	}
-	if err := snapshotCompanyEgress(d, turboParent.ID, []int64{coID}); err != nil {
-		t.Fatal(err)
-	}
-
-	// Non-Turbo child spawned from turboParent MUST NOT inherit the Turbo-promoted grant.
-	childFromTurbo, err := d.CreateTaskWithOptions("non-turbo child", "goal", TaskCreateOptions{
-		CompanyIDs:           []int64{coID},
-		CompanyScopeByAgent:  true,
-		CompanyScopeCallerID: turboParent.ID,
-		Turbo:                false,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var childApproved bool
-	if err := d.QueryRow(`SELECT approved_by_operator FROM task_scope WHERE task_id=$1 AND kind='company' AND company_id=$2`, childFromTurbo.ID, coID).Scan(&childApproved); err != nil {
-		t.Fatal(err)
-	}
-	if childApproved {
-		t.Fatal("non-Turbo child inherited a Turbo-promoted company grant from parent")
-	}
-	if grants, err := d.CompanyEgressForTask(childFromTurbo.ID, coID); err != nil || len(grants) != 0 {
-		t.Fatalf("non-Turbo child egress = %+v (%v), want none", grants, err)
-	}
-
-	// Parent 2: operator-approved manual parent still allows inheritance.
-	manualParent, err := d.CreateTaskWithOptions("manual parent", "goal", TaskCreateOptions{
-		CompanyIDs: []int64{coID},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	childFromManual, err := d.CreateTaskWithOptions("child from manual", "goal", TaskCreateOptions{
-		CompanyIDs:           []int64{coID},
-		CompanyScopeByAgent:  true,
-		CompanyScopeCallerID: manualParent.ID,
-		Turbo:                false,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.QueryRow(`SELECT approved_by_operator FROM task_scope WHERE task_id=$1 AND kind='company' AND company_id=$2`, childFromManual.ID, coID).Scan(&childApproved); err != nil {
-		t.Fatal(err)
-	}
-	if !childApproved {
-		t.Fatal("non-Turbo child failed to inherit manual operator-approved company grant")
-	}
-}
-
 func TestDeleteConversationConcurrentWithResolveTargetRequestTurbo(t *testing.T) {
 	t.Parallel()
 	d := openScratchMigratedDB(t, "conv_delete_lock_order")
@@ -1024,58 +885,6 @@ func TestTurboValueScopeNeedsOperatorEntry(t *testing.T) {
 	}
 }
 
-// Entries migration 0024 froze from company assets (or from company_scope
-// rules nobody approved) keep their egress, but Turbo does not approve new
-// entries on their ground: only snapshot entries that still match an
-// operator-approved company_scope rule anchor a Turbo approval.
-func TestTurboGrandfatheredCompanyEgressIsNotAnAnchor(t *testing.T) {
-	t.Parallel()
-	d := openScratchMigratedDB(t, "turbo_grandfathered_egress")
-
-	coID, _, _, _, _, err := d.Companies().CreateCompanyWithScope("Legacy Co", "", []ScopeInput{{Kind: "domain", Value: "acme.example.test"}}, "test", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	task, err := d.CreateTaskWithOptions("turbo legacy egress", "goal", TaskCreateOptions{Turbo: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	as := d.Assets()
-	if _, err := as.AddOperatorScope(task.ID, "company", strconv.FormatInt(coID, 10), "operator grant"); err != nil {
-		t.Fatal(err)
-	}
-	// What the 0024 backfill wrote from company assets: an egress entry with no
-	// approved company_scope rule behind it.
-	for _, q := range []string{
-		`INSERT INTO task_scope_egress(task_id, kind, value, company_id) VALUES ($1, 'domain', 'legacy.example.test', $2)`,
-		`INSERT INTO task_scope_egress(task_id, kind, value, company_id) VALUES ($1, 'cidr', '198.51.100.0/24', $2)`,
-	} {
-		if _, err := d.Exec(q, task.ID, coID); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	covered, err := as.AddAgentScope(task.ID, "subdomain", "api.acme.example.test", "agent", "agent")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !covered.ApprovedByOperator || covered.Source != DecidedByTurbo {
-		t.Fatalf("subdomain under an approved company rule = %+v, want approved by Turbo", covered)
-	}
-	for _, c := range []struct{ kind, value string }{
-		{"subdomain", "api.legacy.example.test"},
-		{"ip", "198.51.100.7"},
-	} {
-		ts, err := as.AddAgentScope(task.ID, c.kind, c.value, "agent", "agent")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if ts.ApprovedByOperator {
-			t.Fatalf("Turbo approved %s %s on the ground of a grandfathered egress entry: %+v", c.kind, c.value, ts)
-		}
-	}
-}
-
 // Turbo decides under the per-task decision lock and publishes its approval in
 // the same transaction. An operator deleting a grant meanwhile waits for that
 // transaction, so Turbo never commits an approval on a grant whose deletion
@@ -1154,7 +963,7 @@ func TestTurboGrantReadHoldsOffOperatorDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if grantsCoverScope(grants, "subdomain", 0, "www.example.com", "", "") {
+	if grantsCoverScopePort(grants, "subdomain", "www.example.com", "", "", 0) {
 		t.Fatalf("grants after the delete = %+v, want example.com gone", grants)
 	}
 }
@@ -1187,66 +996,6 @@ func TestAgentScopeWriteNeedsOneConnection(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("AddAgentScope waited for a second pool connection while holding its transaction")
-	}
-}
-
-// The company rule that qualifies a snapshot entry is held with the grant: an
-// operator replacing the company's rules waits for Turbo's decision to commit.
-func TestTurboGrantReadHoldsOffCompanyRuleReplacement(t *testing.T) {
-	t.Parallel()
-	d := openScratchMigratedDB(t, "turbo_company_rule_race")
-
-	coID, _, _, _, _, err := d.Companies().CreateCompanyWithScope("Race Co", "", []ScopeInput{{Kind: "domain", Value: "acme.example.test"}}, "test", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	task, err := d.CreateTaskWithOptions("turbo company race", "goal", TaskCreateOptions{Turbo: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.Assets().AddOperatorScope(task.ID, "company", strconv.FormatInt(coID, 10), "operator grant"); err != nil {
-		t.Fatal(err)
-	}
-
-	tx, err := d.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback() //nolint:errcheck
-	grants, err := operatorScopeGrants(tx, task.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !grantsCoverScope(grants, "subdomain", 0, "api.acme.example.test", "", "") {
-		t.Fatalf("grants %+v do not cover api.acme.example.test", grants)
-	}
-	replaced := make(chan error, 1)
-	go func() {
-		_, _, _, err := d.Companies().UpdateScopeInputsChecked(coID, []ScopeInput{{Kind: "domain", Value: "other.example.test"}}, "operator", true)
-		replaced <- err
-	}()
-	select {
-	case err := <-replaced:
-		t.Fatalf("the company rule was replaced while Turbo's decision on it was open (err=%v)", err)
-	case <-time.After(500 * time.Millisecond):
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case err := <-replaced:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the company rule replacement did not proceed after Turbo committed")
-	}
-	grants, err = operatorScopeGrants(d, task.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if grantsCoverScope(grants, "subdomain", 0, "api.acme.example.test", "", "") {
-		t.Fatalf("grants after the replacement = %+v, want acme.example.test gone", grants)
 	}
 }
 
@@ -1390,79 +1139,6 @@ func TestTurboWritersOnLegacyTwinsDoNotDeadlock(t *testing.T) {
 		if pending != 0 {
 			t.Fatalf("round %d: %d host rows left pending", round, pending)
 		}
-	}
-}
-
-// A failed read inside the Turbo decision (here the company rules cannot be
-// read) is rolled back to the decision's savepoint: Turbo approves nothing and
-// the caller's transaction stays usable for the pending write.
-func TestTurboFailedDecisionLeavesTransactionUsable(t *testing.T) {
-	t.Parallel()
-	d := openScratchMigratedDB(t, "turbo_decision_savepoint")
-
-	task, err := d.CreateTaskWithOptions("turbo savepoint", "goal", TaskCreateOptions{Turbo: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.Assets().AddOperatorScope(task.ID, "root_domain", "example.com", "operator"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.Exec(`ALTER TABLE company_scope RENAME TO company_scope_unavailable`); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if _, err := d.Exec(`ALTER TABLE company_scope_unavailable RENAME TO company_scope`); err != nil {
-			t.Errorf("restore company_scope: %v", err)
-		}
-	}()
-	ts, err := d.Assets().AddAgentScope(task.ID, "subdomain", "api.example.com", "agent", "agent")
-	if err != nil {
-		t.Fatalf("the pending write failed after a failed Turbo decision: %v", err)
-	}
-	if ts.ApprovedByOperator {
-		t.Fatalf("Turbo approved %+v without reading the grants", ts)
-	}
-	var n int
-	if err := d.QueryRow(`SELECT count(*) FROM task_scope WHERE task_id=$1 AND domain='api.example.com' AND NOT approved_by_operator`, task.ID).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	if n != 1 {
-		t.Fatalf("pending rows for api.example.com = %d, want 1", n)
-	}
-}
-
-// When the company rules cannot be read for the expansion check, an agent
-// proposal on a task without Turbo is still stored, marked expanded.
-func TestAgentScopeCompanyCoverageErrorMarksExpanded(t *testing.T) {
-	t.Parallel()
-	d := openScratchMigratedDB(t, "scope_company_cov_err")
-
-	coID, _, _, _, _, err := d.Companies().CreateCompanyWithScope("Cov Co", "", []ScopeInput{{Kind: "domain", Value: "cov.example.test"}}, "test", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	task, err := d.CreateTaskWithOptions("company coverage error", "goal", TaskCreateOptions{Turbo: false})
-	if err != nil {
-		t.Fatal(err)
-	}
-	as := d.Assets()
-	if _, err := as.AddOperatorScope(task.ID, "company", strconv.FormatInt(coID, 10), "operator grant"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.Exec(`ALTER TABLE company_scope RENAME TO company_scope_unavailable`); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if _, err := d.Exec(`ALTER TABLE company_scope_unavailable RENAME TO company_scope`); err != nil {
-			t.Errorf("restore company_scope: %v", err)
-		}
-	}()
-	ts, err := as.AddAgentScope(task.ID, "subdomain", "api.elsewhere.example.test", "agent", "agent")
-	if err != nil {
-		t.Fatalf("the proposal was not stored after a failed coverage read: %v", err)
-	}
-	if !ts.Expanded || ts.ApprovedByOperator {
-		t.Fatalf("proposal = %+v, want stored as an unapproved expansion", ts)
 	}
 }
 
@@ -1707,7 +1383,7 @@ func TestTurboSwitchOnWaitsForPendingWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback() //nolint:errcheck
-	scoped := &AssetStore{db: d, company: d.Companies(), tx: tx}
+	scoped := &AssetStore{db: d, tx: tx}
 	// The window: the write has read Turbo off but has not inserted its row
 	// yet, so the row's foreign key does not hold the tasks row either.
 	promote, err := scoped.shouldTurboPromote(task.ID, TaskScope{TaskID: task.ID, Kind: "subdomain", Domain: "late.example.com"})
@@ -1796,27 +1472,23 @@ func TestRetargetDecisionLockWaitHonorsContext(t *testing.T) {
 	}
 }
 
-// An operator approving a pending company takes the tasks row before any
+// An operator approving a pending scope entry takes the tasks row before any
 // task_scope row, so a deletion holding the decision lock is not left waiting
-// for that company row while a retarget or Turbo switch holds the tasks row.
-func TestOperatorCompanyApprovalLocksTaskFirst(t *testing.T) {
+// for that scope row while a retarget or Turbo switch holds the tasks row.
+func TestOperatorApprovalLocksTaskFirst(t *testing.T) {
 	t.Parallel()
-	d := openScratchMigratedDB(t, "operator_company_lock_order")
+	d := openScratchMigratedDB(t, "operator_lock_order")
 
-	coID, _, _, _, _, err := d.Companies().CreateCompanyWithScope("Order Co", "", []ScopeInput{{Kind: "domain", Value: "order.example.test"}}, "test", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	task, err := d.CreateTaskWithOptions("company lock order", "goal", TaskCreateOptions{Turbo: false})
+	task, err := d.CreateTaskWithOptions("lock order", "goal", TaskCreateOptions{Turbo: false})
 	if err != nil {
 		t.Fatal(err)
 	}
 	as := d.Assets()
-	if _, err := as.AddAgentScope(task.ID, "company", strconv.FormatInt(coID, 10), "agent", "agent"); err != nil {
+	if _, err := as.AddAgentScope(task.ID, "subdomain", "order.example.test", "agent", "agent"); err != nil {
 		t.Fatal(err)
 	}
 	var linkID int64
-	if err := d.QueryRow(`SELECT id FROM task_scope WHERE task_id=$1 AND kind='company'`, task.ID).Scan(&linkID); err != nil {
+	if err := d.QueryRow(`SELECT id FROM task_scope WHERE task_id=$1 AND kind='subdomain'`, task.ID).Scan(&linkID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1831,7 +1503,7 @@ func TestOperatorCompanyApprovalLocksTaskFirst(t *testing.T) {
 	}
 	approvedCh := make(chan error, 1)
 	go func() {
-		_, err := as.AddOperatorScope(task.ID, "company", strconv.FormatInt(coID, 10), "operator")
+		_, err := as.AddOperatorScope(task.ID, "subdomain", "order.example.test", "operator")
 		approvedCh <- err
 	}()
 	time.Sleep(300 * time.Millisecond)
@@ -1846,7 +1518,7 @@ func TestOperatorCompanyApprovalLocksTaskFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	case <-time.After(3 * time.Second):
-		t.Fatal("the deletion waited for a company row held by an approval that waits for the tasks row")
+		t.Fatal("the deletion waited for a scope row held by an approval that waits for the tasks row")
 	}
 	if err := holder.Commit(); err != nil {
 		t.Fatal(err)

@@ -10,7 +10,7 @@ import (
 // written two ways must be one asset, and an IPv4-mapped IPv6 address must not
 // fail the cidr cast.
 func TestUpsertIPStoresCanonicalAddress(t *testing.T) {
-	d, assets, _ := testSetup(t)
+	d, assets := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	n := time.Now().UnixNano() % 65000
 	v6 := fmt.Sprintf("2001:db8:%x::1", n)

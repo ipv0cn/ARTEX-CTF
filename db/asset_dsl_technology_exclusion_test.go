@@ -10,7 +10,7 @@ import (
 // technology!=value must remove exactly the assets technology=value finds, as
 // != does on the text fields. Fingerprints carry versions and vary in case.
 func TestQueryDSLTechnologyExclusionIsFuzzy(t *testing.T) {
-	d, assets, _ := testSetup(t)
+	d, assets := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 
 	marker := fmt.Sprintf("tech%d.invalid", time.Now().UnixNano())

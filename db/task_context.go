@@ -58,11 +58,6 @@ func (d *DB) hydrateTaskContext(t *Task) error {
 		return err
 	}
 	t.SourceTaskIDs = sources
-	companies, err := d.TaskCompanyIDs(t.ID)
-	if err != nil {
-		return err
-	}
-	t.CompanyIDs = companies
 	applyTaskLLMContext(t, legacyProfileID, activeProfileID, revision, chain)
 	return nil
 }
@@ -114,11 +109,10 @@ type taskBatchContext struct {
 	revision        int64
 	chain           []TaskLLMProfile
 	sourceIDs       []int64
-	companyIDs      []int64
 }
 
-// hydrateTasksContext loads every task's LLM chain, source tasks, and company
-// scopes with three bulk queries. ListTasks used to issue these queries once per
+// hydrateTasksContext loads every task's LLM chain and source tasks with bulk
+// queries. ListTasks used to issue these queries once per
 // task, making startup and task-list hydration grow as 3N+1 database round trips.
 func (d *DB) hydrateTasksContext(tasks []*Task) error {
 	if len(tasks) == 0 {
@@ -193,24 +187,9 @@ ORDER BY task_id, created_at, source_task_id`, ids)
 		}
 	}
 
-	companies, err := queryList(d, scanIDPair, `
-SELECT task_id, company_id
-FROM task_scope
-WHERE task_id=ANY($1::bigint[]) AND kind='company' AND company_id IS NOT NULL
-ORDER BY task_id, id`, ids)
-	if err != nil {
-		return err
-	}
-	for _, p := range companies {
-		if context := contexts[p[0]]; context != nil {
-			context.companyIDs = append(context.companyIDs, p[1])
-		}
-	}
-
 	for id, context := range contexts {
 		task := byID[id]
 		task.SourceTaskIDs = context.sourceIDs
-		task.CompanyIDs = context.companyIDs
 		applyTaskLLMContext(
 			task,
 			context.legacyProfileID,
@@ -296,20 +275,6 @@ const taskSourceIDsSQL = `SELECT source_task_id FROM task_relations WHERE task_i
 
 func (d *DB) TaskSourceIDs(taskID int64) ([]int64, error) {
 	return queryList(d, scanInt64, taskSourceIDsSQL, taskID)
-}
-
-// TaskCompanyIDs returns the companies whose asset scopes are available to the
-// task. The task_scope rows remain the single source of truth.
-func (d *DB) TaskCompanyIDs(taskID int64) ([]int64, error) {
-	return d.TaskCompanyIDsContext(context.Background(), taskID)
-}
-
-// TaskCompanyIDsContext is the context-aware form of TaskCompanyIDs.
-func (d *DB) TaskCompanyIDsContext(ctx context.Context, taskID int64) ([]int64, error) {
-	return queryListContext(ctx, d, scanInt64, `
-SELECT company_id FROM task_scope
-WHERE task_id=$1 AND kind='company' AND company_id IS NOT NULL AND approved_by_operator=true
-ORDER BY id`, taskID)
 }
 
 func (d *DB) TaskSources(taskID int64) ([]TaskSource, error) {

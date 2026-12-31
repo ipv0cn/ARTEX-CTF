@@ -3,7 +3,7 @@ package db
 import "testing"
 
 func TestIPLiteralHostIsNotARootDomainAsset(t *testing.T) {
-	d, assets, _ := testSetup(t)
+	d, assets := testSetup(t)
 	defer d.Close()
 	const v4, v6 = "198.51.100.77", "2001:db8:77::1"
 	cleanup := func() { d.Exec(`DELETE FROM assets WHERE domain IN ($1,$2) OR ip IN ($1,$2)`, v4, v6) } //nolint:errcheck

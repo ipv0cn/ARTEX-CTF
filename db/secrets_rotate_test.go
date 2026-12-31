@@ -154,20 +154,4 @@ func TestTaskTargetGateDefaultsOnWhenScoped(t *testing.T) {
 	if optedOut.TargetGate {
 		t.Fatal("explicit TargetGate=false opt-out on scoped task was ignored")
 	}
-
-	// Task scoped with CompanyIDs defaults ON.
-	compName := fmt.Sprintf("Scoped Target Gate Co %d", time.Now().UnixNano())
-	compID, _, _, _, _, err := d.Companies().CreateCompanyWithScope(compName, "", []ScopeInput{{Kind: "domain", Value: "co.example.test"}}, "test", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = d.Companies().DeleteCompany(compID) })
-	byCompany, err := d.CreateTaskWithOptions("scoped-company", "goal", TaskCreateOptions{CompanyIDs: []int64{compID}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = d.DeleteTask(byCompany.ID) })
-	if !byCompany.TargetGate {
-		t.Fatal("task with CompanyIDs should default TargetGate=true")
-	}
 }

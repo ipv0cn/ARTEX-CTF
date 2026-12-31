@@ -2,7 +2,6 @@ package db
 
 import (
 	"slices"
-	"strconv"
 	"testing"
 )
 
@@ -14,18 +13,8 @@ func TestTaskContextScopeQueryBranches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	companyID, _, err := d.Companies().UpsertCompany("Scope Rewrite Co", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	otherID, _, err := d.Companies().UpsertCompany("Other Co", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	const (
 		marker        = "scope-rewrite-fixture"
-		companyDomain = "company.invalid"
 		rootDomain    = "root.invalid"
 		subDomain     = "sub.root.invalid"
 		otherDomain   = "other.root.invalid"
@@ -44,7 +33,6 @@ func TestTaskContextScopeQueryBranches(t *testing.T) {
 		}
 		return id
 	}
-	companyAsset := insertAsset(`INSERT INTO assets(type,domain,root_domain,company_id,page_title,last_seen) VALUES('root_domain',$1,$1,$2,$3,now()) RETURNING id`, companyDomain, companyID, marker)
 	rootAsset := insertAsset(`INSERT INTO assets(type,domain,root_domain,page_title,last_seen) VALUES('root_domain',$1,$1,$2,now()) RETURNING id`, rootDomain, marker)
 	subAsset := insertAsset(`INSERT INTO assets(type,domain,root_domain,page_title,last_seen) VALUES('subdomain',$1,$2,$3,now()) RETURNING id`, subDomain, rootDomain, marker)
 	subOnlyAsset := insertAsset(`INSERT INTO assets(type,domain,root_domain,page_title,last_seen) VALUES('subdomain',$1,$1,$2,now()) RETURNING id`, subOnlyDomain, marker)
@@ -53,11 +41,8 @@ func TestTaskContextScopeQueryBranches(t *testing.T) {
 	ipAsset := insertAsset(insertIP, exactIP, marker)
 	icpAsset := insertAsset(`INSERT INTO assets(type,domain,root_domain,icp,page_title,last_seen) VALUES('root_domain',$1,$1,$2,$3,now()) RETURNING id`, icpDomain, icpValue, marker)
 	outAsset := insertAsset(`INSERT INTO assets(type,domain,root_domain,page_title,last_seen) VALUES('root_domain',$1,$1,$2,now()) RETURNING id`, outDomain, marker)
-	// A matching root and a fact anchor must not expose another company's asset.
-	otherAsset := insertAsset(`INSERT INTO assets(type,domain,root_domain,company_id,page_title,last_seen) VALUES('subdomain',$1,$2,$3,$4,now()) RETURNING id`, otherDomain, rootDomain, otherID, marker)
 
 	for _, scope := range []struct{ kind, value string }{
-		{"company", strconv.FormatInt(companyID, 10)},
 		{"root_domain", rootDomain},
 		{"subdomain", subDomain},
 		{"subdomain", subOnlyDomain},
@@ -74,8 +59,8 @@ func TestTaskContextScopeQueryBranches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cov.Denominator != 7 || cov.Tested != 0 {
-		t.Fatalf("coverage before fact = %+v, want denominator 7 tested 0", cov)
+	if cov.Denominator != 6 || cov.Tested != 0 {
+		t.Fatalf("coverage before fact = %+v, want denominator 6 tested 0", cov)
 	}
 	hosts, err := assets.HostsByTaskWithSources(task.ID)
 	if err != nil {
@@ -85,7 +70,7 @@ func TestTaskContextScopeQueryBranches(t *testing.T) {
 	for _, host := range hosts {
 		hostSet[host] = true
 	}
-	for _, want := range []string{companyDomain, rootDomain, subDomain, subOnlyDomain, cidrIP, exactIP, icpDomain} {
+	for _, want := range []string{rootDomain, subDomain, subOnlyDomain, cidrIP, exactIP, icpDomain} {
 		if !hostSet[want] {
 			t.Errorf("hosts missing %q: %v", want, hosts)
 		}
@@ -101,29 +86,29 @@ func TestTaskContextScopeQueryBranches(t *testing.T) {
 	for _, a := range listed {
 		listedIDs[a.ID] = true
 	}
-	for _, want := range []int64{companyAsset, rootAsset, subAsset, subOnlyAsset, cidrAsset, ipAsset, icpAsset} {
+	for _, want := range []int64{rootAsset, subAsset, subOnlyAsset, cidrAsset, ipAsset, icpAsset} {
 		if !listedIDs[want] {
 			t.Errorf("scoped asset %d missing from DSL list", want)
 		}
 	}
-	if listedIDs[outAsset] || listedIDs[otherAsset] || len(listed) != 7 {
-		t.Fatalf("DSL scope list = %v, want exactly the seven in-scope assets", listedIDs)
+	if listedIDs[outAsset] || len(listed) != 6 {
+		t.Fatalf("DSL scope list = %v, want exactly the six in-scope assets", listedIDs)
 	}
 
-	if _, err := d.Exploration(task.ExplorationID).AddNode(KindFact, map[string]any{"summary": "tested company asset"}, 0, "confirmed", "worker", []int64{companyAsset, otherAsset}); err != nil {
+	if _, err := d.Exploration(task.ExplorationID).AddNode(KindFact, map[string]any{"summary": "tested scoped asset"}, 0, "confirmed", "worker", []int64{rootAsset, outAsset}); err != nil {
 		t.Fatal(err)
 	}
 	cov, err = assets.TaskCoverageWithSources(task.ID)
-	if err != nil || cov.Denominator != 7 || cov.Tested != 1 {
-		t.Fatalf("coverage after fact = %+v err=%v, want denominator 7 tested 1", cov, err)
+	if err != nil || cov.Denominator != 6 || cov.Tested != 1 {
+		t.Fatalf("coverage after fact = %+v err=%v, want denominator 6 tested 1", cov, err)
 	}
 	simpleCov, err := assets.TaskCoverage(task.ID, task.ExplorationID)
-	if err != nil || simpleCov.Denominator != 7 || simpleCov.Tested != 1 {
-		t.Fatalf("TaskCoverage after fact = %+v err=%v, want denominator 7 tested 1", simpleCov, err)
+	if err != nil || simpleCov.Denominator != 6 || simpleCov.Tested != 1 {
+		t.Fatalf("TaskCoverage after fact = %+v err=%v, want denominator 6 tested 1", simpleCov, err)
 	}
 	untested, total, err := assets.ListUntestedAssetsWithSources(task.ID, "", 10, 0)
-	if err != nil || total != 6 || len(untested) != 6 {
-		t.Fatalf("untested total=%d rows=%d err=%v, want 6", total, len(untested), err)
+	if err != nil || total != 5 || len(untested) != 5 {
+		t.Fatalf("untested total=%d rows=%d err=%v, want 5", total, len(untested), err)
 	}
 }
 

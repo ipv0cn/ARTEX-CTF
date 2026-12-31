@@ -7,7 +7,7 @@ import "testing"
 // rejects both as written. The stored network must be the canonical one, as
 // company scope already stores it.
 func TestAddScopeStoresCanonicalNetwork(t *testing.T) {
-	d, assets, _ := testSetup(t)
+	d, assets := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	task, err := d.CreateTask("scope canonical net", "goal", nil, 0, 0)
 	if err != nil {
@@ -105,7 +105,7 @@ func TestParseTaskScopeIPCIDRRejectsOverbroad(t *testing.T) {
 }
 
 func TestAddScopeRejectsOverbroadCIDR(t *testing.T) {
-	d, assets, _ := testSetup(t)
+	d, assets := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	task, err := d.CreateTask("scope breadth guardrail", "goal", nil, 0, 0)
 	if err != nil {

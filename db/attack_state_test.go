@@ -11,7 +11,7 @@ import (
 // or a direct source has seen, only inside the scope of the task, and no host can fill
 // the answer.
 func TestScopedHostServices(t *testing.T) {
-	d, assets, _ := testSetup(t)
+	d, assets := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	newTask := func() int64 {
 		task, err := d.CreateTask("attack state", "goal", nil, 0, 0)

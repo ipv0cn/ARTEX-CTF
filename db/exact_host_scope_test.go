@@ -27,8 +27,6 @@ func (c *exactHostConn) Begin() (driver.Tx, error)           { return nil, drive
 func (c *exactHostConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
 	c.c.queries = append(c.c.queries, query)
 	switch {
-	case strings.Contains(query, "FROM task_scope_egress"):
-		return &exactHostRows{cols: []string{"kind", "value", "port"}}, nil
 	case strings.Contains(query, "SELECT CASE WHEN kind"):
 		return &exactHostRows{
 			cols: []string{"kind", "value", "port"},
@@ -73,16 +71,16 @@ func TestExactHostScopeSupport(t *testing.T) {
 
 	domainGrants := []ScopeEgress{{Kind: "domain", Value: "example.com"}}
 	exactGrants := []ScopeEgress{{Kind: "exact_host", Value: "api.example.com"}}
-	if !grantsCoverScope(domainGrants, "exact_host", 0, "api.example.com", "", "") {
+	if !grantsCoverScopePort(domainGrants, "exact_host", "api.example.com", "", "", 0) {
 		t.Fatal("domain grant should cover exact_host child")
 	}
-	if !grantsCoverScope(exactGrants, "exact_host", 0, "api.example.com", "", "") {
+	if !grantsCoverScopePort(exactGrants, "exact_host", "api.example.com", "", "", 0) {
 		t.Fatal("exact_host grant should cover identical exact_host")
 	}
-	if grantsCoverScope(exactGrants, "exact_host", 0, "sub.api.example.com", "", "") {
+	if grantsCoverScopePort(exactGrants, "exact_host", "sub.api.example.com", "", "", 0) {
 		t.Fatal("exact_host grant must not cover child subdomain")
 	}
-	if grantsCoverScope(exactGrants, "subdomain", 0, "api.example.com", "", "") {
+	if grantsCoverScopePort(exactGrants, "subdomain", "api.example.com", "", "", 0) {
 		t.Fatal("exact_host grant must not widen to subdomain scope")
 	}
 
@@ -131,7 +129,7 @@ func TestExactHostScopeSupport(t *testing.T) {
 }
 
 func TestExactHostCoverageIsolation(t *testing.T) {
-	d, assets, _ := testSetup(t)
+	d, assets := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 
 	stamp := time.Now().UnixNano()

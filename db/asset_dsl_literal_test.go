@@ -9,7 +9,7 @@ import (
 
 // %, _ and \ in a search value are text, not wildcards or escapes.
 func TestQueryDSLMatchesValuesLiterally(t *testing.T) {
-	d, assets, _ := testSetup(t)
+	d, assets := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 
 	marker := fmt.Sprintf("lit%d.invalid", time.Now().UnixNano())

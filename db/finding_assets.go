@@ -15,8 +15,8 @@ import (
 // ---------------------------------------------------------------------------
 // Finding asset tree — the "by asset" view of the global findings list.
 //
-// The hierarchy shares its source with BuildCoverageGraph (company →
-// root_domain/ip/app → subdomain → service → endpoint), but that one is a
+// The hierarchy shares its source with BuildCoverageGraph (root_domain/ip/app
+// → subdomain → service → endpoint), but that one is a
 // force-directed graph of "in-scope assets of one task", while this one is a
 // tree of "assets with findings across the whole DB": it only collects assets
 // that have findings plus their ancestor chains, and nodes carry subtree
@@ -36,13 +36,12 @@ const FindingUnassignedAsset = "__none__"
 const findingAssetTreeMaxNodes = 3000
 
 // FindingAssetNode is a node of the asset tree. Key is isomorphic to the
-// coverage graph: an asset row is "a:<id>", a company is "c:<id>", a root
-// domain without an asset row is a synthesized "r:<domain>", and the unlinked
-// bucket is "__none__".
+// coverage graph: an asset row is "a:<id>", a root domain without an asset row
+// is a synthesized "r:<domain>", and the unlinked bucket is "__none__".
 type FindingAssetNode struct {
 	Key       string `json:"key"`
 	Parent    string `json:"parent,omitempty"`
-	Kind      string `json:"kind"` // company|root_domain|subdomain|ip|service|app|endpoint|none
+	Kind      string `json:"kind"` // root_domain|subdomain|ip|service|app|endpoint|none
 	Label     string `json:"label"`
 	AssetID   int64  `json:"asset_id,omitempty"`
 	CompanyID int64  `json:"company_id,omitempty"`
@@ -156,8 +155,6 @@ type findingAssetHit struct {
 // BuildFindingAssetTree builds the asset tree under the current filter.
 // AssetScope itself does not participate (otherwise the tree would collapse
 // into a single chain around the selected node).
-// Company does participate: the tree then holds only that company's assets,
-// and its findings with no live asset land in the unlinked bucket.
 func (d *DB) BuildFindingAssetTree(f FindingFilter) (*FindingAssetTree, error) {
 	f, err := d.resolveCompany(f)
 	if err != nil {
@@ -183,10 +180,6 @@ FROM findings f LEFT JOIN tasks t ON f.task_id = t.id`+where, args...)
 	}
 	hits := []findingAssetHit{}
 	assetIDs := map[int64]bool{}
-	companyAssets := make(map[int64]bool, len(f.companyAssetIDs))
-	for _, id := range f.companyAssetIDs {
-		companyAssets[id] = true
-	}
 	for rows.Next() {
 		var h findingAssetHit
 		var aidsJSON string
@@ -195,10 +188,6 @@ FROM findings f LEFT JOIN tasks t ON f.task_id = t.id`+where, args...)
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(aidsJSON), &h.assetIDs)
-		if f.companyID > 0 {
-			// Under a company, a finding hangs only off that company's assets.
-			h.assetIDs = slices.DeleteFunc(h.assetIDs, func(id int64) bool { return !companyAssets[id] })
-		}
 		for _, id := range h.assetIDs {
 			if id > 0 {
 				assetIDs[id] = true
@@ -219,9 +208,6 @@ FROM findings f LEFT JOIN tasks t ON f.task_id = t.id`+where, args...)
 	}
 
 	nodes, parentOf := d.assembleFindingAssetNodes(byID)
-	if err := d.attachCompanyNodes(nodes, parentOf); err != nil {
-		return nil, err
-	}
 
 	// Counting: a finding walks up the ancestor chain of each of its assets,
 	// collecting a deduplicated set of keys before incrementing each by 1, so a
@@ -614,72 +600,6 @@ func (d *DB) assembleFindingAssetNodes(byID map[int64]*assetRow) (map[string]*Fi
 	return nodes, parentOf
 }
 
-// attachCompanyNodes adds company parent nodes for top-level assets (root
-// domains / IPs / apps) — the company layer only appears when an asset is
-// actually attributed to a company; unattributed assets stay top-level
-// themselves.
-func (d *DB) attachCompanyNodes(nodes map[string]*FindingAssetNode, parentOf map[string]string) error {
-	want := map[int64]bool{}
-	for _, n := range nodes {
-		if n.Parent != "" || n.CompanyID <= 0 {
-			continue
-		}
-		switch n.Kind {
-		case "root_domain", "ip", "app":
-			want[n.CompanyID] = true
-		}
-	}
-	if len(want) == 0 {
-		return nil
-	}
-	ids := make([]int64, 0, len(want))
-	for id := range want {
-		ids = append(ids, id)
-	}
-	rows, err := d.Query(`SELECT id, COALESCE(name,'') FROM companies WHERE id = ANY($1::bigint[])`, ids)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	names := map[int64]string{}
-	for rows.Next() {
-		var id int64
-		var name string
-		if err := rows.Scan(&id, &name); err != nil {
-			return err
-		}
-		names[id] = name
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for id, name := range names {
-		key := companyKey(id)
-		if _, ok := nodes[key]; ok {
-			continue
-		}
-		if name == "" {
-			name = "Company #" + strconv.FormatInt(id, 10)
-		}
-		nodes[key] = &FindingAssetNode{Key: key, Kind: "company", Label: name, CompanyID: id}
-	}
-	for _, n := range nodes {
-		if n.Parent != "" || n.CompanyID <= 0 || n.Kind == "company" {
-			continue
-		}
-		switch n.Kind {
-		case "root_domain", "ip", "app":
-			key := companyKey(n.CompanyID)
-			if _, ok := nodes[key]; !ok {
-				continue
-			}
-			n.Parent = key
-			parentOf[n.Key] = key
-		}
-	}
-	return nil
-}
-
 // sortFindingAssetNodes sorts: more findings first, ties broken by label;
 // "unlinked assets" is always last. The frontend attaches children in array
 // order, so only the relative order under the same parent needs to be correct.
@@ -726,12 +646,6 @@ func truncateFindingAssetTree(tree *FindingAssetTree, maxNodes int) {
 func (d *DB) applyAssetScope(f FindingFilter) (FindingFilter, error) {
 	scope := strings.TrimSpace(f.AssetScope)
 	f.assetIDs, f.assetNone, f.assetMiss = nil, false, false
-	if !strings.HasPrefix(scope, "c:") {
-		var err error
-		if f, err = d.resolveCompany(f); err != nil {
-			return f, err
-		}
-	}
 	if scope == "" {
 		return f, nil
 	}
@@ -739,17 +653,11 @@ func (d *DB) applyAssetScope(f FindingFilter) (FindingFilter, error) {
 		f.assetNone = true
 		return f, nil
 	}
-	// A company node selects the same rows as the Company filter: the ownership
-	// column, not the tree, which holds only assets that carry findings.
-	if id, ok := strings.CutPrefix(scope, "c:"); ok {
-		switch {
-		case f.Company == "":
-			f.Company = id
-		case strings.TrimSpace(f.Company) != id:
-			f.assetMiss = true // a company node outside the selected company
-			return f, nil
-		}
-		return d.resolveCompany(f)
+	// Company asset-tree nodes were removed with company management: a c:<id>
+	// scope matches nothing instead of silently widening to the whole table.
+	if strings.HasPrefix(scope, "c:") {
+		f.assetMiss = true
+		return f, nil
 	}
 	// No truncation: dropped endpoints must still take part in id collection,
 	// otherwise the list would lose rows.
@@ -802,42 +710,9 @@ func assetIDContainments(ids []int64) []string {
 	return out
 }
 
-// resolveCompany turns Company into the owning company's id and asset ids.
-// An unknown or non-numeric id sets companyMiss, so the query matches nothing.
+// resolveCompany is retained for the findings API while company management is
+// removed: it no longer resolves companies, so no company clause is applied.
 func (d *DB) resolveCompany(f FindingFilter) (FindingFilter, error) {
 	f.companyID, f.companyAssetIDs, f.companyMiss = 0, nil, false
-	raw := strings.TrimSpace(f.Company)
-	if raw == "" {
-		return f, nil
-	}
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id <= 0 {
-		f.companyMiss = true
-		return f, nil
-	}
-	var exists bool
-	if err := d.QueryRow(`SELECT EXISTS(SELECT 1 FROM companies WHERE id = $1)`, id).Scan(&exists); err != nil {
-		return f, err
-	}
-	if !exists {
-		f.companyMiss = true
-		return f, nil
-	}
-	rows, err := d.Query(`SELECT id FROM assets WHERE company_id = $1`, id)
-	if err != nil {
-		return f, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var assetID int64
-		if err := rows.Scan(&assetID); err != nil {
-			return f, err
-		}
-		f.companyAssetIDs = append(f.companyAssetIDs, assetID)
-	}
-	if err := rows.Err(); err != nil {
-		return f, err
-	}
-	f.companyID = id
 	return f, nil
 }

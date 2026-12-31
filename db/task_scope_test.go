@@ -114,7 +114,7 @@ func TestHostPrefixKind(t *testing.T) {
 // so operator approval promotes an existing agent ip row instead of inserting a
 // duplicate cidr row, while wider prefixes remain kind="cidr".
 func TestTaskScopeHostPrefixDeduplication(t *testing.T) {
-	d, assets, _ := testSetup(t)
+	d, assets := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 
 	task, err := d.CreateTask("scope host prefix dedup", "goal", nil, 0, 0)
@@ -189,7 +189,7 @@ func TestTaskScopeHostPrefixDeduplication(t *testing.T) {
 // previous approval may also have left a cidr twin next to an ip row; the
 // approval must collapse that pair to one approved ip row.
 func TestOperatorApprovalPromotesLegacyHostCIDRRow(t *testing.T) {
-	d, assets, _ := testSetup(t)
+	d, assets := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	cases := []struct {
 		name     string

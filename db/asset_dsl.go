@@ -67,7 +67,7 @@ func isKnownField(f string) bool {
 	_, s := knownStringFields[f]
 	_, a := knownArrayFields[f]
 	_, n := knownNumericFields[f]
-	return s || a || n || f == "company_id" || f == "task_id"
+	return s || a || n || f == "task_id"
 }
 
 // ── tokeniser ────────────────────────────────────────────────────────────────
@@ -344,23 +344,6 @@ func (b *whereBuilder) buildLeaf(e Expr) (string, error) {
 		}
 	}
 
-	// company_id: exact integer
-	if f == "company_id" {
-		n, err := strconv.ParseInt(e.Value, 10, 64)
-		if err != nil {
-			return "", fmt.Errorf("company_id requires an integer value: %s", e.Value)
-		}
-		switch e.Op {
-		case "=", "==":
-			return "company_id = " + b.next(n), nil
-		case "!=":
-			// An asset without a company is not in the excluded company.
-			return "company_id IS DISTINCT FROM " + b.next(n), nil
-		default:
-			return "", fmt.Errorf("field %s does not support operator %s", f, e.Op)
-		}
-	}
-
 	// numeric fields
 	if col, ok := knownNumericFields[f]; ok {
 		// The columns are INTEGER: a wider value would only fail in the database.
@@ -529,13 +512,7 @@ func ValidateDSL(dsl string) error {
 // type), for server-side pagination — same WHERE as QueryDSL, without LIMIT/OFFSET.
 // taskID > 0 scopes the count to assets attached to that task.
 func (s *AssetStore) CountDSL(dsl, typ string, taskID int64) (int, error) {
-	return s.CountDSLForCompany(dsl, typ, taskID, 0)
-}
-
-// CountDSLForCompany is CountDSL narrowed to one company's assets (companyID > 0).
-// The company clause is ANDed outside the compiled DSL, so no DSL text can escape it.
-func (s *AssetStore) CountDSLForCompany(dsl, typ string, taskID, companyID int64) (int, error) {
-	where, args, err := dslFilter(dsl, typ, taskID, companyID)
+	where, args, err := dslFilter(dsl, typ, taskID)
 	if err != nil {
 		return 0, err
 	}
@@ -544,7 +521,7 @@ func (s *AssetStore) CountDSLForCompany(dsl, typ string, taskID, companyID int64
 	return n, err
 }
 
-func dslFilter(dsl, typ string, taskID, companyID int64) (string, []any, error) {
+func dslFilter(dsl, typ string, taskID int64) (string, []any, error) {
 	node, err := ParseDSL(dsl)
 	if err != nil {
 		return "", nil, err
@@ -561,10 +538,6 @@ func dslFilter(dsl, typ string, taskID, companyID int64) (string, []any, error) 
 		args = append(args, taskID)
 		where += " AND " + taskAssetFilter(fmt.Sprintf("$%d", len(args)))
 	}
-	if companyID > 0 {
-		args = append(args, companyID)
-		where += fmt.Sprintf(" AND company_id = $%d", len(args))
-	}
 	return where, args, nil
 }
 
@@ -573,19 +546,13 @@ func dslFilter(dsl, typ string, taskID, companyID int64) (string, []any, error) 
 // taskID > 0 scopes results to assets attached to that task and hydrates each
 // row's per-task source metadata (as QueryByTask does).
 func (s *AssetStore) QueryDSL(dsl, typ string, taskID int64, limit, offset int) ([]*Asset, error) {
-	return s.QueryDSLForCompany(dsl, typ, taskID, 0, limit, offset)
-}
-
-// QueryDSLForCompany is QueryDSL narrowed to one company's assets (companyID > 0).
-// The company clause is ANDed outside the compiled DSL, so no DSL text can escape it.
-func (s *AssetStore) QueryDSLForCompany(dsl, typ string, taskID, companyID int64, limit, offset int) ([]*Asset, error) {
 	if limit <= 0 {
 		limit = 50
 	}
 	if offset < 0 {
 		offset = 0
 	}
-	where, args, err := dslFilter(dsl, typ, taskID, companyID)
+	where, args, err := dslFilter(dsl, typ, taskID)
 	if err != nil {
 		return nil, err
 	}

@@ -6,9 +6,9 @@ import (
 )
 
 // TestTargetGateBackfillMigration0022 proves that migration 0022 backfills
-// target_gate=true on existing active scoped tasks (company, intercept rules,
-// or task_scope) while leaving finished/unscoped tasks and explicitly opted-out
-// tasks with target_gate=false.
+// target_gate=true on existing active scoped tasks (legacy company scope,
+// intercept rules, or task_scope) while leaving finished/unscoped tasks and
+// explicitly opted-out tasks with target_gate=false.
 func TestTargetGateBackfillMigration0022(t *testing.T) {
 	t.Parallel()
 	dsn := scratchDSN(t, "tg_backfill_0022")
@@ -17,17 +17,27 @@ func TestTargetGateBackfillMigration0022(t *testing.T) {
 	if err != nil {
 		t.Fatalf("initial Open: %v", err)
 	}
-	coID, _, _, _, _, err := d.Companies().CreateCompanyWithScope("Backfill Target Corp", "", []ScopeInput{{Kind: "domain", Value: "backfill.example.com"}}, "test", true)
-	if err != nil {
-		t.Fatalf("create company: %v", err)
+	var coID int64
+	if err := d.QueryRow(`INSERT INTO companies(name, nkey) VALUES ('Backfill Target Corp', 'backfill target corp') RETURNING id`).Scan(&coID); err != nil {
+		t.Fatalf("insert company: %v", err)
+	}
+
+	// A legacy company-scoped task carries a task_scope(kind='company') row.
+	newCompanyTask := func(name string, opts TaskCreateOptions) *Task {
+		t.Helper()
+		tk, err := d.CreateTaskWithOptions(name, "goal", opts)
+		if err != nil {
+			t.Fatalf("create %s: %v", name, err)
+		}
+		if _, err := d.Exec(`INSERT INTO task_scope(task_id, kind, company_id, source) VALUES ($1, 'company', $2, 'manual')`, tk.ID, coID); err != nil {
+			t.Fatalf("insert %s company scope: %v", name, err)
+		}
+		return tk
 	}
 
 	off := false
 	// 1) Active company-scoped task
-	tCompany, err := d.CreateTaskWithOptions("active-company", "goal", TaskCreateOptions{CompanyIDs: []int64{coID}})
-	if err != nil {
-		t.Fatalf("create company task: %v", err)
-	}
+	tCompany := newCompanyTask("active-company", TaskCreateOptions{})
 	// 2) Active intercept-rule-scoped task
 	tRule, err := d.CreateTaskWithOptions("active-rule", "goal", TaskCreateOptions{
 		InterceptRules: []TaskInterceptRuleInput{{Kind: "exact_domain", Pattern: "target.example.com", Action: "allow", Enabled: true}},
@@ -44,28 +54,16 @@ func TestTargetGateBackfillMigration0022(t *testing.T) {
 		t.Fatalf("insert task_scope: %v", err)
 	}
 	// 4) Finished scoped task -> must stay false
-	tDone, err := d.CreateTaskWithOptions("done-company", "goal", TaskCreateOptions{CompanyIDs: []int64{coID}})
-	if err != nil {
-		t.Fatalf("create done task: %v", err)
-	}
+	tDone := newCompanyTask("done-company", TaskCreateOptions{})
 	// 5) Unscoped active task -> must stay false
 	tUnscoped, err := d.CreateTaskWithOptions("active-unscoped", "goal", TaskCreateOptions{})
 	if err != nil {
 		t.Fatalf("create unscoped task: %v", err)
 	}
 	// 6) Explicitly opted-out active scoped task -> must stay false
-	tOptOut, err := d.CreateTaskWithOptions("explicit-opt-out", "goal", TaskCreateOptions{
-		CompanyIDs: []int64{coID},
-		TargetGate: &off,
-	})
-	if err != nil {
-		t.Fatalf("create opt-out task: %v", err)
-	}
+	tOptOut := newCompanyTask("explicit-opt-out", TaskCreateOptions{TargetGate: &off})
 	// 7) Active scoped task later explicitly turned off via UpdateTask -> must stay false
-	tUpdatedOff, err := d.CreateTaskWithOptions("updated-opt-out", "goal", TaskCreateOptions{CompanyIDs: []int64{coID}})
-	if err != nil {
-		t.Fatalf("create updated-opt-out task: %v", err)
-	}
+	tUpdatedOff := newCompanyTask("updated-opt-out", TaskCreateOptions{})
 	if _, err := d.UpdateTask(tUpdatedOff.ID, TaskPatch{TargetGate: &off}); err != nil {
 		t.Fatalf("UpdateTask opt-out: %v", err)
 	}

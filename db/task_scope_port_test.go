@@ -188,19 +188,19 @@ func TestGrantsCoverScopePortGuard(t *testing.T) {
 		{Kind: "cidr", Value: "10.0.0.2/32", Port: 19321},
 		{Kind: "domain", Value: "example.com", Port: 8443},
 	}
-	if !grantsCoverScopePort(grants, "ip", 0, "", "10.0.0.2/32", "", 19321) {
+	if !grantsCoverScopePort(grants, "ip", "", "10.0.0.2/32", "", 19321) {
 		t.Fatal("exact matching IP:port grant must cover")
 	}
-	if grantsCoverScopePort(grants, "ip", 0, "", "10.0.0.2/32", "", 18431) {
+	if grantsCoverScopePort(grants, "ip", "", "10.0.0.2/32", "", 18431) {
 		t.Fatal("10.0.0.2:19321 grant must NOT cover 10.0.0.2:18431 in Turbo")
 	}
-	if grantsCoverScopePort(grants, "ip", 0, "", "10.0.0.2/32", "", 0) {
+	if grantsCoverScopePort(grants, "ip", "", "10.0.0.2/32", "", 0) {
 		t.Fatal("10.0.0.2:19321 grant must NOT cover portless 10.0.0.2/32 in Turbo")
 	}
-	if !grantsCoverScopePort(grants, "subdomain", 0, "api.example.com", "", "", 8443) {
+	if !grantsCoverScopePort(grants, "subdomain", "api.example.com", "", "", 8443) {
 		t.Fatal("example.com:8443 grant must cover api.example.com:8443")
 	}
-	if grantsCoverScopePort(grants, "subdomain", 0, "api.example.com", "", "", 443) || grantsCoverScopePort(grants, "subdomain", 0, "api.example.com", "", "", 0) {
+	if grantsCoverScopePort(grants, "subdomain", "api.example.com", "", "", 443) || grantsCoverScopePort(grants, "subdomain", "api.example.com", "", "", 0) {
 		t.Fatal("example.com:8443 grant must NOT cover port 443 or portless subdomain in Turbo")
 	}
 }
@@ -223,42 +223,10 @@ func TestAddScopeInternalPortValidation(t *testing.T) {
 		t.Errorf("mismatched domain ports err=%v, want conflicting port", err)
 	}
 	// Port rejected on non-network kinds.
-	for _, kind := range []string{"company", "icp", "keyword", "app"} {
+	for _, kind := range []string{"icp", "keyword", "app"} {
 		if _, err := store.addScopeInternal(1, kind, "acme", 8443, "", "manual", true, false); err == nil {
 			t.Errorf("kind=%q with explicitPort=8443 should fail validation", kind)
 		}
-	}
-}
-
-func TestCompanyScopeRejectsNonzeroPorts(t *testing.T) {
-	t.Parallel()
-
-	rules, invalid, errs := parseScopeInputs([]ScopeInput{
-		{Value: "198.51.100.0/24:8443"},
-		{Value: "10.0.0.2:8443"},
-		{Value: "[2001:db8::1]:8443"},
-		{Value: "https://api.example.com:8443/path"},
-		{Value: "example.com:https"},
-		{Value: "example.com:http"},
-		{Value: "198.51.100.0/24"},
-		{Value: "10.0.0.2"},
-		{Value: "example.com"},
-	})
-	if invalid != 6 || len(errs) != 6 {
-		t.Fatalf("expected 6 invalid port-qualified company scope entries, got invalid=%d errs=%v", invalid, errs)
-	}
-	for _, msg := range errs {
-		if !strings.Contains(msg, "company scope does not support port restrictions") {
-			t.Errorf("unexpected error message %q", msg)
-		}
-	}
-	if len(rules) != 3 {
-		t.Fatalf("expected 3 valid portless rules, got %+v", rules)
-	}
-
-	// Defense-in-depth: insertScopeRuleTx also rejects any rule with Port > 0 before touching tx.
-	if _, err := insertScopeRuleTx(nil, 1, ParsedScope{Kind: "cidr", Net: "198.51.100.0/24", Port: 8443}, "test", true); err == nil || !strings.Contains(err.Error(), "company scope does not support port restrictions") {
-		t.Fatalf("insertScopeRuleTx with Port=8443 err=%v, want port rejection", err)
 	}
 }
 
@@ -293,7 +261,7 @@ func TestAssetEffectivePortSQLRegex(t *testing.T) {
 
 // PG integration test: runs in CI (PG16) and skips cleanly when PG is unavailable locally.
 func TestTaskScopePortStorageExpansionAndCoveragePG(t *testing.T) {
-	d, assets, _ := testSetup(t)
+	d, assets := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 
 	task, err := d.CreateTask("port-scope integration", "test http://10.0.0.2:19321", nil, 0, 0)

@@ -25,7 +25,7 @@ func TestPlanHeartbeatFloor(t *testing.T) {
 }
 
 func TestPlannerWakeQueries(t *testing.T) {
-	d, _, _ := testSetup(t)
+	d, _ := testSetup(t)
 	defer d.Close()
 	task, err := d.CreateTaskWithOptions("planner wake", "g", TaskCreateOptions{})
 	if err != nil {
@@ -93,7 +93,7 @@ func TestPlannerWakeQueries(t *testing.T) {
 
 // Only a ctf task changes the defaults, and what the request sets wins.
 func TestCreateTaskCTFDefaults(t *testing.T) {
-	d, _, _ := testSetup(t)
+	d, _ := testSetup(t)
 	defer d.Close()
 	on, off := true, false
 	for name, tc := range map[string]struct {

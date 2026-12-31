@@ -5,11 +5,10 @@ import (
 	"testing"
 )
 
-// TestTaskEgressGrants checks the gate-facing view of a task's approved
-// egress: the task's own operator-approved unexpanded rows and the entries
-// frozen by approved company grants, normalized as the sandbox proxy builds
-// them. Unapproved and expanded rows grant nothing, and allow rules are not
-// part of the set.
+// TestTaskEgressGrants pins the gate-facing egress view fail-closed: only
+// operator-approved, unexpanded task_scope rows grant egress. Agent/auto rows,
+// expanded rows, and legacy company rows (kind='company') or frozen
+// task_scope_egress rows grant nothing.
 func TestTaskEgressGrants(t *testing.T) {
 	t.Parallel()
 	d := openScratchMigratedDB(t, "egress_grants")
@@ -31,7 +30,7 @@ func TestTaskEgressGrants(t *testing.T) {
 		{`INSERT INTO task_scope(task_id, kind, domain, source, approved_by_operator) VALUES ($1, 'root_domain', 'unapproved.test', 'agent', false)`, []any{taskID}},
 		{`INSERT INTO task_scope(task_id, kind, domain, source, approved_by_operator, expanded) VALUES ($1, 'subdomain', 'expanded.test', 'manual', true, true)`, []any{taskID}},
 		{`INSERT INTO task_scope(task_id, kind, company_id, source, approved_by_operator) VALUES ($1, 'company', $2, 'manual', true)`, []any{taskID, companyID}},
-		{`INSERT INTO task_scope_egress(task_id, kind, value, company_id) VALUES ($1, 'domain', '*.Lab.test', $2), ($1, 'cidr', '198.51.100.0/24', $2)`, []any{taskID, companyID}},
+		{`INSERT INTO task_scope_egress(task_id, kind, value, company_id) VALUES ($1, 'domain', 'frozen.test', $2), ($1, 'cidr', '198.51.100.0/24', $2)`, []any{taskID, companyID}},
 	}
 	for _, s := range seeds {
 		if _, err := d.Exec(s.stmt, s.args...); err != nil {
@@ -49,19 +48,20 @@ func TestTaskEgressGrants(t *testing.T) {
 		}
 		byKind[g.Kind][g.Value] = true
 	}
-	for _, want := range []string{"lab.test"} {
-		if !byKind["domain"][want] {
-			t.Errorf("domains %v, want %s", byKind["domain"], want)
-		}
-	}
-	for _, bad := range []string{"unapproved.test", "expanded.test", "*.lab.test", "*.Lab.test"} {
+	for _, bad := range []string{"unapproved.test", "expanded.test", "frozen.test"} {
 		if byKind["domain"][bad] {
 			t.Errorf("domains %v, must not hold %s", byKind["domain"], bad)
 		}
 	}
+	if len(byKind["domain"]) != 0 {
+		t.Errorf("domains %v, want none", byKind["domain"])
+	}
 	// net::text may render a /32 with or without the prefix length.
 	cidrOK := false
 	for v := range byKind["cidr"] {
+		if v == "198.51.100.0/24" {
+			t.Errorf("frozen task_scope_egress range leaked into egress: %v", byKind["cidr"])
+		}
 		if strings.HasPrefix(v, "192.0.2.5") {
 			cidrOK = true
 		}
@@ -69,13 +69,8 @@ func TestTaskEgressGrants(t *testing.T) {
 	if !cidrOK {
 		t.Errorf("cidrs %v, want the approved 192.0.2.5", byKind["cidr"])
 	}
-	for _, want := range []string{"198.51.100.0/24"} {
-		if !byKind["cidr"][want] {
-			t.Errorf("cidrs %v, want %s", byKind["cidr"], want)
-		}
-	}
-	if len(byKind["cidr"]) != 2 {
-		t.Errorf("cidrs %v, want exactly the approved ip and the frozen company range", byKind["cidr"])
+	if len(byKind["cidr"]) != 1 {
+		t.Errorf("cidrs %v, want exactly the approved ip", byKind["cidr"])
 	}
 	if got, err := d.TaskEgressGrants(0); err != nil || got != nil {
 		t.Errorf("TaskEgressGrants(0) = %v, %v, want nil, nil", got, err)

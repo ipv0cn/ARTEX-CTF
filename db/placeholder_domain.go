@@ -165,55 +165,6 @@ func isPlaceholderAllowRule(r AssetInterceptRule) bool {
 	}
 }
 
-func (s *AssetStore) companyScopeCoversPlaceholder(taskID, companyID int64, host string) (covered, hasNonExample bool, err error) {
-	ruleCount := 0
-	q := s.scopeQuerier()
-
-	checkRows := func(query string, args ...any) (bool, error) {
-		rows, qErr := q.Query(query, args...)
-		if qErr != nil {
-			return false, qErr
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var kind, val string
-			if scanErr := rows.Scan(&kind, &val); scanErr != nil {
-				return false, scanErr
-			}
-			ruleCount++
-			if kind == "domain" {
-				d := NormalizePlaceholderHost(val)
-				if d != "" && (host == d || strings.HasSuffix(host, "."+d)) {
-					return true, nil
-				}
-				if d != "" && !isPlaceholderHost(d) {
-					hasNonExample = true
-				}
-			} else {
-				hasNonExample = true
-			}
-		}
-		return false, rows.Err()
-	}
-
-	if hit, qErr := checkRows(`SELECT kind, COALESCE(domain,'') FROM company_scope WHERE company_id=$1`, companyID); qErr != nil {
-		return false, false, qErr
-	} else if hit {
-		return true, false, nil
-	}
-
-	if hit, qErr := checkRows(`SELECT kind, value FROM task_scope_egress WHERE task_id=$1 AND company_id=$2`, taskID, companyID); qErr != nil {
-		return false, false, qErr
-	} else if hit {
-		return true, false, nil
-	}
-
-	if ruleCount == 0 {
-		hasNonExample = true
-	}
-	return false, hasNonExample, nil
-}
-
 func (s *AssetStore) loadTaskAllowRules(taskID int64) ([]AssetInterceptRule, error) {
 	rows, err := s.scopeQuerier().Query(
 		`SELECT id, enabled, kind, pattern, COALESCE(note,'') FROM task_intercept_rules WHERE task_id=$1 AND action='allow' AND enabled = TRUE ORDER BY id`,
@@ -241,8 +192,8 @@ func (s *AssetStore) loadTaskAllowRules(taskID int64) ([]AssetInterceptRule, err
 //   - taskID <= 0 returns (false, nil).
 //   - Tasks with no non-example declared/approved scope (e.g., brand-new unscoped
 //     tasks or test tasks scoped only to example.*) return (false, nil).
-//   - Tasks whose declared/approved scope (including company scope and enabled
-//     task allow rules) covers the placeholder host return (false, nil).
+//   - Tasks whose declared/approved scope (including enabled task allow rules)
+//     covers the placeholder host return (false, nil).
 //   - Database lookup errors are returned so callers can fail closed.
 func (s *AssetStore) ShouldRejectPlaceholderDomain(taskID int64, raw string) (bool, error) {
 	host := NormalizePlaceholderHost(raw)
@@ -285,20 +236,6 @@ func (s *AssetStore) ShouldRejectPlaceholderDomain(taskID int64, raw string) (bo
 				return false, nil
 			}
 			if !isPlaceholderHost(d) {
-				hasNonExampleDeclared = true
-			}
-		case "company":
-			if r.CompanyID == nil || *r.CompanyID <= 0 {
-				continue
-			}
-			covered, nonExample, qErr := s.companyScopeCoversPlaceholder(taskID, *r.CompanyID, host)
-			if qErr != nil {
-				return false, qErr
-			}
-			if covered {
-				return false, nil
-			}
-			if nonExample {
 				hasNonExampleDeclared = true
 			}
 		case "ip", "cidr", "icp", "keyword", "app":

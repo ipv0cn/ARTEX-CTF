@@ -31,7 +31,7 @@ func TestTaskPathScopeRejectsNULBeforeTransaction(t *testing.T) {
 }
 
 func TestTaskPathScopeReviewCleansModelText(t *testing.T) {
-	d, store, _ := testSetup(t)
+	d, store := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	task, err := d.CreateTask("audit text", "test", nil, 0, 0)
 	if err != nil {
@@ -61,7 +61,7 @@ func TestTaskPathScopeReviewCleansModelText(t *testing.T) {
 }
 
 func TestTaskPathScopeNotes(t *testing.T) {
-	d, store, _ := testSetup(t)
+	d, store := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	task, err := d.CreateTask("record notes", "test", nil, 0, 0)
 	if err != nil {
@@ -117,7 +117,7 @@ func TestTaskPathScopeNotes(t *testing.T) {
 
 func TestTaskPathScopeAutomaticReview(t *testing.T) {
 	ctx := context.Background()
-	d, store, _ := testSetup(t)
+	d, store := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	task, err := d.CreateTask("automatic review", "test", nil, 0, 0)
 	if err != nil {
@@ -200,7 +200,7 @@ func TestTaskPathScopeAutomaticReview(t *testing.T) {
 
 func TestTaskPathScopeReviewConcurrentClaimAndSettle(t *testing.T) {
 	ctx := context.Background()
-	d, store, _ := testSetup(t)
+	d, store := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	task, err := d.CreateTask("review race", "test", nil, 0, 0)
 	if err != nil {
@@ -256,7 +256,7 @@ func TestTaskPathScopeReviewConcurrentClaimAndSettle(t *testing.T) {
 
 func TestTaskPathScopeReviewCannotOverwriteHumanDecision(t *testing.T) {
 	ctx := context.Background()
-	d, store, _ := testSetup(t)
+	d, store := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	task, err := d.CreateTask("human interleave", "test", nil, 0, 0)
 	if err != nil {
@@ -294,7 +294,7 @@ func TestTaskPathScopeReviewCannotOverwriteHumanDecision(t *testing.T) {
 
 func TestTaskPathScopeGrantLimit(t *testing.T) {
 	ctx := context.Background()
-	d, store, _ := testSetup(t)
+	d, store := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	task, err := d.CreateTask("grant limit", "test", nil, 0, 0)
 	if err != nil {
@@ -368,7 +368,7 @@ func TestTaskPathScopeGrantLimit(t *testing.T) {
 
 func TestTaskPathScopeExpiredClaimCannotApprove(t *testing.T) {
 	ctx := context.Background()
-	d, store, _ := testSetup(t)
+	d, store := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	task, err := d.CreateTask("expired claim", "test", nil, 0, 0)
 	if err != nil {
@@ -396,7 +396,7 @@ func TestTaskPathScopeExpiredClaimCannotApprove(t *testing.T) {
 
 func TestTaskPathScopeSettlementChecksCurrentConfig(t *testing.T) {
 	ctx := context.Background()
-	d, store, _ := testSetup(t)
+	d, store := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	task, err := d.CreateTask("settlement config check", "test", nil, 0, 0)
 	if err != nil {
@@ -419,7 +419,7 @@ func TestTaskPathScopeSettlementChecksCurrentConfig(t *testing.T) {
 }
 
 func TestTaskPathScopePinCapacity(t *testing.T) {
-	d, store, _ := testSetup(t)
+	d, store := testSetup(t)
 	t.Cleanup(func() { d.Close() })
 	task, err := d.CreateTask("grant capacity", "test", nil, 0, 0)
 	if err != nil {

@@ -7,13 +7,14 @@ import (
 	"net/url"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 )
 
 // ParsedScope is one parsed asset-scope entry. Its kind selects Domain, Net, or Value.
-// Used internally by the company scope parsers and CompanyStore.
+// Used internally by the scope parsers and task scope registration.
 type ParsedScope struct {
 	Kind   string // "domain" | "ip" | "cidr" | "icp" | "keyword"
 	Domain string // normalized registrable/root domain (kind=domain)
@@ -23,7 +24,7 @@ type ParsedScope struct {
 	Raw    string // original input line
 }
 
-// ScopeInput is the structured API form for a company scope rule. Empty Kind
+// ScopeInput is the structured API form for one task scope rule. Empty Kind
 // uses the same automatic classification as the single-textarea UI.
 type ScopeInput struct {
 	Kind  string `json:"kind,omitempty"`
@@ -115,7 +116,7 @@ func ParseScopeInput(input ScopeInput) (ParsedScope, error) {
 	case "keyword":
 		value := normalizeKeyword(raw)
 		if value == "" {
-			return ParsedScope{Kind: kind, Raw: raw}, fmt.Errorf("company keyword must not be empty")
+			return ParsedScope{Kind: kind, Raw: raw}, fmt.Errorf("scope keyword must not be empty")
 		}
 		return ParsedScope{Kind: kind, Value: value, Raw: raw}, nil
 	default:
@@ -165,8 +166,8 @@ func ParseAutoScopeLine(line string) (ParsedScope, error) {
 	// An ICP filing number itself contains no dot (e.g. Beijing ICP filing
 	// 12345678-1). Text with a dot has usually picked up a domain or a version
 	// number; storing it as ICP would only produce a dead rule that never matches
-	// any asset — ICP attribution uses exact equality (see the kind='icp'
-	// attribution query in companies.go), so such text is classified as a keyword.
+	// any asset — ICP matching uses exact equality, so such text is classified
+	// as a keyword.
 	lower := strings.ToLower(raw)
 	if !strings.ContainsAny(raw, ".\uff0e\u3002") &&
 		(strings.Contains(lower, "icp") || strings.Contains(lower, "filing")) {
@@ -334,4 +335,46 @@ func ParseScopeLine(line string) (ParsedScope, error) {
 	}
 	r.Kind, r.Domain, r.Port = "domain", d, port
 	return r, nil
+}
+
+// Raw and normalized textual scope payloads are bounded by Unicode rune count
+// so multi-byte input is treated consistently by the API and DB layer.
+const (
+	MaxScopeRawRunes   = 1024
+	MaxScopeValueRunes = 1024
+)
+
+// ScopeValidationError identifies a client-correctable scope error.
+// Storage and transaction failures are returned as ordinary errors instead.
+type ScopeValidationError struct{ Message string }
+
+func (e *ScopeValidationError) Error() string { return e.Message }
+
+// ValidateScopeInputBounds applies request-wide limits before parsing.
+// Only the length of a single rule is constrained; the number of rules is not.
+func ValidateScopeInputBounds(inputs []ScopeInput) error {
+	for i, input := range inputs {
+		if utf8.RuneCountInString(input.Value) > MaxScopeRawRunes {
+			return &ScopeValidationError{Message: fmt.Sprintf(
+				"scope rule #%d raw value is too long: at most %d characters", i+1, MaxScopeRawRunes,
+			)}
+		}
+	}
+	return nil
+}
+
+func validateParsedScopeBounds(rules []ParsedScope) error {
+	for i, rule := range rules {
+		if utf8.RuneCountInString(rule.Raw) > MaxScopeRawRunes {
+			return &ScopeValidationError{Message: fmt.Sprintf(
+				"scope rule #%d raw value is too long: at most %d characters", i+1, MaxScopeRawRunes,
+			)}
+		}
+		if utf8.RuneCountInString(rule.Value) > MaxScopeValueRunes {
+			return &ScopeValidationError{Message: fmt.Sprintf(
+				"scope rule #%d normalized value is too long: at most %d characters", i+1, MaxScopeValueRunes,
+			)}
+		}
+	}
+	return nil
 }

@@ -102,32 +102,25 @@ func TestTaskLessonsUsesTaskScopeAndRanksCompanyFirst(t *testing.T) {
 	t.Cleanup(func() { d.Close() })
 
 	stamp := time.Now().UnixNano()
-	cs := d.Companies()
-	companyA, _, err := cs.UpsertCompany(fmt.Sprintf("LessonCoA %d", stamp), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupCompany(d, companyA) })
-	companyB, _, err := cs.UpsertCompany(fmt.Sprintf("LessonCoB %d", stamp), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupCompany(d, companyB) })
+	companyA := legacyCompany(t, d, fmt.Sprintf("LessonCoA %d", stamp))
+	companyB := legacyCompany(t, d, fmt.Sprintf("LessonCoB %d", stamp))
 
 	taskA, err := d.CreateTaskWithOptions("lesson scope A", "goal", TaskCreateOptions{
-		Name: fmt.Sprintf("lesson-a-%d", stamp), CompanyIDs: []int64{companyA},
+		Name: fmt.Sprintf("lesson-a-%d", stamp),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cleanupErr(t, "task A", d.DeleteTask(taskA.ID)) })
+	addLegacyTaskCompanyScope(t, d, taskA.ID, companyA)
 	taskB, err := d.CreateTaskWithOptions("lesson scope B", "goal", TaskCreateOptions{
-		Name: fmt.Sprintf("lesson-b-%d", stamp), CompanyIDs: []int64{companyB},
+		Name: fmt.Sprintf("lesson-b-%d", stamp),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cleanupErr(t, "task B", d.DeleteTask(taskB.ID)) })
+	addLegacyTaskCompanyScope(t, d, taskB.ID, companyB)
 
 	genericKey := fmt.Sprintf("lesson-generic-%d", stamp)
 	aKey := fmt.Sprintf("lesson-a-%d", stamp)
@@ -224,18 +217,15 @@ func TestExtractLessonsScopesSingleCompanyFromTaskScope(t *testing.T) {
 	t.Cleanup(func() { d.Close() })
 
 	stamp := time.Now().UnixNano()
-	companyID, _, err := d.Companies().UpsertCompany(fmt.Sprintf("LessonExtract %d", stamp), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupCompany(d, companyID) })
+	companyID := legacyCompany(t, d, fmt.Sprintf("LessonExtract %d", stamp))
 	task, err := d.CreateTaskWithOptions("extract scope", "goal", TaskCreateOptions{
-		Name: fmt.Sprintf("lesson-extract-%d", stamp), CompanyIDs: []int64{companyID},
+		Name: fmt.Sprintf("lesson-extract-%d", stamp),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cleanupErr(t, "extract task", d.DeleteTask(task.ID)) })
+	addLegacyTaskCompanyScope(t, d, task.ID, companyID)
 	var extractedFID int64
 	if err := d.QueryRow(`
 		INSERT INTO findings(task_id,vulnclass,name,summary,severity,status)
@@ -279,25 +269,18 @@ func TestExtractLessonsSkipsMultiCompanyTask(t *testing.T) {
 	t.Cleanup(func() { d.Close() })
 
 	stamp := time.Now().UnixNano()
-	cs := d.Companies()
-	companyA, _, err := cs.UpsertCompany(fmt.Sprintf("LessonMultiA %d", stamp), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupCompany(d, companyA) })
-	companyB, _, err := cs.UpsertCompany(fmt.Sprintf("LessonMultiB %d", stamp), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupCompany(d, companyB) })
+	companyA := legacyCompany(t, d, fmt.Sprintf("LessonMultiA %d", stamp))
+	companyB := legacyCompany(t, d, fmt.Sprintf("LessonMultiB %d", stamp))
 
 	task, err := d.CreateTaskWithOptions("extract multi company", "goal", TaskCreateOptions{
-		Name: fmt.Sprintf("lesson-multi-%d", stamp), CompanyIDs: []int64{companyA, companyB},
+		Name: fmt.Sprintf("lesson-multi-%d", stamp),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cleanupErr(t, "multi-company task", d.DeleteTask(task.ID)) })
+	addLegacyTaskCompanyScope(t, d, task.ID, companyA)
+	addLegacyTaskCompanyScope(t, d, task.ID, companyB)
 	findingID := insertLessonFinding(t, d, task.ID, "confirmed")
 
 	n, err := d.ExtractLessonsForTask(t.Context(), task.ID)
@@ -1020,24 +1003,16 @@ func TestMultiCompanyExtractStillRetracts(t *testing.T) {
 	t.Cleanup(func() { d.Close() })
 
 	stamp := time.Now().UnixNano()
-	cs := d.Companies()
-	companyA, _, err := cs.UpsertCompany(fmt.Sprintf("LessonRetractA %d", stamp), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupCompany(d, companyA) })
-	companyB, _, err := cs.UpsertCompany(fmt.Sprintf("LessonRetractB %d", stamp), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupCompany(d, companyB) })
+	companyA := legacyCompany(t, d, fmt.Sprintf("LessonRetractA %d", stamp))
+	companyB := legacyCompany(t, d, fmt.Sprintf("LessonRetractB %d", stamp))
 	task, err := d.CreateTaskWithOptions("extract then multi", "goal", TaskCreateOptions{
-		Name: fmt.Sprintf("lesson-retract-multi-%d", stamp), CompanyIDs: []int64{companyA},
+		Name: fmt.Sprintf("lesson-retract-multi-%d", stamp),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cleanupErr(t, "task", d.DeleteTask(task.ID)) })
+	addLegacyTaskCompanyScope(t, d, task.ID, companyA)
 	cue := fmt.Sprintf("xss-multi-retract-%d", stamp)
 	label := fmt.Sprintf("reflected in search %d", stamp)
 	var fid int64
@@ -1082,24 +1057,16 @@ func TestMultiCompanyExtractKeepsUnchangedNegative(t *testing.T) {
 	t.Cleanup(func() { d.Close() })
 
 	stamp := time.Now().UnixNano()
-	cs := d.Companies()
-	companyA, _, err := cs.UpsertCompany(fmt.Sprintf("LessonKeepNegA %d", stamp), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupCompany(d, companyA) })
-	companyB, _, err := cs.UpsertCompany(fmt.Sprintf("LessonKeepNegB %d", stamp), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupCompany(d, companyB) })
+	companyA := legacyCompany(t, d, fmt.Sprintf("LessonKeepNegA %d", stamp))
+	companyB := legacyCompany(t, d, fmt.Sprintf("LessonKeepNegB %d", stamp))
 	task, err := d.CreateTaskWithOptions("negative then multi", "goal", TaskCreateOptions{
-		Name: fmt.Sprintf("lesson-keep-neg-%d", stamp), CompanyIDs: []int64{companyA},
+		Name: fmt.Sprintf("lesson-keep-neg-%d", stamp),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cleanupErr(t, "task", d.DeleteTask(task.ID)) })
+	addLegacyTaskCompanyScope(t, d, task.ID, companyA)
 	cue := fmt.Sprintf("xss-keep-neg-%d", stamp)
 	label := fmt.Sprintf("reflected in search %d", stamp)
 	t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM rsi_lessons WHERE cue=$1`, cue) })
@@ -2135,24 +2102,20 @@ func TestTaskLessonsCueRankingAndNoStarvationPG(t *testing.T) {
 	t.Cleanup(func() { d.Close() })
 
 	stamp := time.Now().UnixNano()
-	companyID, _, err := d.Companies().UpsertCompany(fmt.Sprintf("LessonRankCo %d", stamp), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { cleanupCompany(d, companyID) })
+	companyID := legacyCompany(t, d, fmt.Sprintf("LessonRankCo %d", stamp))
 
 	task, err := d.CreateTaskWithOptions(
 		"Inspect checkout API for SQL Injection",
 		"Find SQL Injection vulnerabilities on the GraphQL service",
 		TaskCreateOptions{
-			Name:       fmt.Sprintf("lesson-rank-%d", stamp),
-			CompanyIDs: []int64{companyID},
+			Name: fmt.Sprintf("lesson-rank-%d", stamp),
 		},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { cleanupErr(t, "rank task", d.DeleteTask(task.ID)) })
+	addLegacyTaskCompanyScope(t, d, task.ID, companyID)
 
 	var assetID int64
 	if err := d.QueryRow(`

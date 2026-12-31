@@ -85,7 +85,7 @@ func assertNoRestoreURLCredential(t *testing.T, d *DB, id int64) {
 }
 
 func TestRestoreArchiveAssetsStripsURLUserinfo(t *testing.T) {
-	d, av2, _ := testSetup(t)
+	d, av2 := testSetup(t)
 	defer d.Close()
 	restoreURLCleanup(d)
 	defer restoreURLCleanup(d)
@@ -150,7 +150,7 @@ func TestRestoreArchiveAssetsStripsURLUserinfo(t *testing.T) {
 }
 
 func TestRestoreArchiveAssetsReusesCleanURLRow(t *testing.T) {
-	d, av2, _ := testSetup(t)
+	d, av2 := testSetup(t)
 	defer d.Close()
 	restoreURLCleanup(d)
 	defer restoreURLCleanup(d)
@@ -204,7 +204,7 @@ func TestRestoreArchiveAssetsReusesCleanURLRow(t *testing.T) {
 }
 
 func TestRestoreArchiveAssetsDedupsURLAcrossCredentials(t *testing.T) {
-	d, av2, _ := testSetup(t)
+	d, av2 := testSetup(t)
 	defer d.Close()
 	restoreURLCleanup(d)
 	defer restoreURLCleanup(d)
@@ -234,7 +234,7 @@ func TestRestoreArchiveAssetsDedupsURLAcrossCredentials(t *testing.T) {
 }
 
 func TestRestoreArchiveAssetsLeavesDomainAndIPURLUntouched(t *testing.T) {
-	d, av2, _ := testSetup(t)
+	d, av2 := testSetup(t)
 	defer d.Close()
 	restoreURLCleanup(d)
 	defer restoreURLCleanup(d)

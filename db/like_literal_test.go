@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"testing"
-	"time"
 )
 
 // likeLiteralCases pairs a keyword holding a LIKE special character with a text
@@ -219,20 +218,9 @@ func TestPanelSearchesMatchKeywordLiterally(t *testing.T) {
 				t.Errorf("task archives: q=%q got tasks %v total %d, want %v", c.q, got, archives.Total, want)
 			}
 
-			var company int64
-			for _, name := range []string{c.decoy, c.hit} {
-				if err := d.QueryRow(`INSERT INTO companies(name,nkey) VALUES ($1,$2) RETURNING id`, name, fmt.Sprintf("like-%d", time.Now().UnixNano())).Scan(&company); err != nil {
-					t.Fatal(err)
-				}
-				id := company
-				t.Cleanup(func() { cleanupExec(t, d, `DELETE FROM companies WHERE id=$1`, id) })
-			}
-			mentions, err := d.SearchChatMentions(context.Background(), "company", c.q)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(mentions) != 1 || mentions[0].ID != company {
-				t.Errorf("chat mentions: q=%q got %+v, want only company %d", c.q, mentions, company)
+			// Company mention search was removed with company management.
+			if _, err := d.SearchChatMentions(context.Background(), "company", c.q); err == nil {
+				t.Errorf("chat mentions: company kind accepted after company management removal")
 			}
 		})
 	}

@@ -42,7 +42,6 @@ type TaskOutcome struct {
 	TaskID      int64               `json:"task_id"`
 	Status      string              `json:"status"`
 	CategoryID  int64               `json:"category_id"`
-	CompanyID   int64               `json:"company_id"`
 	Findings    TaskOutcomeFindings `json:"findings"`
 	Retests     TaskOutcomeRetests  `json:"retests"`
 	Tokens      TaskOutcomeTokens   `json:"tokens"`
@@ -57,7 +56,7 @@ func (d *DB) TaskOutcome(ctx context.Context, taskID int64) (TaskOutcome, error)
 	var o TaskOutcome
 	err := d.QueryRowContext(ctx, `
 		SELECT t.id, t.status,
-		       COALESCE(t.category_id,0), COALESCE(t.company_id,0),
+		       COALESCE(t.category_id,0),
 		       COALESCE(f.total,0), COALESCE(f.confirmed,0), COALESCE(f.open,0),
 		       COALESCE(f.false_positive,0), COALESCE(f.duplicate,0),
 		       COALESCE(f.critical,0), COALESCE(f.high,0),
@@ -106,7 +105,7 @@ func (d *DB) TaskOutcome(ctx context.Context, taskID int64) (TaskOutcome, error)
 		) su ON true
 		WHERE t.id=$1 AND t.deleted_at IS NULL`, taskID).Scan(
 		&o.TaskID, &o.Status,
-		&o.CategoryID, &o.CompanyID,
+		&o.CategoryID,
 		&o.Findings.Total, &o.Findings.Confirmed, &o.Findings.Open,
 		&o.Findings.FalsePositive, &o.Findings.Duplicate,
 		&o.Findings.Critical, &o.Findings.High, &o.Findings.Medium, &o.Findings.Low,

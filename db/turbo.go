@@ -195,50 +195,38 @@ func loadTaskBlockRulesContext(ctx context.Context, q scopeQuerierContext, taskI
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	rows, err := q.QueryContext(ctx, `SELECT id, enabled, kind, pattern, COALESCE(note,'') FROM asset_intercept_rules WHERE enabled = TRUE ORDER BY id`)
+	var out []AssetInterceptRule
+	if taskID <= 0 {
+		return out, nil
+	}
+	rows, err := q.QueryContext(ctx, `SELECT id, enabled, kind, pattern, COALESCE(note,'') FROM task_intercept_rules WHERE task_id=$1 AND action='block' AND enabled = TRUE ORDER BY id`, taskID)
 	if err != nil {
 		return nil, err
 	}
-	out, err := appendBlockRules(nil, rows)
+	out, err = appendBlockRules(out, rows)
 	if err != nil {
 		return nil, err
-	}
-	if taskID > 0 {
-		trows, err := q.QueryContext(ctx, `SELECT id, enabled, kind, pattern, COALESCE(note,'') FROM task_intercept_rules WHERE task_id=$1 AND action='block' AND enabled = TRUE ORDER BY id`, taskID)
-		if err != nil {
-			return nil, err
-		}
-		out, err = appendBlockRules(out, trows)
-		if err != nil {
-			return nil, err
-		}
 	}
 	return out, nil
 }
 
-// loadTaskBlockRules returns all enabled global asset_intercept_rules and
-// task-level block rules for taskID using q (either a transaction or *DB).
+// loadTaskBlockRules returns all enabled task-level block rules for taskID
+// using q (either a transaction or *DB). The retired global
+// asset_intercept_rules table is never read.
 func loadTaskBlockRules(q scopeQuerier, taskID int64) ([]AssetInterceptRule, error) {
 	if q == nil {
 		return nil, errors.New("no database connection")
 	}
-	rows, err := q.Query(`SELECT id, enabled, kind, pattern, COALESCE(note,'') FROM asset_intercept_rules WHERE enabled = TRUE ORDER BY id`)
+	if taskID <= 0 {
+		return nil, nil
+	}
+	rows, err := q.Query(`SELECT id, enabled, kind, pattern, COALESCE(note,'') FROM task_intercept_rules WHERE task_id=$1 AND action='block' AND enabled = TRUE ORDER BY id`, taskID)
 	if err != nil {
 		return nil, err
 	}
 	out, err := appendBlockRules(nil, rows)
 	if err != nil {
 		return nil, err
-	}
-	if taskID > 0 {
-		trows, err := q.Query(`SELECT id, enabled, kind, pattern, COALESCE(note,'') FROM task_intercept_rules WHERE task_id=$1 AND action='block' AND enabled = TRUE ORDER BY id`, taskID)
-		if err != nil {
-			return nil, err
-		}
-		out, err = appendBlockRules(out, trows)
-		if err != nil {
-			return nil, err
-		}
 	}
 	return out, nil
 }
@@ -265,7 +253,7 @@ func appendBlockRules(out []AssetInterceptRule, rows *sql.Rows) ([]AssetIntercep
 // taskScopeAllowedForTurbo reports whether Turbo mode may auto-approve a
 // task_scope entry. It always refuses runner hard-deny prefixes (loopback,
 // link-local, IMDS, management overlays, NAT64 forms) and anything matching an
-// enabled global or task-level asset block rule.
+// enabled task-level asset block rule.
 func taskScopeAllowedForTurbo(blockRules []AssetInterceptRule, kind, domain, netStr, value string, resolvedIPs []string) bool {
 	if len(resolvedIPs) > 0 {
 		for _, raw := range resolvedIPs {
@@ -339,7 +327,7 @@ func taskScopeAllowedForTurbo(blockRules []AssetInterceptRule, kind, domain, net
 			}
 		}
 		return true
-	case "company", "icp", "keyword", "app":
+	case "icp", "keyword", "app":
 		return true
 	default:
 		return false
@@ -347,21 +335,14 @@ func taskScopeAllowedForTurbo(blockRules []AssetInterceptRule, kind, domain, net
 }
 
 // operatorScopeGrants returns the entries the operator approved for a task: its
-// approved 'manual' task_scope rows (domains and CIDRs as egress entries, a
-// company as kind "company" with the company id, icp/keyword/app as
-// themselves) and, under those company grants, the frozen task_scope_egress
-// entries that still match one of the company's operator-approved
-// company_scope rules. Rows Turbo approved (source 'turbo', or 'auto' rows it
-// promoted) are left out, so one Turbo decision can never become the ground for
-// the next. Entries migration 0024 grandfathered from company assets or from
-// company_scope rules nobody approved keep their egress but anchor nothing.
+// approved 'manual' task_scope rows (domains and CIDRs as egress entries,
+// icp/keyword/app as themselves). Rows Turbo approved (source 'turbo', or
+// 'auto' rows it promoted) are left out, so one Turbo decision can never become
+// the ground for the next.
 //
 // The task's own grants are protected by the per-task decision lock
 // (lockTaskScopeDecisions), which every Turbo decision and every operator
-// withdrawal of a task_scope row take. The company_scope rules that qualify a
-// snapshot entry belong to the company, not the task, so they are read FOR KEY
-// SHARE: an operator replacing them waits for Turbo's decision to commit, and
-// a replacement that commits first is not seen.
+// withdrawal of a task_scope row take.
 func operatorScopeGrantsContext(ctx context.Context, q scopeQuerierContext, taskID int64) ([]ScopeEgress, error) {
 	if q == nil || taskID <= 0 {
 		return nil, nil
@@ -396,24 +377,12 @@ func operatorScopeGrantsContext(ctx context.Context, q scopeQuerierContext, task
 	if err := read(`
 SELECT CASE WHEN kind IN ('ip','cidr') THEN 'cidr' WHEN kind IN ('root_domain','subdomain') THEN 'domain' ELSE kind END,
        CASE WHEN kind IN ('ip','cidr') THEN COALESCE(net::text,'')
-            WHEN kind='company' THEN COALESCE(company_id,0)::text
             WHEN kind IN ('root_domain','subdomain','exact_host') THEN COALESCE(NULLIF(domain,''), value, '')
             ELSE COALESCE(value,'') END,
        COALESCE(port, 0)
 FROM task_scope
 WHERE task_id=$1 AND approved_by_operator AND source='manual' AND NOT COALESCE(expanded,false)
-  AND kind IN ('root_domain','subdomain','exact_host','ip','cidr','company','icp','keyword','app')`); err != nil {
-		return nil, err
-	}
-	if err := read(`
-SELECT e.kind, e.value, 0
-FROM task_scope_egress e
-JOIN task_scope c ON c.task_id=e.task_id AND c.kind='company' AND c.company_id=e.company_id
-JOIN company_scope cs ON cs.company_id=e.company_id AND cs.approved_by_operator
- AND ((e.kind='domain' AND cs.kind='domain' AND lower(trim(cs.domain))=e.value)
-   OR (e.kind='cidr' AND cs.kind IN ('ip','cidr') AND cs.net::text=e.value))
-WHERE e.task_id=$1 AND c.approved_by_operator AND c.source='manual' AND NOT COALESCE(c.expanded,false)
-FOR KEY SHARE OF cs`); err != nil {
+  AND kind IN ('root_domain','subdomain','exact_host','ip','cidr','icp','keyword','app')`); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -450,24 +419,12 @@ func operatorScopeGrants(q scopeQuerier, taskID int64) ([]ScopeEgress, error) {
 	if err := read(`
 SELECT CASE WHEN kind IN ('ip','cidr') THEN 'cidr' WHEN kind IN ('root_domain','subdomain') THEN 'domain' ELSE kind END,
        CASE WHEN kind IN ('ip','cidr') THEN COALESCE(net::text,'')
-            WHEN kind='company' THEN COALESCE(company_id,0)::text
             WHEN kind IN ('root_domain','subdomain','exact_host') THEN COALESCE(NULLIF(domain,''), value, '')
             ELSE COALESCE(value,'') END,
        COALESCE(port, 0)
 FROM task_scope
 WHERE task_id=$1 AND approved_by_operator AND source='manual' AND NOT COALESCE(expanded,false)
-  AND kind IN ('root_domain','subdomain','exact_host','ip','cidr','company','icp','keyword','app')`); err != nil {
-		return nil, err
-	}
-	if err := read(`
-SELECT e.kind, e.value, 0
-FROM task_scope_egress e
-JOIN task_scope c ON c.task_id=e.task_id AND c.kind='company' AND c.company_id=e.company_id
-JOIN company_scope cs ON cs.company_id=e.company_id AND cs.approved_by_operator
- AND ((e.kind='domain' AND cs.kind='domain' AND lower(trim(cs.domain))=e.value)
-   OR (e.kind='cidr' AND cs.kind IN ('ip','cidr') AND cs.net::text=e.value))
-WHERE e.task_id=$1 AND c.approved_by_operator AND c.source='manual' AND NOT COALESCE(c.expanded,false)
-FOR KEY SHARE OF cs`); err != nil {
+  AND kind IN ('root_domain','subdomain','exact_host','ip','cidr','icp','keyword','app')`); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -488,27 +445,14 @@ func unmapPrefix(p netip.Prefix) netip.Prefix {
 	return p.Masked()
 }
 
-// grantsCoverScope reports whether a task_scope entry falls inside the given
+// grantsCoverScopePort reports whether a task_scope entry falls inside the given
 // grants, with the sandbox proxy's matching rules: a domain is covered by a
 // granted domain or any parent of it, and an address or range only when the
-// whole of it sits inside one granted CIDR. Entries that open no egress
-// A company, icp, keyword or app entry is covered only by the same entry
-// approved by the operator: approving a company opens all of its assets, and an
-// icp, keyword or app entry steers which assets count as in scope.
-func grantsCoverScope(grants []ScopeEgress, kind string, companyID int64, domain, netStr, value string) bool {
-	return grantsCoverScopePort(grants, kind, companyID, domain, netStr, value, 0)
-}
-
-func grantsCoverScopePort(grants []ScopeEgress, kind string, companyID int64, domain, netStr, value string, port int) bool {
+// whole of it sits inside one granted CIDR. Entries that open no egress match
+// nothing. An icp, keyword or app entry is covered only by the same entry
+// approved by the operator.
+func grantsCoverScopePort(grants []ScopeEgress, kind string, domain, netStr, value string, port int) bool {
 	switch kind {
-	case "company":
-		want := strconv.FormatInt(companyID, 10)
-		for _, g := range grants {
-			if companyID > 0 && g.Kind == "company" && g.Value == want {
-				return true
-			}
-		}
-		return false
 	case "root_domain", "subdomain", "domain":
 		d := domain
 		if strings.TrimSpace(d) == "" {
@@ -610,11 +554,7 @@ func turboWithinOperatorScope(q scopeQuerier, taskID int64, ts TaskScope) bool {
 	if err != nil {
 		return false
 	}
-	var companyID int64
-	if ts.CompanyID != nil {
-		companyID = *ts.CompanyID
-	}
-	return grantsCoverScopePort(grants, ts.Kind, companyID, ts.Domain, ts.Net, ts.Value, ts.Port)
+	return grantsCoverScopePort(grants, ts.Kind, ts.Domain, ts.Net, ts.Value, ts.Port)
 }
 
 // taskScopeTurboLockClass is the first key of the per-task advisory lock that
@@ -701,11 +641,7 @@ func turboCoversLockedContext(ctx context.Context, tx *sql.Tx, taskID int64, ts 
 	if err != nil {
 		return false, err
 	}
-	var companyID int64
-	if ts.CompanyID != nil {
-		companyID = *ts.CompanyID
-	}
-	return grantsCoverScopePort(grants, ts.Kind, companyID, ts.Domain, ts.Net, ts.Value, ts.Port), nil
+	return grantsCoverScopePort(grants, ts.Kind, ts.Domain, ts.Net, ts.Value, ts.Port), nil
 }
 
 // shouldTurboPromote reports whether Turbo approves ts. Inside a transaction
@@ -841,15 +777,12 @@ func upsertTurboTaskScopeTx(ctx context.Context, tx *sql.Tx, ts TaskScope) error
 		ctx = context.Background()
 	}
 	ts.Kind = hostPrefixKind(ts.Kind, ts.Net)
-	var domainVal, netVal, companyVal, valueVal any
+	var domainVal, netVal, valueVal any
 	if ts.Domain != "" {
 		domainVal = ts.Domain
 	}
 	if ts.Net != "" {
 		netVal = ts.Net
-	}
-	if ts.CompanyID != nil && *ts.CompanyID > 0 {
-		companyVal = *ts.CompanyID
 	}
 	if ts.Value != "" {
 		valueVal = ts.Value
@@ -859,15 +792,15 @@ func upsertTurboTaskScopeTx(ctx context.Context, tx *sql.Tx, ts TaskScope) error
 		src = DecidedByTurbo
 	}
 	query := `
-INSERT INTO task_scope(task_id, kind, company_id, domain, net, value, port, source, reason, expanded, approved_by_operator)
-VALUES ($1,$2,$3,$4,$5::cidr,$6,$7,$8,NULLIF($9,''),false,true)
+INSERT INTO task_scope(task_id, kind, domain, net, value, port, source, reason, expanded, approved_by_operator)
+VALUES ($1,$2,$3,$4::cidr,$5,$6,$7,NULLIF($8,''),false,true)
 ON CONFLICT (task_id, kind, COALESCE(domain,''), COALESCE(net::text,''), COALESCE(company_id,0), COALESCE(value,''), port)
 DO UPDATE SET
 	approved_by_operator = TRUE,
 	source = ` + turboPromotedSourceSQL("task_scope.source", "task_scope.approved_by_operator", "task_scope.expanded") + `,
 	expanded = FALSE
 WHERE NOT task_scope.approved_by_operator OR task_scope.expanded`
-	_, err := tx.ExecContext(ctx, query, ts.TaskID, ts.Kind, companyVal, domainVal, netVal, valueVal, ts.Port, src, ts.Reason)
+	_, err := tx.ExecContext(ctx, query, ts.TaskID, ts.Kind, domainVal, netVal, valueVal, ts.Port, src, ts.Reason)
 	return err
 }
 
@@ -971,7 +904,7 @@ func promoteTaskScopeForTurboTx(tx scopeQuerier, taskID int64) error {
 	if err != nil {
 		return err
 	}
-	rows, err := tx.Query(`SELECT id, kind, COALESCE(company_id, 0), COALESCE(domain, ''), COALESCE(net::text, ''), COALESCE(value, ''), COALESCE(port, 0), COALESCE(approved_by_operator, false)
+	rows, err := tx.Query(`SELECT id, kind, COALESCE(domain, ''), COALESCE(net::text, ''), COALESCE(value, ''), COALESCE(port, 0), COALESCE(approved_by_operator, false)
 FROM task_scope
 WHERE task_id=$1 AND (NOT approved_by_operator OR COALESCE(expanded, false))
 ORDER BY id FOR UPDATE`, taskID)
@@ -981,7 +914,6 @@ ORDER BY id FOR UPDATE`, taskID)
 	type pendingRow struct {
 		id                 int64
 		kind               string
-		companyID          int64
 		domain             string
 		netStr             string
 		value              string
@@ -991,7 +923,7 @@ ORDER BY id FOR UPDATE`, taskID)
 	var list []pendingRow
 	for rows.Next() {
 		var r pendingRow
-		if err := rows.Scan(&r.id, &r.kind, &r.companyID, &r.domain, &r.netStr, &r.value, &r.port, &r.approvedByOperator); err != nil {
+		if err := rows.Scan(&r.id, &r.kind, &r.domain, &r.netStr, &r.value, &r.port, &r.approvedByOperator); err != nil {
 			rows.Close()
 			return err
 		}
@@ -1008,13 +940,11 @@ ORDER BY id FOR UPDATE`, taskID)
 	if err != nil {
 		return err
 	}
-	var promotedCompanies []int64
-	seenCompany := map[int64]bool{}
 	for _, r := range list {
 		if !taskScopeAllowedForTurbo(blockRules, r.kind, r.domain, r.netStr, r.value, nil) {
 			continue
 		}
-		if !grantsCoverScopePort(grants, r.kind, r.companyID, r.domain, r.netStr, r.value, r.port) {
+		if !grantsCoverScopePort(grants, r.kind, r.domain, r.netStr, r.value, r.port) {
 			continue
 		}
 		if (r.kind == "ip" || r.kind == "cidr") && hostPrefixKind(r.kind, r.netStr) == "ip" {
@@ -1030,15 +960,7 @@ ORDER BY id FOR UPDATE`, taskID)
 			WHERE id=$1`, r.id); err != nil {
 			return err
 		}
-		if !r.approvedByOperator && r.kind == "company" && r.companyID > 0 && !seenCompany[r.companyID] {
-			seenCompany[r.companyID] = true
-			promotedCompanies = append(promotedCompanies, r.companyID)
-		}
-	}
-	if len(promotedCompanies) > 0 {
-		if err := snapshotCompanyEgress(tx, taskID, promotedCompanies); err != nil {
-			return fmt.Errorf("record company egress snapshot: %w", err)
-		}
+		_ = r.approvedByOperator
 	}
 	return nil
 }

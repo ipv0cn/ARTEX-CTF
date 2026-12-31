@@ -15,9 +15,10 @@ func TestTaskScopeOperatorApprovalBackfillMigration0023(t *testing.T) {
 	if err != nil {
 		t.Fatalf("initial Open: %v", err)
 	}
-	coID, _, _, _, _, err := d.Companies().CreateCompanyWithScope("Mig23 Corp", "", []ScopeInput{{Kind: "domain", Value: "mig23.test"}}, "test", true)
+	var coID int64
+	err = d.QueryRow(`INSERT INTO companies(name, nkey) VALUES ('Mig23 Corp', 'mig23 corp') RETURNING id`).Scan(&coID)
 	if err != nil {
-		t.Fatalf("CreateCompanyWithScope: %v", err)
+		t.Fatalf("insert company: %v", err)
 	}
 	task, err := d.CreateTaskWithOptions("mig23-task", "goal", TaskCreateOptions{})
 	if err != nil {
