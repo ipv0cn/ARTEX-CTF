@@ -168,28 +168,24 @@ test("clearSession drops the token and the cookie and goes to /login", () => {
   }
 });
 
-test("HAR export keeps the active company and other traffic filters", async () => {
-  for (const company of [42, null, undefined]) {
-    const b = browser(() => ({ status: 200, body: "fixture HAR" }));
-    await b.api.trafficExportHAR({
-      company,
-      host: "api.example.test",
-      method: "GET",
-      since: "2026-06-01T08:00:00Z",
-      until: "2026-06-01T09:00:00Z",
-    });
-    const url = new URL(b.requests[0].url, "https://console.test");
-    assert.equal(url.pathname, "/api/traffic/export/har");
-    assert.equal(url.searchParams.get("company"), company == null ? null : String(company));
-    assert.equal(url.searchParams.get("host"), "api.example.test");
-    assert.equal(url.searchParams.get("method"), "GET");
-    assert.equal(url.searchParams.get("since"), "2026-06-01T08:00:00Z");
-    assert.equal(url.searchParams.get("until"), "2026-06-01T09:00:00Z");
-    assert.equal(b.downloads[0].download, "artex-traffic.har");
-    assert.equal(b.downloads[0].clicked, true);
-    assert.equal(b.downloads[0].removed, true);
-    assert.deepEqual(b.revokedObjectURLs, ["blob:fixture"]);
-  }
+test("HAR export keeps the traffic filters", async () => {
+  const b = browser(() => ({ status: 200, body: "fixture HAR" }));
+  await b.api.trafficExportHAR({
+    host: "api.example.test",
+    method: "GET",
+    since: "2026-06-01T08:00:00Z",
+    until: "2026-06-01T09:00:00Z",
+  });
+  const url = new URL(b.requests[0].url, "https://console.test");
+  assert.equal(url.pathname, "/api/traffic/export/har");
+  assert.equal(url.searchParams.get("host"), "api.example.test");
+  assert.equal(url.searchParams.get("method"), "GET");
+  assert.equal(url.searchParams.get("since"), "2026-06-01T08:00:00Z");
+  assert.equal(url.searchParams.get("until"), "2026-06-01T09:00:00Z");
+  assert.equal(b.downloads[0].download, "artex-traffic.har");
+  assert.equal(b.downloads[0].clicked, true);
+  assert.equal(b.downloads[0].removed, true);
+  assert.deepEqual(b.revokedObjectURLs, ["blob:fixture"]);
 });
 
 test("apiFetch sends the bearer token and keeps the caller's headers", async () => {

@@ -447,7 +447,7 @@ func (s *AssetStore) UpsertIP(req UpsertIPReq) (int64, error) {
 	}
 
 	var id int64
-	err := s.tx.QueryRow(`
+	err = s.tx.QueryRow(`
 INSERT INTO assets(type, ip, c_segment, bound_domains, open_ports, task_ids)
 VALUES ('ip', $1, $2::cidr, $3::text[], $4::jsonb[], $5::bigint[])
 ON CONFLICT (ip) WHERE type = 'ip' DO UPDATE SET
