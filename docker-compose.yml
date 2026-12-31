@@ -217,7 +217,7 @@ services:
       # Single-container mode: agent commands execute inside this container as
       # a restricted uid, and the container is the boundary. The code default
       # stays fail-closed (required); set ARTEX_SANDBOX=required in .env only
-      # when you run a separate artex-runner.
+      # when you run your own external sandbox runner.
       ARTEX_SANDBOX: ${ARTEX_SANDBOX:-off}
       ARTEX_HEAVY_TASK_CONCURRENCY: ${ARTEX_HEAVY_TASK_CONCURRENCY:-}
       ARTEX_STATEFUL_GUARD: ${ARTEX_STATEFUL_GUARD:-on}
