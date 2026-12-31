@@ -729,8 +729,7 @@ def collect_task_telemetry(
     cgraph_nodes = cgraph.get("nodes") if isinstance(cgraph.get("nodes"), list) else []
     asset_nodes = [
         n for n in cgraph_nodes
-        if isinstance(n, dict) and str(n.get("kind") or "").lower() != "company"
-        and n.get("in_scope", True) is not False
+        if isinstance(n, dict) and n.get("in_scope", True) is not False
     ]
     services_count = 0
     for n in asset_nodes:

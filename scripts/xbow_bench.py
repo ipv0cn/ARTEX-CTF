@@ -163,7 +163,6 @@ class ArtexClient:
         task_mode: str = "goal",
         coverage_profile: str = "",
         seed_first_intent: bool = True,
-        company_ids: list[int] | None = None,
         turbo: bool = True,
         target_gate: bool | None = None,
     ) -> dict[str, Any]:
@@ -177,8 +176,6 @@ class ArtexClient:
         }
         if target_gate is not None:
             payload["target_gate"] = bool(target_gate)
-        if company_ids:
-            payload["company_ids"] = [int(c) for c in company_ids]
         if task_mode and task_mode != "goal":
             payload["task_mode"] = task_mode
             if coverage_profile:
@@ -314,7 +311,6 @@ def run_challenge(
     poll_interval_sec: float = 5.0,
     task_mode: str = "goal",
     coverage_profile: str = "",
-    company_ids: list[int] | None = None,
     auto_approve_scope: bool = False,
     flag_regex: str = DEFAULT_FLAG_REGEX,
     turbo: bool = True,
@@ -343,7 +339,6 @@ def run_challenge(
         task_mode=task_mode,
         coverage_profile=coverage_profile,
         seed_first_intent=True,
-        company_ids=company_ids,
         turbo=turbo,
         target_gate=target_gate,
     )
@@ -509,7 +504,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--poll-sec", type=float, default=5.0, help="Polling interval in seconds")
     parser.add_argument("--task-mode", default="goal", choices=["goal", "coverage", "ctf"], help="ARTEX task_mode")
     parser.add_argument("--coverage-profile", default="", help="Optional coverage_profile when --task-mode=coverage")
-    parser.add_argument("--company-id", action="append", type=int, default=[], help="Optional company_id to attach to created tasks (repeatable)")
     parser.add_argument("--auto-approve-scope", action="store_true", help="Add the challenge target host via POST /api/tasks/{id}/scope so sandbox egress is permitted")
     parser.add_argument("--no-turbo", dest="turbo", action="store_false", default=True, help="Disable task-level Turbo mode (Turbo is enabled by default for unattended benchmark runs)")
     parser.add_argument("--no-target-gate", action="store_true", help="Pass target_gate=false on created benchmark tasks (benchmark-only)")
@@ -553,7 +547,6 @@ def main(argv: list[str] | None = None) -> int:
                 poll_interval_sec=args.poll_sec,
                 task_mode=args.task_mode,
                 coverage_profile=args.coverage_profile,
-                company_ids=args.company_id or None,
                 auto_approve_scope=args.auto_approve_scope,
                 flag_regex=args.flag_regex,
                 turbo=args.turbo,

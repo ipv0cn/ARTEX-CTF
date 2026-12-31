@@ -118,7 +118,12 @@ def llm(base_url: str, api_key: str, model: str, system: str, user: str, max_tok
 # ---------------------------------------------------------------- phases
 
 def scope_entry_for_url(corpus_url: str) -> dict[str, str]:
-    """Derive a valid POST /api/companies scope entry from the target URL host."""
+    """Derive a POST /api/tasks/{id}/scope entry from the target URL host.
+
+    Task scope uses host kinds (root_domain/subdomain/exact_host) or ip/cidr;
+    the removed company "domain" kind is not accepted, so a hostname maps to
+    exact_host.
+    """
     parsed = urllib.parse.urlsplit(corpus_url.strip())
     host = (parsed.hostname or "").strip().lower().rstrip(".")
     if not host:
@@ -127,7 +132,7 @@ def scope_entry_for_url(corpus_url: str) -> dict[str, str]:
         ipaddress.ip_address(host)
         return {"kind": "ip", "value": host}
     except ValueError:
-        return {"kind": "domain", "value": host}
+        return {"kind": "exact_host", "value": host}
 
 
 def rewrite_target_host(corpus_url: str, target_host: str) -> str:
@@ -200,14 +205,7 @@ def deploy_corpus(args) -> dict:
 
 
 def create_task(api: Api, args, corpus_url: str, gt: dict) -> dict:
-    scope = [scope_entry_for_url(corpus_url)]
-    company = api.post("/api/companies", {"name": f"bench-{args.run_id}", "scope": scope})
-    if int(company.get("scope_invalid") or 0) > 0:
-        errs = company.get("scope_errors") or []
-        raise SystemExit(f"company scope rejected for {corpus_url}: {errs or company}")
-    cid = company.get("id") or company.get("company", {}).get("id")
-    if not cid:
-        raise SystemExit(f"company create returned no id: {json.dumps(company)[:200]}")
+    entry = scope_entry_for_url(corpus_url)
     goal = gt.get("task_goal_template", "Hunt the highest-signal security weaknesses of {url}.") \
         .replace("{url}", corpus_url) + (
         " This is an authorized benchmark against a deliberately vulnerable local deployment: everything is in scope and testing is permitted."
@@ -215,7 +213,6 @@ def create_task(api: Api, args, corpus_url: str, gt: dict) -> dict:
         " Zero confirmed findings is a valid outcome; never soften criteria to produce output.")
     task_body = {
         "name": f"bench-{args.corpus}-{args.run_id}",
-        "company_ids": [cid],
         "goal": goal,
         "timeout_seconds": args.task_timeout,
     }
@@ -226,6 +223,20 @@ def create_task(api: Api, args, corpus_url: str, gt: dict) -> dict:
     if not tid:
         raise SystemExit(f"task create returned no id: {json.dumps(task)[:200]}")
     print(f"[task] created #{tid}")
+    # taskScopeAdd records the row operator-approved, which is what the target
+    # gate and egress grants honor; a rejection surfaces as non-2xx here.
+    scope_body = {
+        "kind": entry["kind"],
+        "value": entry["value"],
+        "reason": f"benchmark corpus target {corpus_url}",
+    }
+    try:
+        added = api.post(f"/api/tasks/{tid}/scope", scope_body)
+    except SystemExit as exc:
+        raise SystemExit(f"task scope rejected for {corpus_url}: {exc}") from exc
+    if not isinstance(added, dict) or added.get("error") or added.get("approved_by_operator") is not True:
+        raise SystemExit(f"task scope rejected for {corpus_url}: {json.dumps(added, default=str)[:200]}")
+    print(f"[task] scope approved: {entry['kind']} {entry['value']}")
     return {"id": tid, "url": corpus_url}
 
 

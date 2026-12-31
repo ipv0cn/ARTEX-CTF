@@ -196,7 +196,6 @@ def _full_api_routes(task_id: str = "42", exp_id: int = 900) -> dict[str, object
         },
         f"/api/tasks/{task_id}/coverage-graph": {
             "nodes": [
-                {"key": "c:1", "kind": "company", "label": "bench", "in_scope": False},
                 {"key": "a:1", "kind": "ip", "label": "127.0.0.1", "ip": "127.0.0.1", "in_scope": True, "tested": True},
                 {"key": "a:2", "kind": "service", "label": "http://127.0.0.1:13100", "url": "http://127.0.0.1:13100", "in_scope": True, "tested": True},
                 {"key": "a:3", "kind": "endpoint", "label": "/rest/user/login", "url": "http://127.0.0.1:13100/rest/user/login", "in_scope": True, "tested": True},

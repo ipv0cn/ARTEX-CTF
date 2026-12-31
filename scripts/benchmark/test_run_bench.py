@@ -502,17 +502,23 @@ class BenchV2R2AndR5Tests(unittest.TestCase):
 
 
 class TargetAndScopeTests(unittest.TestCase):
-    def _api(self, company_response=None):
+    def _api(self, scope_response=None):
         api = mock.MagicMock()
-        company = {"id": 7}
-        if company_response:
-            company.update(company_response)
+        scope = {
+            "id": 1,
+            "task_id": 42,
+            "kind": "ip",
+            "value": "127.0.0.1",
+            "approved_by_operator": True,
+        }
+        if scope_response:
+            scope.update(scope_response)
 
         def post(path, body):
-            if path == "/api/companies":
-                return company
             if path == "/api/tasks":
                 return {"id": 42}
+            if path == "/api/tasks/42/scope":
+                return scope
             raise AssertionError(f"unexpected path {path}")
 
         api.post.side_effect = post
@@ -523,7 +529,7 @@ class TargetAndScopeTests(unittest.TestCase):
             ("http://127.0.0.1:13100", {"kind": "ip", "value": "127.0.0.1"}),
             ("http://172.17.0.1:13100", {"kind": "ip", "value": "172.17.0.1"}),
             ("http://[::1]:13100/app", {"kind": "ip", "value": "::1"}),
-            ("https://juice-shop.example/app", {"kind": "domain", "value": "juice-shop.example"}),
+            ("https://juice-shop.example/app", {"kind": "exact_host", "value": "juice-shop.example"}),
         )
         args = types.SimpleNamespace(run_id="r1", corpus="juice-shop", task_timeout=60, llm_profiles="")
         gt = {"task_goal_template": "Test {url}."}
@@ -532,15 +538,35 @@ class TargetAndScopeTests(unittest.TestCase):
                 with self.subTest(corpus_url=corpus_url):
                     api = self._api()
                     run_bench.create_task(api, args, corpus_url, gt)
-                    company_call = api.post.call_args_list[0]
-                    self.assertEqual(company_call.args[0], "/api/companies")
-                    self.assertEqual(company_call.args[1]["scope"], [expected_scope])
+                    task_call = api.post.call_args_list[0]
+                    self.assertEqual(task_call.args[0], "/api/tasks")
+                    self.assertNotIn("company_ids", task_call.args[1])
+                    scope_call = api.post.call_args_list[1]
+                    self.assertEqual(scope_call.args[0], "/api/tasks/42/scope")
+                    self.assertEqual(scope_call.args[1]["kind"], expected_scope["kind"])
+                    self.assertEqual(scope_call.args[1]["value"], expected_scope["value"])
+                    self.assertTrue(scope_call.args[1]["reason"])
 
-    def test_create_task_rejects_invalid_company_scope(self):
-        api = self._api({"scope_added": 0, "scope_invalid": 1, "scope_errors": ['"127.0.0.1" is not a valid domain scope']})
+    def test_create_task_rejects_invalid_task_scope(self):
+        api = self._api({"error": "unsupported kind: domain"})
         args = types.SimpleNamespace(run_id="r1", corpus="juice-shop", task_timeout=60, llm_profiles="")
         with mock.patch("builtins.print"):
-            with self.assertRaisesRegex(SystemExit, "company scope rejected"):
+            with self.assertRaisesRegex(SystemExit, "task scope rejected"):
+                run_bench.create_task(api, args, "http://127.0.0.1:13100", {})
+
+    def test_create_task_rejects_unapproved_scope_row(self):
+        api = self._api({"approved_by_operator": False})
+        args = types.SimpleNamespace(run_id="r1", corpus="juice-shop", task_timeout=60, llm_profiles="")
+        with mock.patch("builtins.print"):
+            with self.assertRaisesRegex(SystemExit, "task scope rejected"):
+                run_bench.create_task(api, args, "http://127.0.0.1:13100", {})
+
+    def test_create_task_rejects_http_error_from_scope_endpoint(self):
+        api = mock.MagicMock()
+        api.post.side_effect = [{"id": 42}, SystemExit("POST /api/tasks/42/scope: HTTP 400: bad scope")]
+        args = types.SimpleNamespace(run_id="r1", corpus="juice-shop", task_timeout=60, llm_profiles="")
+        with mock.patch("builtins.print"):
+            with self.assertRaisesRegex(SystemExit, "task scope rejected"):
                 run_bench.create_task(api, args, "http://127.0.0.1:13100", {})
 
     def test_deploy_corpus_binds_loopback_and_explicit_bridge_ips_only(self):

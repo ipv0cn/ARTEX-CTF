@@ -177,7 +177,6 @@ class TestXbowBench(unittest.TestCase):
                         ch,
                         timeout_sec=30,
                         poll_interval_sec=0.01,
-                        company_ids=[7],
                         auto_approve_scope=True,
                     )
                     for ch in challenges
@@ -200,7 +199,7 @@ class TestXbowBench(unittest.TestCase):
                     ],
                 )
                 for p in _MockArtexHandler.seen_create_payloads:
-                    self.assertEqual(p["company_ids"], [7])
+                    self.assertNotIn("company_ids", p)
                     self.assertIs(p["turbo"], True)
                     self.assertNotIn("target_gate", p)
                     blob = json.dumps(p).lower()
