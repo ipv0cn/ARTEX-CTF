@@ -125,13 +125,9 @@ func TestComposeWorkerMemory(t *testing.T) {
 			if err := yaml.Unmarshal(raw, &project); err != nil {
 				t.Fatal(err)
 			}
-			const want = "${ARTEX_WORKER_MEMORY_MIB:-}"
-			if got := project.Services["artex-runner"].Environment[EnvWorkerMemoryMiB]; got != want {
-				t.Errorf("artex-runner %s = %q, want %q", EnvWorkerMemoryMiB, got, want)
-			}
 			for name, svc := range project.Services {
-				if _, ok := svc.Environment[EnvWorkerMemoryMiB]; ok && name != "artex-runner" {
-					t.Errorf("unexpected %s on %s", EnvWorkerMemoryMiB, name)
+				if got, ok := svc.Environment[EnvWorkerMemoryMiB]; ok {
+					t.Errorf("unexpected %s on %s = %q in single-container mode", EnvWorkerMemoryMiB, name, got)
 				}
 			}
 		})

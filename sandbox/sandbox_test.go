@@ -363,8 +363,8 @@ type composeProject struct {
 	} `json:"services"`
 }
 
-// composeRendered renders docker-compose.yml with any ARTEX_DOCKER_SOCK from
-// the host environment removed, then appends extra env entries.
+// composeRendered renders docker-compose.yml with the fixture-owned sandbox
+// variables removed from the caller's environment, then appends extra entries.
 func composeRendered(t *testing.T, extra ...string) composeProject {
 	t.Helper()
 	return renderComposeFiles(t, []string{"../docker-compose.yml"}, extra...)
@@ -378,13 +378,15 @@ func renderComposeFiles(t *testing.T, files []string, extra ...string) composePr
 	env := make([]string, 0, len(os.Environ())+3)
 	for _, kv := range os.Environ() {
 		// The fixture decides these, never the caller's shell: a developer with
-		// ARTEX_LANDLOCK=off exported must still see the rendered default.
-		if strings.HasPrefix(kv, "ARTEX_DOCKER_SOCK=") || strings.HasPrefix(kv, EnvLandlockMode+"=") {
+		// ARTEX_SANDBOX=required or ARTEX_LANDLOCK=off exported must still see
+		// the rendered single-container default.
+		if strings.HasPrefix(kv, "ARTEX_SANDBOX=") || strings.HasPrefix(kv, "ARTEX_DOCKER_SOCK=") ||
+			strings.HasPrefix(kv, "COMPOSE_PROFILES=") || strings.HasPrefix(kv, EnvLandlockMode+"=") {
 			continue
 		}
 		env = append(env, kv)
 	}
-	env = append(env, "POSTGRES_PASSWORD=test", "ARTEX_RUNNER_TOKEN=testtoken")
+	env = append(env, "POSTGRES_PASSWORD=test")
 	env = append(env, extra...)
 	// --env-file /dev/null: Compose would otherwise also read the checkout's
 	// .env, which would make the rendered fixture depend on the developer's file.
@@ -406,67 +408,77 @@ func renderComposeFiles(t *testing.T, files []string, extra ...string) composePr
 	return cfg
 }
 
-// assertRunnerSocket pins the engine-socket boundary: only artex-runner mounts
-// it, the host side is wantSource, and the in-container path stays fixed so the
-// runner always dials one known socket regardless of the host engine (#742).
-func assertRunnerSocket(t *testing.T, cfg composeProject, wantSource string) {
+// assertNoEngineSocket pins the single-container boundary: no service may
+// mount the host Docker API socket or carry the runner/capture wiring that
+// used to require it.
+func assertNoEngineSocket(t *testing.T, cfg composeProject) {
 	t.Helper()
-	runner, ok := cfg.Services["artex-runner"]
-	if !ok {
-		t.Fatal("compose has no artex-runner service")
-	}
 	for name, svc := range cfg.Services {
-		var mounts []string
 		for _, v := range svc.Volumes {
 			src, _ := v["source"].(string)
 			tgt, _ := v["target"].(string)
 			if strings.Contains(src, "docker.sock") || strings.Contains(tgt, "docker.sock") {
-				mounts = append(mounts, src+" -> "+tgt)
+				t.Fatalf("service %s must not mount an engine socket, got %s -> %s", name, src, tgt)
 			}
 		}
-		if name != "artex-runner" {
-			if len(mounts) != 0 {
-				t.Fatalf("service %s must never mount an engine socket, got %v", name, mounts)
+		for k := range svc.Environment {
+			if strings.Contains(k, "DOCKER_SOCK") || strings.HasPrefix(k, "ARTEX_RUNNER_") ||
+				strings.HasPrefix(k, "ARTEX_CAPTURE_") || strings.HasPrefix(k, "ARTEX_EGRESS_") {
+				t.Fatalf("service %s must not carry runner/capture env %q", name, k)
 			}
-			continue
 		}
-		want := wantSource + " -> /var/run/docker.sock"
-		if len(mounts) != 1 || mounts[0] != want {
-			t.Fatalf("artex-runner engine socket mount = %v, want exactly %q", mounts, want)
-		}
-	}
-	if got := runner.Environment["DOCKER_SOCK"]; got != "/var/run/docker.sock" {
-		t.Fatalf("artex-runner DOCKER_SOCK = %q, want /var/run/docker.sock", got)
 	}
 }
 
 func TestComposeSandboxConfigBoundary(t *testing.T) {
 	cfg := composeRendered(t)
-	rn, ok := cfg.Networks["runner-net"]
-	if !ok || !rn.Internal {
-		t.Fatalf("runner-net must be internal: true, got %+v", cfg.Networks)
+	// The single-container topology: only postgres and artex, no runner or
+	// per-task worker/egress-proxy services.
+	if len(cfg.Services) != 2 {
+		t.Fatalf("compose services = %v, want only postgres and artex", cfg.Services)
 	}
-	artexSvc := cfg.Services["artex"]
-	if artexSvc.Environment["ARTEX_SANDBOX"] != "required" {
-		t.Fatalf("artex ARTEX_SANDBOX = %q, want required", artexSvc.Environment["ARTEX_SANDBOX"])
-	}
-	runnerSvc := cfg.Services["artex-runner"]
-	if _, hasRunnerNet := runnerSvc.Networks["runner-net"]; len(runnerSvc.Networks) != 1 || !hasRunnerNet {
-		t.Fatalf("artex-runner must attach ONLY to runner-net, got %+v", runnerSvc.Networks)
-	}
-	// The filesystem policy must reach the runner: unset means enforce in code,
-	// but compose has to forward the operator's opt-out for it to work at all.
-	if got := runnerSvc.Environment[EnvLandlockMode]; got != LandlockEnforce {
-		t.Fatalf("artex-runner %s = %q, want %s", EnvLandlockMode, got, LandlockEnforce)
-	}
-	// And the other direction: an operator's value is forwarded, not overridden.
-	for _, mode := range []string{LandlockOff, LandlockRequired} {
-		rendered := composeRendered(t, EnvLandlockMode+"="+mode)
-		if got := rendered.Services["artex-runner"].Environment[EnvLandlockMode]; got != mode {
-			t.Fatalf("artex-runner %s = %q with %s=%s", EnvLandlockMode, got, EnvLandlockMode, mode)
+	for _, gone := range []string{"artex-runner", "artex-worker", "artex-egress-proxy"} {
+		if _, ok := cfg.Services[gone]; ok {
+			t.Fatalf("compose must not define %s", gone)
 		}
 	}
-	assertRunnerSocket(t, cfg, "/var/run/docker.sock")
+	// Networks: only default and the internal ghidra-internal network.
+	if len(cfg.Networks) != 2 {
+		t.Fatalf("compose networks = %+v, want only default and ghidra-internal", cfg.Networks)
+	}
+	for _, gone := range []string{"runner-net", "egress-net", "capture-net"} {
+		if _, ok := cfg.Networks[gone]; ok {
+			t.Fatalf("compose must not define network %s", gone)
+		}
+	}
+	if _, ok := cfg.Networks["default"]; !ok {
+		t.Fatalf("compose is missing the default network: %+v", cfg.Networks)
+	}
+	gi, ok := cfg.Networks["ghidra-internal"]
+	if !ok || !gi.Internal {
+		t.Fatalf("ghidra-internal must be internal: true, got %+v", cfg.Networks)
+	}
+	artexSvc := cfg.Services["artex"]
+	if artexSvc.Environment["ARTEX_SANDBOX"] != "off" {
+		t.Fatalf("artex ARTEX_SANDBOX = %q, want off (single-container default)", artexSvc.Environment["ARTEX_SANDBOX"])
+	}
+	for _, mode := range []string{"off", "required"} {
+		rendered := composeRendered(t, "ARTEX_SANDBOX="+mode)
+		if got := rendered.Services["artex"].Environment["ARTEX_SANDBOX"]; got != mode {
+			t.Fatalf("artex ARTEX_SANDBOX = %q with ARTEX_SANDBOX=%s", got, mode)
+		}
+	}
+	_, hasDefault := artexSvc.Networks["default"]
+	_, hasInternal := artexSvc.Networks["ghidra-internal"]
+	if len(artexSvc.Networks) != 2 || !hasDefault || !hasInternal {
+		t.Fatalf("artex must attach ONLY to default and ghidra-internal, got %+v", artexSvc.Networks)
+	}
+	for _, gone := range []string{"ARTEX_RUNNER_URL", "ARTEX_RUNNER_TOKEN"} {
+		if _, ok := artexSvc.Environment[gone]; ok {
+			t.Fatalf("artex must not receive %s", gone)
+		}
+	}
+	assertNoEngineSocket(t, cfg)
 }
 
 // The single Compose file must render in both deployment modes, and the
@@ -492,80 +504,52 @@ func TestComposeDocumentedOverlaysRender(t *testing.T) {
 	}
 }
 
-// The GHCR mode of docker-compose.yml: the four image variables switch the
-// stack from the local build to the published images. The pin itself lives in
-// .env.example and is verified by dockerfile_pins_test.go; these are the same
-// images a release of any version would point at.
+// The GHCR mode of docker-compose.yml: ARTEX_IMAGE switches artex from the
+// local build to the published image. The pin itself lives in .env.example and
+// is verified by dockerfile_pins_test.go.
 func ghcrImageEnvs() []string {
 	return []string{
 		"ARTEX_IMAGE=ghcr.io/baarai/artex:0.0.0-test",
-		"ARTEX_RUNNER_IMAGE=ghcr.io/baarai/artex-runner:0.0.0-test",
-		"ARTEX_WORKER_IMAGE=ghcr.io/baarai/artex-worker:0.0.0-test",
-		"ARTEX_EGRESS_PROXY_IMAGE=ghcr.io/baarai/artex-egress-proxy:0.0.0-test",
 	}
 }
 
-// With the image variables set, every service must render the published image
-// instead of the local one, and the runner's worker/proxy defaults must follow.
-// The worker and proxy sit behind the build-only profile, so it has to be on for
-// `docker compose config` to render them at all.
+// With ARTEX_IMAGE set, artex must render the published image and no runner,
+// worker or egress-proxy service may reappear.
 func TestComposePrebuiltImageMode(t *testing.T) {
-	cfg := renderComposeFiles(t, []string{"../docker-compose.yml"}, append(ghcrImageEnvs(), "COMPOSE_PROFILES=build-only")...)
-	for _, name := range []string{"artex", "artex-runner", "artex-worker", "artex-egress-proxy"} {
-		svc, ok := cfg.Services[name]
-		if !ok {
-			t.Fatalf("rendered compose has no %q service", name)
-		}
-		if !strings.HasPrefix(svc.Image, "ghcr.io/baarai/") {
-			t.Errorf("service %s image = %q, want a ghcr.io/baarai image", name, svc.Image)
-		}
+	cfg := renderComposeFiles(t, []string{"../docker-compose.yml"}, ghcrImageEnvs()...)
+	svc, ok := cfg.Services["artex"]
+	if !ok {
+		t.Fatalf("rendered compose has no artex service")
 	}
-	runner := cfg.Services["artex-runner"]
-	if got := runner.Environment["ARTEX_WORKER_IMAGE"]; got != "ghcr.io/baarai/artex-worker:0.0.0-test" {
-		t.Errorf("runner ARTEX_WORKER_IMAGE = %q, want the published worker image", got)
+	if !strings.HasPrefix(svc.Image, "ghcr.io/baarai/artex:") {
+		t.Errorf("artex image = %q, want a ghcr.io/baarai/artex image", svc.Image)
 	}
-	if got := runner.Environment["ARTEX_EGRESS_PROXY_IMAGE"]; got != "ghcr.io/baarai/artex-egress-proxy:0.0.0-test" {
-		t.Errorf("runner ARTEX_EGRESS_PROXY_IMAGE = %q, want the published proxy image", got)
+	for _, gone := range []string{"artex-runner", "artex-worker", "artex-egress-proxy"} {
+		if _, ok := cfg.Services[gone]; ok {
+			t.Fatalf("rendered compose must not define %s", gone)
+		}
 	}
 }
 
 // Without the variables, the same file must still render the local images.
 func TestComposeLocalImageMode(t *testing.T) {
-	cfg := renderComposeFiles(t, []string{"../docker-compose.yml"}, "COMPOSE_PROFILES=build-only")
-	for name, want := range map[string]string{
-		"artex":              "artex:local",
-		"artex-runner":       "artex-runner:local",
-		"artex-worker":       "artex-worker:local",
-		"artex-egress-proxy": "artex-egress-proxy:local",
-	} {
-		if got := cfg.Services[name].Image; got != want {
-			t.Errorf("service %s image = %q, want %q", name, got, want)
-		}
+	cfg := renderComposeFiles(t, []string{"../docker-compose.yml"})
+	if got, want := cfg.Services["artex"].Image, "artex:local"; got != want {
+		t.Errorf("service artex image = %q, want %q", got, want)
 	}
 }
 
-func TestPrebuiltComposeLandlockSettings(t *testing.T) {
-	cfg := renderComposeFiles(t, []string{"../docker-compose.yml"}, append(ghcrImageEnvs(), "ARTEX_LANDLOCK=required")...)
-	if got := cfg.Services["artex-runner"].Environment["ARTEX_LANDLOCK"]; got != "required" {
-		t.Fatalf("prebuilt runner mode = %q, want required", got)
-	}
-}
-
-func TestComposeLandlockSettings(t *testing.T) {
-	for _, file := range []string{"docker-compose.yml"} {
-		raw, err := os.ReadFile("../" + file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var project struct {
-			Services map[string]struct{ Environment map[string]string }
-		}
-		if err := yaml.Unmarshal(raw, &project); err != nil {
-			t.Fatalf("%s: %v", file, err)
-		}
-		const want = "${ARTEX_LANDLOCK:-enforce}"
-		if got := project.Services["artex-runner"].Environment[EnvLandlockMode]; got != want {
-			t.Errorf("%s: %s = %q, want %q", file, EnvLandlockMode, got, want)
+// A stale ARTEX_DOCKER_SOCK in .env must not bring the host socket mount back:
+// the single-container deployment never mounts the engine socket.
+func TestComposeIgnoresDockerSockOverride(t *testing.T) {
+	const sock = "/run/user/1000/podman/podman.sock"
+	cfg := composeRendered(t, "ARTEX_DOCKER_SOCK="+sock)
+	assertNoEngineSocket(t, cfg)
+	for name, svc := range cfg.Services {
+		for k, v := range svc.Environment {
+			if strings.Contains(k, "DOCKER_SOCK") || strings.Contains(v, sock) {
+				t.Fatalf("service %s carries engine socket setting %s=%s", name, k, v)
+			}
 		}
 	}
 }
@@ -615,14 +599,6 @@ func TestComposeCDPHarvestEnvForwarding(t *testing.T) {
 			t.Errorf("%s: artex environment ARTEX_CDP_HARVEST = %q, want %q", file, got, want)
 		}
 	}
-}
-
-// TestComposeRunnerSocketIsConfigurable covers the rootless Podman case (#742):
-// the host side follows ARTEX_DOCKER_SOCK while the in-container path does not.
-func TestComposeRunnerSocketIsConfigurable(t *testing.T) {
-	const sock = "/run/user/1000/podman/podman.sock"
-	cfg := composeRendered(t, "ARTEX_DOCKER_SOCK="+sock)
-	assertRunnerSocket(t, cfg, sock)
 }
 
 // TestDockerBackendRejectsUnsafeExistingNetwork verifies ensureNetwork fails

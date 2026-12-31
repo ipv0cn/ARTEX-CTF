@@ -22,15 +22,9 @@ func TestComposeDockerMemoryObserveEnv(t *testing.T) {
 			if err := yaml.Unmarshal(raw, &project); err != nil {
 				t.Fatal(err)
 			}
-			if got := project.Services["artex-runner"].Environment[EnvDockerMemoryObserve]; got != "${ARTEX_DOCKER_MEMORY_OBSERVE:-false}" {
-				t.Errorf("artex-runner %s = %q", EnvDockerMemoryObserve, got)
-			}
 			for name, svc := range project.Services {
-				if name == "artex-runner" {
-					continue
-				}
-				if _, present := svc.Environment[EnvDockerMemoryObserve]; present {
-					t.Errorf("service %s unexpectedly receives %s", name, EnvDockerMemoryObserve)
+				if got, present := svc.Environment[EnvDockerMemoryObserve]; present {
+					t.Errorf("service %s unexpectedly receives %s = %q in single-container mode", name, EnvDockerMemoryObserve, got)
 				}
 			}
 		})

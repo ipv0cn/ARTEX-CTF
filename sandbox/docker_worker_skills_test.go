@@ -270,9 +270,8 @@ func TestWorkerSkipsRunnerSkillsSourceWithColon(t *testing.T) {
 	}
 }
 
-// The runner must mount the same skill dir as the panel, read-only, or the
-// worker sees different skills than the Skill tool lists.
-func TestComposeRunnerSharesPanelSkills(t *testing.T) {
+// The panel's skill dir is the one source of skills in single-container mode.
+func TestComposePanelSkillsMount(t *testing.T) {
 	type service struct {
 		Volumes []string
 	}
@@ -295,20 +294,14 @@ func TestComposeRunnerSharesPanelSkills(t *testing.T) {
 		}
 		return "", "", false
 	}
-	// The runner must mount the panel's skill source read-only; the panel mount
-	// stays unlabelled so the source path can be shared by both services.
-	for file, want := range map[string]struct{ panelOpts, runnerOpts string }{
-		"docker-compose.yml": {"", "ro"},
-	} {
+	for file := range map[string]struct{}{"docker-compose.yml": {}} {
 		t.Run(file, func(t *testing.T) {
 			services := load(file)
-			panelSrc, panelOpts, ok := skillsMount(services["artex"])
-			if !ok || panelOpts != want.panelOpts {
-				t.Fatalf("artex mounts %s with opts %q (found %v), want %q", WorkerSkillsDir, panelOpts, ok, want.panelOpts)
+			if _, panelOpts, ok := skillsMount(services["artex"]); !ok || panelOpts != "" {
+				t.Fatalf("artex mounts %s with opts %q (found %v), want it without mount options", WorkerSkillsDir, panelOpts, ok)
 			}
-			runnerSrc, runnerOpts, ok := skillsMount(services["artex-runner"])
-			if !ok || runnerSrc != panelSrc || runnerOpts != want.runnerOpts {
-				t.Fatalf("artex-runner mounts %q (opts %q) at %s, want the artex source %q with opts %q", runnerSrc, runnerOpts, WorkerSkillsDir, panelSrc, want.runnerOpts)
+			if _, ok := services["artex-runner"]; ok {
+				t.Fatalf("compose must not define artex-runner in single-container mode")
 			}
 		})
 	}

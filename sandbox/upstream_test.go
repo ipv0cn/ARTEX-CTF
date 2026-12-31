@@ -864,8 +864,8 @@ func TestComposeEgressUpstreamProxy(t *testing.T) {
 		}
 		for name, svc := range project.Services {
 			got, ok := svc.Environment[EnvEgressUpstreamProxy]
-			if ok != (name == "artex-runner") || ok && got != "${ARTEX_EGRESS_UPSTREAM_PROXY:-}" {
-				t.Errorf("%s: %s on %s = %q", file, EnvEgressUpstreamProxy, name, got)
+			if ok {
+				t.Errorf("%s: %s on %s = %q, want absent in single-container mode", file, EnvEgressUpstreamProxy, name, got)
 			}
 		}
 	}

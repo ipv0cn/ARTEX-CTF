@@ -227,8 +227,7 @@ if [ "$GO_ONLY" -eq 0 ] && [ "$WEB_ONLY" -eq 0 ]; then
       scripts/reset-password.sh scripts/test-reset-password.sh scripts/extract-changelog-section.sh \
       scripts/test-extract-changelog-section.sh .github/scripts/bot.sh \
       scripts/test-bot-context.sh scripts/test-bot-mention.sh \
-      scripts/test-docker-sock.sh scripts/test-verify.sh \
-      scripts/test-build-packaging.sh scripts/test-runner-token.sh scripts/test-backup-publication.sh
+      scripts/test-verify.sh scripts/test-build-packaging.sh scripts/test-backup-publication.sh
   else
     printf 'note: shellcheck is not installed; skipping the shellcheck step\n'
   fi
@@ -237,8 +236,6 @@ if [ "$GO_ONLY" -eq 0 ] && [ "$WEB_ONLY" -eq 0 ]; then
   run_step "backup publication tests" bash scripts/test-backup-publication.sh
   run_step "bot context tests" bash scripts/test-bot-context.sh
   run_step "bot mention tests" bash scripts/test-bot-mention.sh
-  run_step "docker socket tests" bash scripts/test-docker-sock.sh
-  run_step "runner token tests" bash scripts/test-runner-token.sh
   run_step "build packaging tests" bash scripts/test-build-packaging.sh
   run_step "rotate secrets tests" bash scripts/test-rotate-secrets.sh
   run_step "reset password tests" bash scripts/test-reset-password.sh

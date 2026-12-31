@@ -48,7 +48,7 @@ func renderGhidraCompose(t *testing.T, baseFile string, withProfile bool) ghidra
 		}
 		env = append(env, kv)
 	}
-	cmd.Env = append(env, "POSTGRES_PASSWORD=test", "ARTEX_RUNNER_TOKEN=testtoken")
+	cmd.Env = append(env, "POSTGRES_PASSWORD=test")
 	// Compose can emit warnings on stderr and sensitive values in the rendered JSON.
 	out, err := cmd.Output()
 	if err != nil {

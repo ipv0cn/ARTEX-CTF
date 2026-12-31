@@ -553,8 +553,8 @@ func TestReleaseWorkflowVerifiesEnvExampleImagePins(t *testing.T) {
 	pinRe := regexp.MustCompile(`ghcr\.io/baarai/artex[a-z-]*:([0-9][^ \n"']*)`)
 	semverRe := regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 	matches := pinRe.FindAllStringSubmatch(envText, -1)
-	if len(matches) < 4 {
-		t.Fatalf(".env.example has %d GHCR image pins, want at least 4", len(matches))
+	if len(matches) != 1 {
+		t.Fatalf(".env.example has %d GHCR image pins, want exactly 1 (artex)", len(matches))
 	}
 	pinned := ""
 	for _, m := range matches {
@@ -576,6 +576,11 @@ func TestReleaseWorkflowVerifiesEnvExampleImagePins(t *testing.T) {
 		}
 		if strings.Contains(trimmed, ":latest") {
 			t.Errorf(".env.example:%d uses a floating :latest GHCR image: %s", i+1, trimmed)
+		}
+	}
+	for _, gone := range []string{"artex-runner", "artex-worker", "artex-egress-proxy"} {
+		if strings.Contains(envText, "ghcr.io/baarai/"+gone) {
+			t.Errorf(".env.example still references the removed sandbox image ghcr.io/baarai/%s", gone)
 		}
 	}
 }

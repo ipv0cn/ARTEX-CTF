@@ -1,14 +1,16 @@
-# ARTEX + PostgreSQL + the sandbox images. Two deployment modes share this one
-# file, selected in .env (see the GHCR block of .env.example):
+# ARTEX + PostgreSQL (+ optional Ghidra sidecar). Single-container deployment:
 #
-#   Local build (default) — docker compose build, or up -d --build, from this
-#   checkout; images are artex:local and friends.
-#   Prebuilt images — set ARTEX_IMAGE, ARTEX_RUNNER_IMAGE, ARTEX_WORKER_IMAGE
-#   and ARTEX_EGRESS_PROXY_IMAGE to their ghcr.io/baarai/... values, then
-#   `docker compose --profile build-only pull && docker compose up -d`.
-#   `pull` must include the build-only profile: the runner starts the worker
-#   and the egress proxy per task, and a plain pull skips them, so the first
-#   task would fail with "No such image".
+#   postgres — the database.
+#   artex    — the panel and the agent runtime. Agent commands execute inside
+#              this container as a restricted uid (the container is the
+#              security boundary); no per-task worker containers, egress proxy
+#              or host Docker socket are involved. The code-level sandbox
+#              default stays fail-closed (ARTEX_SANDBOX=required); this file
+#              sets ARTEX_SANDBOX=off for the single-container mode.
+#
+# Prebuilt image: set ARTEX_IMAGE to its ghcr.io/baarai/artex:... value, then
+# `docker compose pull && docker compose up -d`; otherwise artex builds from
+# this checkout (artex:local).
 #
 # Log rotation for the long-running services: Docker's default json-file driver
 # keeps container logs without a size limit, so a chatty task can fill the disk
@@ -77,16 +79,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      artex-runner:
-        condition: service_healthy
     networks:
       - default
-      - runner-net
-      # Traffic capture in sandbox mode: the chained task egress proxies reach
-      # the recording proxy (:8788) here, on an internal network of its own.
-      # The panel stays off egress-net, where every task proxy and any
-      # container an operator attaches would reach :8787 and :8788.
-      - capture-net
       # Ghidra sidecar (profile "ghidra"): the internal-only network lets artex
       # resolve http://ghidra:9090 when the sidecar is enabled. With the
       # profile off the network exists but only artex is attached to it.
@@ -220,20 +214,20 @@ services:
       OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT: ${OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT:-}
       ARTEX_OTEL_CAPTURE_REASONING: ${ARTEX_OTEL_CAPTURE_REASONING:-}
       OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT: ${OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT:-}
-      # Agent execution runs in disposable per-task worker containers. The
-      # runner is part of this compose file; its token must be set in .env.
-      ARTEX_SANDBOX: ${ARTEX_SANDBOX:-required}
+      # Single-container mode: agent commands execute inside this container as
+      # a restricted uid, and the container is the boundary. The code default
+      # stays fail-closed (required); set ARTEX_SANDBOX=required in .env only
+      # when you run a separate artex-runner.
+      ARTEX_SANDBOX: ${ARTEX_SANDBOX:-off}
       ARTEX_HEAVY_TASK_CONCURRENCY: ${ARTEX_HEAVY_TASK_CONCURRENCY:-}
       ARTEX_STATEFUL_GUARD: ${ARTEX_STATEFUL_GUARD:-on}
       ARTEX_STATEFUL_LEASE_TTL_S: ${ARTEX_STATEFUL_LEASE_TTL_S:-}
       ARTEX_PUCT_SCHEDULER: ${ARTEX_PUCT_SCHEDULER:-on}
       ARTEX_EXPGRAPH: ${ARTEX_EXPGRAPH:-on}
-      # Opt-in tmux-backed interactive PTY sessions inside worker containers (off by default).
-      # Note: container isolation, egress proxy, and target gate remain active, but Bash-only
+      # Opt-in tmux-backed interactive PTY sessions inside the container (off by default).
+      # Note: container isolation and target gate remain active, but Bash-only
       # argv rules and the built-in "Pipe into a shell" rule do not inspect shell_send input.
       ARTEX_SANDBOX_INTERACTIVE_SHELL: ${ARTEX_SANDBOX_INTERACTIVE_SHELL:-}
-      ARTEX_RUNNER_URL: ${ARTEX_RUNNER_URL:-http://artex-runner:8789}
-      ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:?Please set ARTEX_RUNNER_TOKEN in .env}
       # Optional Ghidra sidecar (profile "ghidra"). Empty (the default) drops
       # the ghidra_* tools, so an agent never gets them unless the operator sets
       # ARTEX_GHIDRA_URL explicitly (e.g. http://ghidra:9090 with the profile on).
@@ -254,111 +248,6 @@ services:
       - ./skills:/app/skills
     logging: *default-logging
     restart: unless-stopped
-
-  artex-runner:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.runner
-    image: ${ARTEX_RUNNER_IMAGE:-artex-runner:local}
-    # The runner dials the engine socket (it is the one service that holds it)
-    # and chowns each task's workspace and audit directories to the worker
-    # (sandbox/docker.go), so it keeps CHOWN only, as the Helm runner does,
-    # and must never gain privileges.
-    security_opt:
-      - "no-new-privileges:true"
-    cap_drop:
-      - ALL
-    cap_add:
-      - CHOWN
-    networks:
-      - runner-net
-    volumes:
-      # Only the host side of the engine socket is configurable (rootless Podman
-      # exposes it under XDG_RUNTIME_DIR, issue #742). The in-container path stays
-      # fixed so every deployment dials the same socket from inside the runner.
-      - ${ARTEX_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
-      - ./data/tasks:/app/data/tasks
-      - ./data/egress-audit:/app/data/egress-audit
-      # The panel's skill dir, which the runner mounts read-only into every worker
-      # at the same path, so skills added or edited on the host or in the panel
-      # resolve for sandboxed commands too. Keep its source the same as artex's.
-      - ./skills:/app/skills:ro
-      # The key dir is deliberately NOT mounted here. The runner only needs the key
-      # dir's HOST PATH (to refuse an extra bind that resolves into it); it derives
-      # that from the data mount above, or from ARTEX_HOST_KEYS_ROOT, so jwt.key and
-      # secret.key are never exposed to the runner.
-      # Each ARTEX_WORKER_EXTRA_BIND_ROOTS entry MUST also be identity-mounted here,
-      # read-only, at the SAME host path, so the runner can resolve the real
-      # (symlink-followed) source and prove it stays inside the root. Example:
-      # - /srv/kb:/srv/kb:ro
-    environment:
-      DOCKER_SOCK: /var/run/docker.sock
-      ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:?Please set ARTEX_RUNNER_TOKEN in .env}
-      ARTEX_WORKER_IMAGE: ${ARTEX_WORKER_IMAGE:-artex-worker:local}
-      ARTEX_EGRESS_PROXY_IMAGE: ${ARTEX_EGRESS_PROXY_IMAGE:-artex-egress-proxy:local}
-      # Extra operator bind mounts added to every worker (HOST:/mnt/extra/<subpath>[:ro], read-only, strictly under /mnt/extra outside /workspace); see .env.example.
-      ARTEX_WORKER_EXTRA_BINDS: ${ARTEX_WORKER_EXTRA_BINDS:-}
-      # Allowlist of host roots (comma-separated absolute paths) extra-bind sources
-      # must sit under; each MUST also be identity-mounted RO into this runner (see
-      # volumes). Empty => extra binds are refused. See .env.example.
-      ARTEX_WORKER_EXTRA_BIND_ROOTS: ${ARTEX_WORKER_EXTRA_BIND_ROOTS:-}
-      ARTEX_WORKSPACE_ROOT: /app/data/tasks
-      ARTEX_HOST_WORKSPACE_ROOT: ${ARTEX_HOST_WORKSPACE_ROOT:-./data/tasks}
-      ARTEX_AUDIT_ROOT: /app/data/egress-audit
-      ARTEX_HOST_AUDIT_ROOT: ${ARTEX_HOST_AUDIT_ROOT:-./data/egress-audit}
-      # Optional: host path of the key dir, used only to refuse extra binds that
-      # resolve into it. Unset => derived from the host data dir (keys/ is a sibling
-      # of data/). Set this only if your keys live outside the compose install dir.
-      ARTEX_HOST_KEYS_ROOT: ${ARTEX_HOST_KEYS_ROOT:-}
-      ARTEX_TASK_NET_PREFIX: ${ARTEX_TASK_NET_PREFIX:-artex-task-}
-      # Worker filesystem policy (Linux Landlock): "enforce" (default) confines
-      # every agent command and degrades with a stderr warning where the kernel
-      # or runtime cannot enforce it; "required" fails such an exec closed;
-      # "off" skips the policy. See docs/SANDBOX.md.
-      ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}
-      # Read-only Docker memory observation for /v1/health (default off).
-      ARTEX_DOCKER_MEMORY_OBSERVE: ${ARTEX_DOCKER_MEMORY_OBSERVE:-false}
-      ARTEX_EGRESS_NET: ${ARTEX_EGRESS_NET:-egress-net}
-      ARTEX_TASK_DNS: ${ARTEX_TASK_DNS:-}
-      ARTEX_TASK_EXTRA_HOSTS: ${ARTEX_TASK_EXTRA_HOSTS:-}
-      ARTEX_EGRESS_UPSTREAM_PROXY: ${ARTEX_EGRESS_UPSTREAM_PROXY:-}
-      ARTEX_ALLOW_UNISOLATED_PODMAN_BRIDGE: ${ARTEX_ALLOW_UNISOLATED_PODMAN_BRIDGE:-}
-      ARTEX_WORKER_KVM: ${ARTEX_WORKER_KVM:-}
-      ARTEX_WORKER_KVM_GID: ${ARTEX_WORKER_KVM_GID:-}
-      ARTEX_WORKER_MEMORY_MIB: ${ARTEX_WORKER_MEMORY_MIB:-}
-      # Opt-in heavy worker memory profile (MiB > standard); unset disables heavy.
-      ARTEX_WORKER_HEAVY_MEMORY_MIB: ${ARTEX_WORKER_HEAVY_MEMORY_MIB:-}
-      ARTEX_MCP_MEMORY_BUDGET_MIB: ${ARTEX_MCP_MEMORY_BUDGET_MIB:-}
-      ARTEX_ADB_ENDPOINTS: ${ARTEX_ADB_ENDPOINTS:-}
-      ARTEX_ADB_SERIAL: ${ARTEX_ADB_SERIAL:-}
-      # Recording proxy on capture-net. While traffic capture is on, each task's
-      # egress proxy joins that network, checks a request against the task scope
-      # first, then sends it through here to be recorded. Set to an empty value
-      # to keep worker traffic out of the recording (the proxy then dials
-      # targets directly).
-      ARTEX_CAPTURE_UPSTREAM: ${ARTEX_CAPTURE_UPSTREAM-artex:8788}
-      ARTEX_CAPTURE_NET: ${ARTEX_CAPTURE_NET:-capture-net}
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -H \"Authorization: Bearer $$ARTEX_RUNNER_TOKEN\" http://127.0.0.1:8789/v1/health"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    logging: *default-logging
-    restart: unless-stopped
-
-  artex-worker:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.worker
-    image: ${ARTEX_WORKER_IMAGE:-artex-worker:local}
-    profiles: ["build-only"]
-
-  artex-egress-proxy:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.egress-proxy
-    image: ${ARTEX_EGRESS_PROXY_IMAGE:-artex-egress-proxy:local}
-    profiles: ["build-only"]
 
   # Optional Ghidra static-analysis sidecar (skills/ghidra, ghidra_* tools).
   # Enable it with `docker compose --profile ghidra up -d` (or
@@ -426,21 +315,12 @@ services:
 
 networks:
   # Compose implicitly creates the default network for every service that names
-  # no networks (postgres, and the build-only worker/egress-proxy); Docker
-  # Compose accepts that without a declaration, podman-compose only accepts
-  # networks listed here ("missing networks: default"). Declaring it explicitly
-  # is the same project_default bridge Docker Compose would have created, so no
-  # service gains or loses a network: artex-runner stays on runner-net alone.
+  # no networks (postgres); Docker Compose accepts that without a declaration,
+  # podman-compose only accepts networks listed here ("missing networks:
+  # default"). Declaring it explicitly is the same project_default bridge
+  # Docker Compose would have created. It is the only network artex and
+  # postgres share; no task, egress or capture network exists in this topology.
   default: {}
-  runner-net:
-    internal: true
-  egress-net:
-    name: ${ARTEX_EGRESS_NET:-egress-net}
-    driver: bridge
-  capture-net:
-    name: ${ARTEX_CAPTURE_NET:-capture-net}
-    driver: bridge
-    internal: true
   # Ghidra sidecar isolation: internal-only (no outbound egress), and the
   # sidecar attaches to nothing else. artex joins it to reach ghidra:9090.
   ghidra-internal:
