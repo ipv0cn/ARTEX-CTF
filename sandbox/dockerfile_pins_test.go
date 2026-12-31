@@ -27,7 +27,6 @@ func TestDockerfileBaseImagesArePinnedByDigest(t *testing.T) {
 		}
 		files = append(files, matched...)
 	}
-	files = append(files, filepath.Join("..", "egress-guard", "Dockerfile"))
 	for _, want := range []string{"Dockerfile", "Dockerfile.runner", "Dockerfile.worker", "Dockerfile.egress-proxy"} {
 		found := false
 		for _, f := range files {

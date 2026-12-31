@@ -243,8 +243,8 @@ func taskSandboxRunInfo(pg *db.DB, dataDir, taskID string) agent.SandboxRunInfo 
 }
 
 // taskSandboxRunInfoChecked is taskSandboxRunInfo plus the read errors it met.
-// The returned scope is the same either way; a caller that persists the scope
-// (the egress-guard export) uses the error to refuse a partial result.
+// The returned scope is the same either way; callers that require a complete
+// read (for example before persisting a policy) can refuse a partial result.
 func taskSandboxRunInfoChecked(pg *db.DB, dataDir, taskID string) (agent.SandboxRunInfo, error) {
 	return taskSandboxRunInfoCheckedContext(context.Background(), pg, dataDir, taskID)
 }

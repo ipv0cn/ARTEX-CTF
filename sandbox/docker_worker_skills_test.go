@@ -295,13 +295,10 @@ func TestComposeRunnerSharesPanelSkills(t *testing.T) {
 		}
 		return "", "", false
 	}
-	// Under SELinux the worker's bind carries no label option, so the skills
-	// dir needs a shared label (z) that any container can read, never the
-	// panel-private one (Z).
+	// The runner must mount the panel's skill source read-only; the panel mount
+	// stays unlabelled so the source path can be shared by both services.
 	for file, want := range map[string]struct{ panelOpts, runnerOpts string }{
-		"docker-compose.yml":         {"", "ro"},
-		"docker-compose.desktop.yml": {"", "ro"},
-		"docker-compose.selinux.yml": {"z", "ro,z"},
+		"docker-compose.yml": {"", "ro"},
 	} {
 		t.Run(file, func(t *testing.T) {
 			services := load(file)

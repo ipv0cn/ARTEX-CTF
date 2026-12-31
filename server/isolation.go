@@ -121,27 +121,17 @@ func logDegradedBanner(cause error, escaped bool) {
 	}
 }
 
-// SecurityPostureCheck describes the startup snapshot for target approvals and egress enforcement.
+// SecurityPostureCheck describes the startup snapshot for target approvals.
 type SecurityPostureCheck struct {
-	EgressMode                   string
 	UngatedActiveTasks           int
 	TargetGateOptedOut           bool
 	TargetGatePostureUnavailable bool
 }
 
-// SecurityStartupWarnings builds loud operator warnings when egress enforcement
-// or target gating is disabled. Returns nil when both protections are active.
+// SecurityStartupWarnings builds loud operator warnings when target gating is
+// disabled. Returns nil when target gating is active.
 func SecurityStartupWarnings(c SecurityPostureCheck) []string {
 	var warnings []string
-	mode := strings.ToLower(strings.TrimSpace(c.EgressMode))
-	if mode != "enforce" {
-		if mode == "" {
-			mode = "unset/off"
-		}
-		warnings = append(warnings,
-			fmt.Sprintf("EGRESS ENFORCEMENT IS OFF (EGRESS_MODE=%s): outbound connections from agent commands are not restricted by egress-guard. Enable docker-compose.egress.yml with EGRESS_MODE=enforce and populate egress-guard/lists/scope-domains.txt.", mode),
-		)
-	}
 	if c.TargetGatePostureUnavailable {
 		warnings = append(warnings,
 			"TARGET GATE STATUS UNKNOWN AT STARTUP: the task posture could not be read. Review task settings after database access is restored.",

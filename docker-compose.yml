@@ -13,6 +13,9 @@
 # Log rotation for the long-running services: Docker's default json-file driver
 # keeps container logs without a size limit, so a chatty task can fill the disk
 # (on Docker Desktop, a full VM disk turns the whole VM read-only).
+#
+# Optional Ghidra static-analysis sidecar: services behind the "ghidra" profile
+# (see the ghidra service below). A plain `docker compose up` does not start it.
 x-logging: &default-logging
   driver: json-file
   options:
@@ -84,6 +87,10 @@ services:
       # The panel stays off egress-net, where every task proxy and any
       # container an operator attaches would reach :8787 and :8788.
       - capture-net
+      # Ghidra sidecar (profile "ghidra"): the internal-only network lets artex
+      # resolve http://ghidra:9090 when the sidecar is enabled. With the
+      # profile off the network exists but only artex is attached to it.
+      - ghidra-internal
     environment:
       # Parts, not a pasted URL. PostgresDSN percent-encodes the password, so a
       # value with / ? % @ : or a space still connects. ARTEX_PG_DSN, when set,
@@ -227,6 +234,11 @@ services:
       ARTEX_SANDBOX_INTERACTIVE_SHELL: ${ARTEX_SANDBOX_INTERACTIVE_SHELL:-}
       ARTEX_RUNNER_URL: ${ARTEX_RUNNER_URL:-http://artex-runner:8789}
       ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:?Please set ARTEX_RUNNER_TOKEN in .env}
+      # Optional Ghidra sidecar (profile "ghidra"). Empty (the default) drops
+      # the ghidra_* tools, so an agent never gets them unless the operator sets
+      # ARTEX_GHIDRA_URL explicitly (e.g. http://ghidra:9090 with the profile on).
+      ARTEX_GHIDRA_URL: ${ARTEX_GHIDRA_URL:-}
+      ARTEX_GHIDRA_API_KEY: ${ARTEX_GHIDRA_API_KEY:-}
     ports:
       - "${ARTEX_BIND_ADDR:-127.0.0.1}:8787:8787"
       - "127.0.0.1:8788:8788"
@@ -348,7 +360,78 @@ services:
     image: ${ARTEX_EGRESS_PROXY_IMAGE:-artex-egress-proxy:local}
     profiles: ["build-only"]
 
+  # Optional Ghidra static-analysis sidecar (skills/ghidra, ghidra_* tools).
+  # Enable it with `docker compose --profile ghidra up -d` (or
+  # COMPOSE_PROFILES=ghidra in .env), then set ARTEX_GHIDRA_URL=http://ghidra:9090
+  # in .env so the panel exposes the ghidra_* tools; without that URL the tools
+  # stay dropped. artex has no depends_on on this profile-gated service:
+  # Compose rejects a depends_on that names a service whose profile may be off,
+  # and the tools retry/report "not configured"/unreachable until ghidra is up.
+  ghidra:
+    # Pinned to the immutable digest: the tag alone can be moved by its publisher.
+    # The image is linux/amd64 only; on an arm64 host Docker Desktop runs it under
+    # emulation, which is slow but works.
+    image: biniamfd/ghidra-headless-rest:1.2.1@sha256:971591a3a8448d8ed969079b452306e806f36079c3ddd298f4a618d6e2f1442d
+    profiles: ["ghidra"]
+    # No host port and attached ONLY to the internal network: the sidecar has no
+    # authentication of its own and no outbound internet egress.
+    networks:
+      - ghidra-internal
+    volumes:
+      - ghidra-data:/data/ghidra_projects
+    # Read-only root filesystem with bounded tmpfs scratch dirs for Ghidra JVM/temp
+    # files; the image runs as uid/gid 10001 with HOME=/home/ghidra, so mount
+    # /home/ghidra directly (never /home) with matching ownership. Analysis
+    # projects persist in the writable ghidra-data volume above.
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=512m
+      - /var/tmp:rw,noexec,nosuid,size=128m
+      - /home/ghidra:rw,nosuid,size=128m,uid=10001,gid=10001,mode=0700
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    pids_limit: 256
+    mem_limit: 4g
+    cpus: 2.0
+    environment:
+      # One analysis at a time: Ghidra already uses every core it can, and a
+      # queued job costs nothing but a poll.
+      MAX_CONCURRENT_ANALYSES: "1"
+      # Uploads larger than this are refused by the sidecar, not truncated.
+      MAX_UPLOAD_SIZE: "536870912"
+    # The image's own Dockerfile HEALTHCHECK (curl against this same endpoint)
+    # could otherwise hide an unhealthy sidecar; declare the health contract
+    # explicitly so it doesn't silently depend on what a future digest bump
+    # happens to bake into the image. read_only + cap_drop: ALL rules out
+    # installing anything, so this uses only what's already in the image:
+    # the stdlib's urllib, not curl/wget/nc, in case a later image drops them.
+    healthcheck:
+      test:
+        - "CMD"
+        - "python3"
+        - "-c"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9090/v1/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      # Ghidra's JVM-backed analysis engine is slow to initialize; give it
+      # real headroom before failed checks start counting toward retries.
+      start_period: 90s
+    # Same log rotation as the long-running services of docker-compose.yml:
+    # the default json-file driver keeps logs without a size limit.
+    logging: *default-logging
+    restart: unless-stopped
+
 networks:
+  # Compose implicitly creates the default network for every service that names
+  # no networks (postgres, and the build-only worker/egress-proxy); Docker
+  # Compose accepts that without a declaration, podman-compose only accepts
+  # networks listed here ("missing networks: default"). Declaring it explicitly
+  # is the same project_default bridge Docker Compose would have created, so no
+  # service gains or loses a network: artex-runner stays on runner-net alone.
+  default: {}
   runner-net:
     internal: true
   egress-net:
@@ -358,6 +441,11 @@ networks:
     name: ${ARTEX_CAPTURE_NET:-capture-net}
     driver: bridge
     internal: true
+  # Ghidra sidecar isolation: internal-only (no outbound egress), and the
+  # sidecar attaches to nothing else. artex joins it to reach ghidra:9090.
+  ghidra-internal:
+    internal: true
 
 volumes:
   pgdata:
+  ghidra-data:

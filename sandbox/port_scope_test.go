@@ -33,7 +33,7 @@ func TestEgressPolicyPortScopeParsingAndValidation(t *testing.T) {
 		t.Fatalf("NewEgressPolicy valid port-scoped entries failed: %v", err)
 	}
 	// Port-restricted entries must NOT leak into the portless allowlists
-	// (egress-guard export relies on pol.Domains / pol.CIDRs containing only portless grants).
+	// (pol.Domains / pol.CIDRs carry only portless grants).
 	if len(pol.Domains) != 1 || pol.Domains[0] != "anyport.example.net" {
 		t.Fatalf("pol.Domains = %v, want [anyport.example.net]", pol.Domains)
 	}

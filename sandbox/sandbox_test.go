@@ -363,11 +363,11 @@ type composeProject struct {
 	} `json:"services"`
 }
 
-// composeRendered renders the sandbox overlay with any ARTEX_DOCKER_SOCK from
+// composeRendered renders docker-compose.yml with any ARTEX_DOCKER_SOCK from
 // the host environment removed, then appends extra env entries.
 func composeRendered(t *testing.T, extra ...string) composeProject {
 	t.Helper()
-	return renderComposeFiles(t, []string{"../docker-compose.yml", "../docker-compose.sandbox.yml"}, extra...)
+	return renderComposeFiles(t, []string{"../docker-compose.yml"}, extra...)
 }
 
 func renderComposeFiles(t *testing.T, files []string, extra ...string) composeProject {
@@ -469,8 +469,8 @@ func TestComposeSandboxConfigBoundary(t *testing.T) {
 	assertRunnerSocket(t, cfg, "/var/run/docker.sock")
 }
 
-// Documented Compose overlays must merge and render, not merely parse as
-// standalone YAML.
+// The single Compose file must render in both deployment modes, and the
+// profile-gated Ghidra sidecar only when its profile is enabled.
 func TestComposeDocumentedOverlaysRender(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -479,12 +479,8 @@ func TestComposeDocumentedOverlaysRender(t *testing.T) {
 		envs    []string
 	}{
 		{"base", []string{"../docker-compose.yml"}, "artex", nil},
-		{"desktop", []string{"../docker-compose.yml", "../docker-compose.desktop.yml"}, "artex", nil},
 		{"prebuilt", []string{"../docker-compose.yml"}, "artex", ghcrImageEnvs()},
-		{"orbstack", []string{"../docker-compose.yml", "../docker-compose.desktop.yml", "../docker-compose.orbstack.yml"}, "artex-data-init", nil},
-		{"egress", []string{"../docker-compose.yml", "../docker-compose.egress.yml"}, "egress-guard", nil},
-		{"ghidra", []string{"../docker-compose.yml", "../docker-compose.ghidra.yml"}, "ghidra", nil},
-		{"selinux", []string{"../docker-compose.yml", "../docker-compose.selinux.yml"}, "artex", nil},
+		{"ghidra-profile", []string{"../docker-compose.yml"}, "ghidra", []string{"COMPOSE_PROFILES=ghidra"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -555,9 +551,8 @@ func TestPrebuiltComposeLandlockSettings(t *testing.T) {
 	}
 }
 
-// The compatibility overlay can mask a missing key in the base file.
 func TestComposeLandlockSettings(t *testing.T) {
-	for _, file := range []string{"docker-compose.yml", "docker-compose.sandbox.yml"} {
+	for _, file := range []string{"docker-compose.yml"} {
 		raw, err := os.ReadFile("../" + file)
 		if err != nil {
 			t.Fatal(err)
