@@ -26,12 +26,19 @@ what this revision replaces and what remains an acceptance requirement.
 
 | Original requirement | Current status | Evidence and remaining boundary |
 | --- | --- | --- |
-| Isolated command execution and no silent host fallback | **Main: implemented with Docker** | [agent/sandbox.go](../agent/sandbox.go), [server/sandbox.go](../server/sandbox.go), [sandbox/docker.go](../sandbox/docker.go). `ARTEX_SANDBOX=required` is the default; `off` explicitly degrades isolation. One worker container per task, not per logical worker/run. |
-| Private execution network and final-dial scope checks | **Main: implemented for enrolled paths** | [sandbox/policy.go](../sandbox/policy.go), [sandbox/proxy.go](../sandbox/proxy.go), [docker-compose.yml](../docker-compose.yml). Per-task internal network and domain/CIDR proxy; panel HTTP/WebFetch have separate scope checks. This is not the entire proposed policy gateway. |
+| Isolated command execution and no silent host fallback | **Removed: single-container execution** | The per-task container sandbox (runner/worker/egress proxy) and the `ARTEX_SANDBOX` switch were removed (`389c82d6`). Agent commands run in the `artex` container under the restricted executor uid; the container is the boundary. See [SANDBOX.md](SANDBOX.md). |
+| Private execution network and final-dial scope checks | **Partially removed** | Per-task internal networks and egress proxies are gone; panel target dialers still apply the task's `sandbox.EgressPolicy` (operator-approved scope, deny rules, never list, pinned dial) — [sandbox/policy.go](../sandbox/policy.go), [agent/sandbox.go](../agent/sandbox.go), [docker-compose.yml](../docker-compose.yml). Local commands are not network-jailed. |
 | Operator scope cannot be widened by agent-discovered assets | **Main: implemented with regression coverage** | [server/sandbox.go](../server/sandbox.go), [scope-drift tests](../server/sandbox_scope_drift_test.go). Operator-approved task scope rows; task intercept allow rules also enter the egress scope. Target-gate approval alone does not widen task egress. |
-| Execution failure/timeout cleanup and deletion | **Main: hardened by merged #764** | [PR #764](https://github.com/BaaRai/ARTEX/pull/764), [exec cleanup tests](../sandbox/exec_cleanup_test.go), [concurrency tests](../sandbox/exec_concurrency_test.go). Unprovable completion/timeouts remove the captured worker; Delete removes worker before network and retains failed cleanup state. This does not prove all policy-revocation/tunnel semantics. |
-| Process and resource containment | **Main: baseline limits implemented** | Non-root worker, read-only rootfs, dropped capabilities, no-new-privileges, Docker CPU/memory/PID limits and bounded exec output. Whole-task network quotas, accounting across panel/MCP/proxy paths and a complete capability matrix remain open. |
-| Connection metadata outside worker control | **Main: implemented** | Proxy-only `egress.jsonl` contains task, host/port, resolved address, decision/protocol and bytes. Main's CONNECT/SOCKS are opaque; these logs are not a full URL index. |
+| Process and resource containment | **Removed with the sandbox** | The worker's non-root/read-only rootfs/`cap_drop`/Docker CPU-memory-PID limits are gone; the container is the boundary. `-exec-uid`/`-exec-gid` still drop the executor identity for agent processes. |
+| Connection metadata outside worker control | **Main: implemented** | `egress.jsonl` contains task, host/port, resolved address, decision/protocol and bytes. CONNECT/SOCKS are opaque; these logs are not a full URL index. |
+
+> **Historical rows below.** The remaining rows (Docker HTTPS inspection via a task proxy,
+> per-task worker identity and cleanup, Kubernetes) describe the pre-`389c82d6` sandbox and are
+> kept as history; that runtime no longer exists. See [SANDBOX.md](SANDBOX.md) and the CHANGELOG.
+
+| Original requirement | Current status | Evidence and remaining boundary |
+| --- | --- | --- |
+| Execution failure/timeout cleanup and deletion | **Removed** | The per-task worker lifecycle (PR #764, exec cleanup, kill/delete) was part of the sandbox removed in `389c82d6`. |
 | Capture-independent HTTP(S) URL/time search | **Pending PR #596: implemented, not merged** | [#596](https://github.com/BaaRai/ARTEX/pull/596), reviewed head `203185f`. Includes existing producers, Docker HTTPS inspection, task proxy authentication, trusted collection and SQLite search/UI. Read the limitations below before calling audit complete. |
 | Exact task/run/tool/action/policy/approval provenance | **Partial / open** | #596 has trusted identities where available; Docker observations identify a task, not an exact worker/run/Bash invocation. A common policy-revision/approval/evidence graph is not implemented. |
 | Recognizable secondary destinations and SSRF/RCE investigation | **Open** | Submitted-target and command/artifact indexing, exact triggering-action links and independently correlated receipts are missing. A remote second hop is outside Docker's network boundary. |
@@ -163,10 +170,10 @@ proxy image's trust store. Client `curl -k` does not disable upstream verificati
 SOCKS/raw TCP still have connection-only visibility, so full URL coverage is not
 universal even after this PR. Do not equate inspection with method/path enforcement.
 
-Deploy matching panel, runner and egress-proxy images. #596 rejects an unready/old
-proxy image and recreates pre-audit workers to install the trust mount while
-preserving their workspace. A rollback must restore compatible components and
-workers; it must not silently set `ARTEX_SANDBOX=off` or erase retained audit data.
+This section describes #596's Docker inspection path, which depended on the per-task
+worker and egress-proxy images removed in `389c82d6`; it is history, not a current
+deployment step. The recording proxy's own capture path in `traffic/` still exists
+for panel-executed tools.
 
 ## Remaining policy and authorization contract
 

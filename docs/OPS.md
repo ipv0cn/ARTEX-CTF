@@ -11,12 +11,11 @@ docker compose up -d
 docker compose logs artex | grep "Setup token"
 ```
 
-`docker-compose.yml` is single-container (`postgres` and `artex`, plus the opt-in `ghidra`
-profile): no Docker socket is mounted into any container and `ARTEX_SANDBOX=off` there, so agent
-commands run in the `artex` container under the restricted executor uid. Per-task worker and
-egress-proxy isolation requires `ARTEX_SANDBOX=required` (the binary's own fail-closed default)
-plus a separately operated `artex-runner`; Compose no longer deploys one (see the README section
-Container Sandbox).
+`docker-compose.yml` is a single-container deployment (`postgres` and `artex`, plus the opt-in
+`ghidra` profile): no Docker socket is mounted into any container. Agent commands run in the
+`artex` container under the restricted executor uid; the per-task worker sandbox, egress proxy,
+runner and `ARTEX_SANDBOX` switch were removed (see the README section Execution model and
+[SANDBOX.md](SANDBOX.md)).
 
 Open `http://localhost:8787`. The first visit to `/setup` asks for the one-time setup
 token printed to the server's startup console (stderr). Compose collects this

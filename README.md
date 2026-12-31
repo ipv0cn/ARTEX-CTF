@@ -58,14 +58,11 @@ docker compose build artex
 docker compose up -d            # starts PostgreSQL and the panel
 ```
 
-The shipped `docker-compose.yml` is a **single-container** mode (`postgres` and `artex`, plus the
-opt-in `ghidra` profile): no container mounts the host Docker socket, and `ARTEX_SANDBOX` is set to
-`off` there. Agent commands run inside the `artex` container under the restricted executor user,
-not in per-task worker containers. The binary's own default is still `ARTEX_SANDBOX=required`
-(fail-closed); for per-task worker and egress-proxy isolation, set `ARTEX_SANDBOX=required` and
-run your own `artex-runner` — the runner, worker and egress-proxy sources and Dockerfiles remain
-in this repository, but Compose no longer ships them. See
-[Container Sandbox](#container-sandbox-single-container-by-default).
+The shipped `docker-compose.yml` is a **single-container** deployment (`postgres` and `artex`, plus
+the opt-in `ghidra` profile): no container mounts the host Docker socket. Agent commands run inside
+the `artex` container under the restricted executor user; the container is the boundary and the old
+per-task worker containers, egress proxy and `ARTEX_SANDBOX` switch are gone. See
+[Execution model](#execution-model-single-container).
 
 Open **http://localhost:8787**. On the first visit `/setup` asks for the one-time setup token
 printed at startup:
@@ -464,8 +461,7 @@ docker compose up -d
 
 The GHCR block of `.env.example` pins `ARTEX_IMAGE` to a published version, for
 example `ARTEX_IMAGE=ghcr.io/baarai/artex:0.7.2`. To upgrade, edit the tag in
-`.env` to the target release and pull again. A separately run `artex-runner` (required mode only)
-is not managed by this Compose file; see [docs/LANDLOCK.md](docs/LANDLOCK.md) if you run one.
+`.env` to the target release and pull again.
 To use custom skills in this mode, copy them into a host directory and add
 `- ./skills:/app/skills` to the `artex` volumes, which overrides the built-in
 `/app/skills`. Comment the GHCR block back out to return to the local `artex:local` build.
@@ -1347,32 +1343,28 @@ contributors are not liable for any direct or indirect loss, data loss, system d
 dispute caused by the use of this tool (whether used properly or not). **Downloading, installing or
 using this project means you have read, understood and agreed to all of the above terms.**
 
-## Container Sandbox (single container by default)
+## Execution model (single container)
 
-> **Single-container mode.** The shipped `docker-compose.yml` runs `postgres`, `artex` and (opt-in)
-> `ghidra` only. It has no sandbox runner, no worker containers and **no container mounts the host
-> Docker socket** — the host socket grants host root and is no longer handed to any container.
-> `ARTEX_SANDBOX` is set to `off` in `docker-compose.yml` and `.env.example`; agent commands
-> (`Bash`, shell, custom command/script tools) then run inside the `artex` container under the
-> restricted executor uid, not in a separate worker container. There is **no** per-task container
-> isolation in this mode: no read-only worker root filesystem, no `cap_drop`, no per-task egress
-> proxy and no separate per-task network. The `artex` container is the boundary.
+> **The per-task container sandbox is removed.** `artex-runner`, `artex-worker`,
+> `artex-egress-proxy`, `artex-exec-wrap`, `artex-mcp-bridge` and `artex-nmap` are gone, and with
+> them the `ARTEX_SANDBOX` / `ARTEX_SANDBOX_INTERACTIVE_SHELL` switches and `SandboxRequired()`.
+> There is no per-task worker container, per-task egress proxy or per-task network, and no
+> supported way to re-enable that isolation.
 
-The Go code's own default is still `ARTEX_SANDBOX=required` (fail-closed): if you run the binary
-without that setting it refuses to start tasks until a runner is available. The Compose file sets
-`off` explicitly; keep that in mind if you copy its environment elsewhere.
+The shipped `docker-compose.yml` runs `postgres`, `artex` and (opt-in) `ghidra` only, and **no
+container mounts the host Docker socket** — the host socket grants host root. Agent commands
+(`Bash`, shell, custom command/script tools, `py_exec`, stdio MCP servers) run inside the `artex`
+container under the restricted executor uid (`-exec-uid`/`-exec-gid`, default 10001), with only
+their run directories and `<data>/exec-home` writable. **The container is the boundary.** A
+command that runs arbitrary code can reach what the container can reach on the network.
 
-### Per-task isolation needs your own runner
-
-The sandbox runtime is still in the repository — `sandbox/`, `agent/sandbox.go`,
-`server/sandbox.go`, `cmd/artex-runner`, `docker/Dockerfile.worker` and
-`docker/Dockerfile.egress-proxy` — but Compose no longer deploys it. To run with
-`ARTEX_SANDBOX=required` you supply the runner and worker images and point the panel at a runner
-you operate (the runner API, per-task internal network, HTTP/SOCKS5 egress allowlist proxy and the
-trust boundary are described in [`docs/SANDBOX.md`](docs/SANDBOX.md); the filesystem policy is in
-[`docs/LANDLOCK.md`](docs/LANDLOCK.md)). Only then do agent commands run in disposable per-task
-`artex-worker` containers, and the runner is the only service that needs an engine socket — do not
-mount that socket into `artex`.
+What still constrains the agent is enforced in the panel and does not change with this removal:
+the target gate, command intercept rules, the `never` list, operator-approved task scope
+(`task_scope_egress` stays fail-closed), `path_access` approvals, egress deny rules, and the egress
+policy on panel-executed target tools (`RawHTTP`, `RaceHTTP`, `WebFetch`, `verify_*`,
+`AuthMatrix`, ...) including the recording proxy. See
+[`docs/SANDBOX.md`](docs/SANDBOX.md), [`docs/LANDLOCK.md`](docs/LANDLOCK.md) and
+[`SECURITY.md`](SECURITY.md).
 
 `docker-compose.yml` is the only Compose file: the former overlays were removed or folded into it
 (Ghidra is behind `COMPOSE_PROFILES=ghidra`; `egress-guard` was deleted). `install.sh` and

@@ -19,11 +19,10 @@ target: expect them to work only as far as the Docker path already does.
 
 - Docker Engine with the Compose v2 plugin and the buildx plugin. Docker Desktop includes both.
   The checkout build stops at `failed to parse platform` when buildx is missing.
-- Rootless Podman is best effort. The Compose stack no longer mounts any engine socket into a
-  container (no container gets the host Docker socket); only a separately operated sandbox runner
-  (`ARTEX_SANDBOX=required`) would need one, and Compose no longer deploys that runner. Task
-  networking, cgroup limits, port publishing and workspace ownership under rootless Podman are not
-  verified yet (#799; follow-up to #742).
+- Rootless Podman is best effort. No container mounts an engine socket (the sandbox runner was
+  removed, and the host Docker socket is never handed to a container). Task networking, cgroup
+  limits, port publishing and workspace ownership under rootless Podman are not verified yet
+  (#799; follow-up to #742).
 - PostgreSQL 16 is started by the Compose files. A local binary or a standalone container needs an
   existing database.
 - An Anthropic or OpenAI compatible API key for exploration. It can be set in `.env` or later in
@@ -41,13 +40,11 @@ docker compose up -d
 docker compose logs artex | grep "Setup token"
 ```
 
-`docker-compose.yml` is a **single-container** mode: it starts `postgres` and `artex` (plus the
-opt-in `ghidra` profile), mounts no host Docker socket, and sets `ARTEX_SANDBOX=off` there. Agent
-commands run inside the `artex` container under the restricted executor uid; there is no per-task
-worker container, read-only worker root filesystem, `cap_drop`, per-task egress proxy or separate
-per-task network. The binary's own default remains `ARTEX_SANDBOX=required` (fail-closed); for
-per-task isolation, set `ARTEX_SANDBOX=required` and run your own `artex-runner` (see
-[README, Container Sandbox](README.md#container-sandbox-single-container-by-default) and
+`docker-compose.yml` is a **single-container** deployment: it starts `postgres` and `artex` (plus
+the opt-in `ghidra` profile) and mounts no host Docker socket. Agent commands run inside the
+`artex` container under the restricted executor uid; the per-task worker container, sandbox
+runner, egress proxy and `ARTEX_SANDBOX` switch are removed, so there is no per-task container
+isolation (see [README, Execution model](README.md#execution-model-single-container) and
 [docs/SANDBOX.md](docs/SANDBOX.md)). In PowerShell, where `cp` may be missing,
 `if (-not (Test-Path .env)) { Copy-Item .env.example .env }` does the same as the `cp` line.
 
@@ -133,9 +130,9 @@ Windows or 9p mount.
 
 On Fedora, RHEL, Rocky or Alma with SELinux enforcing, a bind mount needs a label: private `:Z`
 labels on `./data` and `./keys` so only the ARTEX container can read the keys, and a shared `:z`
-label on `./skills`, which the sandbox workers read too. The former `docker-compose.selinux.yml`
-overlay was removed (the Compose files collapsed into `docker-compose.yml`), so bring your own
-override with those labels, for example:
+label on `./skills`. The former `docker-compose.selinux.yml` overlay was removed (the Compose
+files collapsed into `docker-compose.yml`), so bring your own override with those labels, for
+example:
 
 ```yaml
 services:
@@ -146,15 +143,13 @@ services:
       - ./skills:/app/skills:z
 ```
 
-(add `- ./skills:/app/skills:ro,z` to a separately run `artex-runner` if you operate one)
-
 pass it with `-f`, or recreate the same labels on the host.
 
 Do not add `:z` to `./data` or `./keys`: a shared label lets other containers on the host read the
 encryption keys. Keep secrets out of `./skills` for the same reason. The shared label also lets
 processes in other containers write `./skills` where its file permissions allow.
 
-A file in `./skills` can still end up with a label the sandbox workers cannot read. A skill created
+A file in `./skills` can still end up with a label the ARTEX container cannot read. A skill created
 in the panel (a new skill, or a new file in one) may get the panel container's private label, and a
 file moved into `./skills` on the host keeps the label it had before (`mv` and `cp -a` keep it,
 and so does copying over an existing file; only a new file created or copied there gets the shared

@@ -66,7 +66,8 @@ during the window and wakes the planner as usual.
 
 Every security boundary applies as in the other modes: the task scope, the target gate and
 its approvals, intercept rules, the egress and private-address policy, authentication, the
-masking of secrets, the login guard and the sandbox.
+masking of secrets and the login guard. (The per-task container sandbox was removed in
+`389c82d6`; agent commands run in the `artex` container under the restricted executor uid.)
 
 Three other rules stay as well: the slow-down on a host that answers with rate limits
 (`ARTEX_TARGET_BACKOFF`), the pause of a task whose target is down, and the token, turn and
