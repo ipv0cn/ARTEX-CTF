@@ -11,7 +11,7 @@ ARTEX keeps two linked graphs, both in PostgreSQL (`db/schema.sql`):
 
 | Graph | Answers | Main tables | Code |
 | --- | --- | --- | --- |
-| **Asset graph** | *What exists?* | `companies`, `company_scope`, `assets`, `task_scope` | `db/assets.go`, `db/companies.go`, `db/company_scope.go`, `db/task_assets.go` |
+| **Asset graph** | *What exists?* | `assets`, `task_scope` (the `companies`/`company_scope` tables and `company_id` columns remain in the schema but are no longer written; `d98825fa`) | `db/assets.go`, `db/task_assets.go` |
 | **Exploration graph** | *What was tried, with what result and why?* | `explorations`, `exploration_nodes`, `activity`, `intent_*`, `coverage_*` | `db/exploration.go`, `db/coverage_ledger.go`, `db/finding_assets.go` |
 
 Anchors tie a finding to the assets that justify it (`db/finding_assets.go`). Traffic
