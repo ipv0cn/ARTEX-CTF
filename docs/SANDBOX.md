@@ -1,6 +1,16 @@
-# ARTEX Sandbox MVP (`docker-compose.yml`)
+# ARTEX Sandbox (per-task isolation with a separately operated runner)
 
-The sandbox services in `docker-compose.yml` separate the privileged **panel** (`artex`, holding
+> **The shipped `docker-compose.yml` does not provide this sandbox.** It runs `postgres` and `artex`
+> (plus the opt-in `ghidra` profile) only, mounts no host Docker socket into any container and sets
+> `ARTEX_SANDBOX=off`: agent commands run in the `artex` container under the restricted executor
+> uid, with **no** per-task worker container, read-only worker root filesystem, `cap_drop`,
+> per-task egress proxy or separate per-task network. The components below exist in this
+> repository (`sandbox/`, `cmd/artex-runner`, `docker/Dockerfile.worker`,
+> `docker/Dockerfile.egress-proxy`) and work only when you run your own `artex-runner` and set
+> `ARTEX_SANDBOX=required` (the binary's own fail-closed default). The runner is the only service
+> that needs an engine socket — never mount that socket into `artex`.
+
+The sandbox separates the privileged **panel** (`artex`, holding
 PostgreSQL credentials, `jwt.key`, `secret.key`, `config.json`, and LLM keys)
 from disposable per-task **worker** containers (`artex-worker:local`).
 
@@ -13,7 +23,7 @@ See the [Landlock guide](LANDLOCK.md) for the worker filesystem policy and its s
    commands locally when `ARTEX_SANDBOX=required` (default).
 2. **`artex-runner` (`:8789` on internal `runner-net`)**: The **only** service
    mounting an engine socket. The host side comes from `ARTEX_DOCKER_SOCK` (default
-   `/var/run/docker.sock`, set automatically for rootless Podman), and it is always
+   `/var/run/docker.sock`; set it yourself for rootless Podman), and it is always
    mounted at `/var/run/docker.sock` inside the runner so that path is the only one
    the runner ever dials. Requires `Authorization: Bearer $ARTEX_RUNNER_TOKEN`
    on every endpoint including `GET /v1/health`. Creates and tracks one worker +
@@ -23,7 +33,7 @@ See the [Landlock guide](LANDLOCK.md) for the worker filesystem policy and its s
    `--pids-limit 512`, `--memory 2g` by default ([configurable](#worker-memory-limits)), `--cpus 2`, bounded `tmpfs` on `/tmp` and
    `/home/exec`, mounted **only** with `/app/data/tasks/<id>:/workspace:rw` (plus
    the panel's skill directory read-only at `/app/skills` when the runner itself
-   mounts it there, as the Compose files do, so sandboxed commands read the skills
+   mounts it there, so sandboxed commands read the skills
    the panel lists instead of the copy baked into the image, plus
    optional operator-allowlisted read-only binds strictly under `/mnt/extra/<subpath>`,
    a root-owned prefix on the read-only rootfs outside `/workspace`, when
@@ -104,40 +114,24 @@ See the [Landlock guide](LANDLOCK.md) for the worker filesystem policy and its s
 
 ## Running with the sandbox
 
-The runner, worker and proxy are part of `docker-compose.yml`. `install.sh` and
-`update.sh` generate `ARTEX_RUNNER_TOKEN` and build the three images:
+Compose no longer deploys the runner, worker and egress proxy: `docker-compose.yml` has only
+`postgres`, `artex` and the opt-in `ghidra` profile, and sets `ARTEX_SANDBOX=off`. To use this
+sandbox you operate the runner yourself: build and run `artex-runner` from this repository
+(`cmd/artex-runner`) with an engine socket mounted into it, give the panel and the runner a shared
+`ARTEX_RUNNER_TOKEN` and `ARTEX_RUNNER_URL`, and set `ARTEX_SANDBOX=required` for the panel. Build
+`docker/Dockerfile.worker` and `docker/Dockerfile.egress-proxy` into the images the runner starts
+per task. Keep the Docker socket out of the `artex` container.
 
-```bash
-./install.sh   # first install
-./update.sh    # existing checkout
-```
-
-Manual, from a source checkout. Put `ARTEX_RUNNER_TOKEN` in `.env` once by pasting what
-`openssl rand -hex 32` prints: Compose runs no command it finds in `.env`, and the panel
-and the runner refuse to start with a token that holds `$(` or `${`. Then build and start:
-
-```bash
-docker compose build artex artex-runner
-docker compose --profile build-only build artex-worker artex-egress-proxy
-docker compose up -d
-```
-
-From the published images: uncomment the GHCR block in `.env` (the four
-`ARTEX_*_IMAGE` variables point at `ghcr.io/baarai/...`), then
-
-```bash
-docker compose --profile build-only pull
-docker compose up -d
-```
-
-`docker-compose.yml` is the only Compose file: the runner, worker, egress proxy and service
-networks live in it, and the former overlays were removed or folded into it.
+The runner image, worker image and egress proxy are no longer built or pulled by
+`install.sh`/`update.sh`; those scripts build and start only PostgreSQL and `artex`.
 
 ## Breaking change: `ARTEX_SANDBOX=required` by default
 
-Starting with this release, `ARTEX_SANDBOX` defaults to **`required`**. If
+Starting with this release, the binary's `ARTEX_SANDBOX` defaults to **`required`**. If
 `artex-runner` is unavailable, ARTEX refuses to start new tasks and pauses
-running tasks rather than falling back to local execution on the panel.
+running tasks rather than falling back to local execution on the panel. The shipped
+`docker-compose.yml` overrides this to `ARTEX_SANDBOX=off` for its single-container mode (see the
+note at the top of this page).
 
 To opt out explicitly in development (degraded mode — logs a prominent startup
 warning banner and records `sandbox=off` in every task event log):
@@ -222,7 +216,7 @@ server endpoint; the worker has no direct route and no host subnet enters
   other device serial on that ADB server is visible or reachable.
 
 When the panel process has both `ARTEX_ADB_ENDPOINTS` and `ARTEX_ADB_SERIAL`
-(the compose files pass both to the panel and runner), device-required coverage
+(pass both to the panel and to your self-operated runner), device-required coverage
 cells count toward coverage-mode completion instead of being skipped as
 static-only. Keep these variables consistent across the panel, runner and task
 environments. This is a configuration check, not a live reachability probe: if
@@ -485,8 +479,9 @@ and other services, with headroom for the host.
 
 ### Traffic capture of worker commands
 
-With traffic capture on and `ARTEX_CAPTURE_UPSTREAM` set on the runner (the compose files set it to
-`artex:8788` and attach the panel to the internal `capture-net`, `ARTEX_CAPTURE_NET`), the HTTP(S)
+With traffic capture on and `ARTEX_CAPTURE_UPSTREAM` set on the runner (for a self-operated runner,
+set it to `artex:8788`, attach the panel to an internal capture network and set `ARTEX_CAPTURE_NET`;
+the shipped `docker-compose.yml` no longer does either), the HTTP(S)
 traffic of a sandboxed worker's commands lands in the traffic store, as a local Bash command's does:
 
 1. The worker's `HTTP_PROXY` / `HTTPS_PROXY` stay `artex-egress-<id>:3128`. The egress proxy checks
@@ -699,7 +694,8 @@ ARTEX_EGRESS_UPSTREAM_PROXY=socks5://user:p%40ssword@10.0.0.5:1080
   and block its other addresses when the scope covers them. Do not run it at an address you want to test.
 - **Credentials** are not in the worker, the audit log, the errors or the logs of ARTEX. They are in the
   environment of the runner and of the egress proxy containers, so `docker inspect` shows them.
-- **After a change** run `docker compose up -d artex-runner`; `docker compose restart` keeps the old
+- **After a change** recreate the runner you operate so it rereads the value; a
+  `docker compose restart` keeps the old
   value. The runner removes the egress proxies of all tasks when it starts, and each task gets its new
   one with its next command. With the setting, the runner does not start when it cannot list or remove
   the old ones.

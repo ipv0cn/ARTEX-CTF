@@ -5,16 +5,18 @@
 Docker (recommended):
 
 ```bash
-cp .env.example .env          # set POSTGRES_PASSWORD and ARTEX_RUNNER_TOKEN; optionally an LLM key
-docker compose build artex artex-runner
-docker compose --profile build-only build artex-worker artex-egress-proxy
+cp .env.example .env          # set POSTGRES_PASSWORD; optionally an LLM key
+docker compose build artex
 docker compose up -d
 docker compose logs artex | grep "Setup token"
 ```
 
-The `--profile build-only` build is required: `artex-worker` and `artex-egress-proxy` are
-build-only services the runner instantiates per task, and a plain `docker compose up -d --build`
-skips them (the first task then fails with `No such image: artex-egress-proxy:local`, #900).
+`docker-compose.yml` is single-container (`postgres` and `artex`, plus the opt-in `ghidra`
+profile): no Docker socket is mounted into any container and `ARTEX_SANDBOX=off` there, so agent
+commands run in the `artex` container under the restricted executor uid. Per-task worker and
+egress-proxy isolation requires `ARTEX_SANDBOX=required` (the binary's own fail-closed default)
+plus a separately operated `artex-runner`; Compose no longer deploys one (see the README section
+Container Sandbox).
 
 Open `http://localhost:8787`. The first visit to `/setup` asks for the one-time setup
 token printed to the server's startup console (stderr). Compose collects this

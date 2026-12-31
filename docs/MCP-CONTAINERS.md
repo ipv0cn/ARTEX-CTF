@@ -41,16 +41,16 @@ Create a runner-administrator file, e.g. `mcp-profiles.json`:
 ```
 
 Use immutable image digests for production. Install the file outside all task
-workspaces, readable only by the administrator/runner. For Compose, add an
-override (the absolute host path below is an example):
+workspaces, readable only by the administrator/runner. The shipped
+`docker-compose.yml` no longer deploys a runner; in your own runner deployment
+add the setting and the mount (the absolute host path below is an example):
 
 ```yaml
-services:
-  artex-runner:
-    environment:
-      ARTEX_MCP_PROFILES_FILE: /etc/artex/mcp-profiles.json
-    volumes:
-      - /srv/artex/mcp-profiles.json:/etc/artex/mcp-profiles.json:ro
+# on your artex-runner container
+environment:
+  ARTEX_MCP_PROFILES_FILE: /etc/artex/mcp-profiles.json
+volumes:
+  - /srv/artex/mcp-profiles.json:/etc/artex/mcp-profiles.json:ro
 ```
 
 Recreate the runner to reload profiles. Missing/invalid files fail runner startup;

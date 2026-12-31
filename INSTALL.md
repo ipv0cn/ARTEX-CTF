@@ -19,13 +19,11 @@ target: expect them to work only as far as the Docker path already does.
 
 - Docker Engine with the Compose v2 plugin and the buildx plugin. Docker Desktop includes both.
   The checkout build stops at `failed to parse platform` when buildx is missing.
-- Rootless Podman works for the container engine when its API socket is reachable as a Unix socket.
-  The runner always dials `/var/run/docker.sock` inside its container, and Compose mounts the host
-  side from `ARTEX_DOCKER_SOCK`; `install.sh` and `update.sh` resolve a rootless Podman socket
-  (`podman info`), validate it, and write it to `.env`. Set `ARTEX_DOCKER_SOCK` yourself for any other
-  engine path. Task networking, cgroup limits, port publishing and workspace ownership under
-  rootless Podman are not verified yet (#799; follow-up to #742), so the scripts still warn rather
-  than claiming full support.
+- Rootless Podman is best effort. The Compose stack no longer mounts any engine socket into a
+  container (no container gets the host Docker socket); only a separately operated sandbox runner
+  (`ARTEX_SANDBOX=required`) would need one, and Compose no longer deploys that runner. Task
+  networking, cgroup limits, port publishing and workspace ownership under rootless Podman are not
+  verified yet (#799; follow-up to #742).
 - PostgreSQL 16 is started by the Compose files. A local binary or a standalone container needs an
   existing database.
 - An Anthropic or OpenAI compatible API key for exploration. It can be set in `.env` or later in
@@ -38,29 +36,20 @@ target: expect them to work only as far as the Docker path already does.
 git clone https://github.com/BaaRai/ARTEX.git
 cd ARTEX
 [ -f .env ] || cp .env.example .env   # set POSTGRES_PASSWORD, optionally an LLM key
-# set ARTEX_RUNNER_TOKEN too: Compose refuses to start while it is empty
-# (openssl rand -hex 32)
-docker compose build artex artex-runner
-docker compose --profile build-only build artex-worker artex-egress-proxy
+docker compose build artex
 docker compose up -d
 docker compose logs artex | grep "Setup token"
 ```
 
-`ARTEX_RUNNER_TOKEN` is empty in `.env.example` on purpose: it is a secret shared by the panel and
-the runner, so each installation needs its own value. Paste what `openssl rand -hex 32` prints after
-`ARTEX_RUNNER_TOKEN=` before the first `docker compose` command. In PowerShell, where `cp` and
-`openssl` may be missing, the same two steps are:
-
-```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }   # keeps an existing .env
-$b = New-Object byte[] 32
-[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
--join ($b | ForEach-Object { $_.ToString('x2') })   # paste the output after ARTEX_RUNNER_TOKEN=
-```
-
-The two build commands are both needed: `artex-worker` and `artex-egress-proxy` are build-only
-services the runner instantiates per task, and a plain `docker compose up -d --build` skips them
-(the first task then fails with `No such image: artex-egress-proxy:local`, #900).
+`docker-compose.yml` is a **single-container** mode: it starts `postgres` and `artex` (plus the
+opt-in `ghidra` profile), mounts no host Docker socket, and sets `ARTEX_SANDBOX=off` there. Agent
+commands run inside the `artex` container under the restricted executor uid; there is no per-task
+worker container, read-only worker root filesystem, `cap_drop`, per-task egress proxy or separate
+per-task network. The binary's own default remains `ARTEX_SANDBOX=required` (fail-closed); for
+per-task isolation, set `ARTEX_SANDBOX=required` and run your own `artex-runner` (see
+[README, Container Sandbox](README.md#container-sandbox-single-container-by-default) and
+[docs/SANDBOX.md](docs/SANDBOX.md)). In PowerShell, where `cp` may be missing,
+`if (-not (Test-Path .env)) { Copy-Item .env.example .env }` does the same as the `cp` line.
 
 Open <http://localhost:8787>, paste the setup token, then choose the console password.
 
@@ -122,19 +111,6 @@ not the console afterwards.
 
 ## Troubleshooting
 
-### `required variable ARTEX_RUNNER_TOKEN is missing a value`
-
-Compose stops before it builds or starts anything because `.env` is missing or its
-`ARTEX_RUNNER_TOKEN=` line is empty. `.env.example` ships no token, and only `install.sh` and
-`update.sh` generate one. Run Compose from the checkout, create `.env` if it does not exist, and set
-the token as shown in [Docker Compose](#docker-compose), which has the PowerShell commands
-for Windows. Paste the printed value itself: Compose runs no command it finds in `.env`, so a line
-such as `ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)` is refused at start.
-
-If `.env` holds a token and the message stays, the shell has an empty `ARTEX_RUNNER_TOKEN` of its
-own, and Compose reads the shell before `.env`. Remove it with `unset ARTEX_RUNNER_TOKEN`, or
-`Remove-Item Env:ARTEX_RUNNER_TOKEN` in PowerShell.
-
 ### `http://localhost:8787` does not answer
 
 1. `docker compose ps` must show `postgres` and `artex` as running, not restarting.
@@ -168,10 +144,9 @@ services:
       - ./data:/app/data:Z
       - ./keys:/app/keys:Z
       - ./skills:/app/skills:z
-  artex-runner:
-    volumes:
-      - ./skills:/app/skills:ro,z
 ```
+
+(add `- ./skills:/app/skills:ro,z` to a separately run `artex-runner` if you operate one)
 
 pass it with `-f`, or recreate the same labels on the host.
 
@@ -257,14 +232,13 @@ does not reset an existing password.
 ### The GHCR image cannot be pulled
 
 `ghcr.io/baarai/artex:0.7.2` pulls without GHCR credentials. A `denied` error means the tag is
-misspelled or predates the first publish: point the four `ARTEX_*_IMAGE` variables in `.env` at a
-published tag (`0.7.2` or later), or use the checkout build in [Docker Compose](#docker-compose).
+misspelled or predates the first publish: point `ARTEX_IMAGE` in `.env` at a published tag (`0.7.2`
+or later), or use the checkout build in [Docker Compose](#docker-compose).
 
 ## Update and back up
 
-Update a checkout build with `./update.sh`, or after a `git pull` rebuild the images with the two
-`docker compose … build` commands from [Docker Compose](#docker-compose) (the
-`--profile build-only` one rebuilds the per-task sandbox images too) and run `docker compose up -d`.
+Update a checkout build with `./update.sh`, or after a `git pull` rebuild the panel with
+`docker compose build artex` and run `docker compose up -d`.
 Back up PostgreSQL, `./data` and `./keys`: see [Backups](README.md#backups). A database
 dump without `keys/secret.key` cannot restore the encrypted secrets.
 

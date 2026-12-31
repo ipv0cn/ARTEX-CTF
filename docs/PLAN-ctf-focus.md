@@ -125,6 +125,9 @@
 - 不主动提出放宽：scope/target gate、egress、sandbox/landlock、
   intercept 强规则、认证与密钥掩码。"为了 CTF 方便"不构成豁免理由。
 - 历史 CHANGELOG 条目不改写；新变更记 Unreleased。
+- 已批准的安全边界收紧（所有者决定）：`3eefc317` 移除宿主 `docker.sock` 挂载与 compose 内
+  的 runner 沙箱，compose 改为单容器（`ARTEX_SANDBOX=off`；代码默认仍 `required` fail-closed，
+  `ARTEX_SANDBOX=required` 路径保留但需自备 runner）。详见 `docs/SLIMMING-PLAN.md` §0.5。
 - 一次提交一个逻辑变更，遵循 Conventional Commits。
 
 ## 开放问题（执行开始时先要答案）

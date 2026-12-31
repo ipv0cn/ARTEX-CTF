@@ -165,7 +165,8 @@ the runner likewise says nothing conclusive about a remote worker. If the
 report can show the runner ABI and base paths with an empty mode. Setting
 the variable alone does not enable confinement on either backend.
 
-`ARTEX_LANDLOCK` on `artex-runner` (forwarded from `.env` by the compose files)
+`ARTEX_LANDLOCK` on `artex-runner` (which you operate yourself when running
+`ARTEX_SANDBOX=required`; the shipped `docker-compose.yml` no longer deploys a runner)
 selects one of three modes:
 
 | Mode | On a kernel or runtime that can enforce | On one that cannot |
@@ -343,9 +344,8 @@ processes and interactive tmux sessions were started under the old policy.
 1. Update `artex-worker`, `artex-runner` and `artex-egress-proxy` together as
    described in [SANDBOX.md](SANDBOX.md). For releases with #1506, update
    the panel (`artex`) in the same rollout.
-   For installs in the GHCR mode of `docker-compose.yml`, merge the release's
-   Compose changes into your local copy so the runner receives `ARTEX_LANDLOCK`
-   from `.env`.
+   For a self-operated runner, merge the release's changes into your runner
+   configuration so it receives `ARTEX_LANDLOCK` from `.env`.
    Pulling new images alone leaves the old Compose settings in place.
 2. Existing workers are replaced automatically at their task's next command: a
    worker created before the mode was recorded (or by another mode) is not

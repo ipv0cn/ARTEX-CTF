@@ -53,16 +53,19 @@ justify it, and every autonomous action passes through scope rules, approval gat
 ```bash
 git clone https://github.com/BaaRai/ARTEX.git
 cd ARTEX
-cp .env.example .env            # set POSTGRES_PASSWORD, ARTEX_RUNNER_TOKEN (and optionally an LLM key)
-docker compose build artex artex-runner
-docker compose --profile build-only build artex-worker artex-egress-proxy
-docker compose up -d            # starts PostgreSQL, the panel and the runner
+cp .env.example .env            # set POSTGRES_PASSWORD (and optionally an LLM key)
+docker compose build artex
+docker compose up -d            # starts PostgreSQL and the panel
 ```
 
-The `artex-worker` and `artex-egress-proxy` images are build-only services: the runner
-instantiates them per task from the Docker socket, and a plain `docker compose up -d --build`
-does not build them, so the first task of a fresh install would fail with
-`No such image: artex-egress-proxy:local` (#900).
+The shipped `docker-compose.yml` is a **single-container** mode (`postgres` and `artex`, plus the
+opt-in `ghidra` profile): no container mounts the host Docker socket, and `ARTEX_SANDBOX` is set to
+`off` there. Agent commands run inside the `artex` container under the restricted executor user,
+not in per-task worker containers. The binary's own default is still `ARTEX_SANDBOX=required`
+(fail-closed); for per-task worker and egress-proxy isolation, set `ARTEX_SANDBOX=required` and
+run your own `artex-runner` — the runner, worker and egress-proxy sources and Dockerfiles remain
+in this repository, but Compose no longer ships them. See
+[Container Sandbox](#container-sandbox-single-container-by-default).
 
 Open **http://localhost:8787**. On the first visit `/setup` asks for the one-time setup token
 printed at startup:
@@ -385,16 +388,14 @@ Build from a checkout with Docker Compose:
 ```bash
 git clone https://github.com/BaaRai/ARTEX.git
 cd ARTEX
-cp .env.example .env            # set POSTGRES_PASSWORD, ARTEX_RUNNER_TOKEN (openssl rand -hex 32), optionally an LLM key
-docker compose build artex artex-runner
-docker compose --profile build-only build artex-worker artex-egress-proxy
+cp .env.example .env            # set POSTGRES_PASSWORD, optionally an LLM key
+docker compose build artex
 docker compose up -d
 # → http://localhost:8787
 ```
 
-The two build commands are both needed: `artex-worker` and `artex-egress-proxy` are build-only
-services the runner instantiates per task, and a plain `docker compose up -d --build` skips them
-(the first task then fails with `No such image: artex-egress-proxy:local`, #900).
+`docker compose` starts PostgreSQL and the `artex` panel only; the sandbox runner, worker and egress
+proxy are not part of the Compose file (see [Container Sandbox](#container-sandbox-single-container-by-default)).
 
 The checkout build needs the Docker **buildx** plugin (BuildKit). Docker Desktop and
 get.docker.com include it; distro packages and Homebrew's docker CLI (Colima) may not. If
@@ -450,47 +451,24 @@ below uses the image's built-in skills unless you mount a host `skills/` directo
 #### Compose stack from the prebuilt image
 
 `docker-compose.yml` runs the same ARTEX + PostgreSQL stack from the released
-GHCR images instead of building, by setting four image variables in `.env`. This
+GHCR image instead of building, by setting `ARTEX_IMAGE` in `.env`. This
 mode needs a checkout for the Compose file; it skips the image build:
 
 ```bash
 git clone https://github.com/BaaRai/ARTEX && cd ARTEX
-cp .env.example .env            # uncomment the GHCR block; set POSTGRES_PASSWORD,
-                                # ARTEX_RUNNER_TOKEN (openssl rand -hex 32)
-docker compose --profile build-only pull
-# --profile build-only also pulls artex-worker and artex-egress-proxy. The runner
-# starts them per task; without them the stack looks healthy but the first task fails.
+cp .env.example .env            # uncomment the GHCR block; set POSTGRES_PASSWORD
+docker compose pull
 docker compose up -d
 # → http://localhost:8787  (docker compose logs artex | grep "Setup token")
 ```
 
-The GHCR block of `.env.example` pins each image to a published version, for
+The GHCR block of `.env.example` pins `ARTEX_IMAGE` to a published version, for
 example `ARTEX_IMAGE=ghcr.io/baarai/artex:0.7.2`. To upgrade, edit the tag in
-`.env` to the target release and pull again; the same four variables must point
-at the same version. For Landlock, the `artex-runner` environment needs
-`ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}` (already in the file). The runner's
-startup log shows the configured mode. [Interactive
-results](docs/LANDLOCK.md#interactive-sessions) include `landlock_warning` when
-the worker reports degraded enforcement. Set `ARTEX_LANDLOCK=required` if
-workers must refuse to run without Landlock.
-
-Changing the mode replaces existing workers at each task's next command.
-For immediate enforcement, stop and remove the affected workers during the
-upgrade. Their background processes and interactive sessions otherwise
-keep the old policy. See the [Landlock upgrade steps](docs/LANDLOCK.md#upgrading).
-
-```bash
-docker compose --profile build-only pull
-# --profile build-only also updates artex-worker and artex-egress-proxy, which the
-# runner starts per task; a plain pull leaves the old sandbox images in place.
-docker compose up -d
-```
-
+`.env` to the target release and pull again. A separately run `artex-runner` (required mode only)
+is not managed by this Compose file; see [docs/LANDLOCK.md](docs/LANDLOCK.md) if you run one.
 To use custom skills in this mode, copy them into a host directory and add
 `- ./skills:/app/skills` to the `artex` volumes, which overrides the built-in
-`/app/skills`, and `- ./skills:/app/skills:ro` to the `artex-runner` volumes, so
-sandboxed commands read the same skills. Comment the four image variables back
-out to return to the local `artex:local` build.
+`/app/skills`. Comment the GHCR block back out to return to the local `artex:local` build.
 
 #### Docker Desktop on Windows and macOS
 
@@ -529,9 +507,7 @@ docker compose cp ./data/. artex:/app/data
 Then start the stack:
 
 ```bash
-# From this checkout — the build-only sandbox images need an explicit build (#900):
-docker compose build artex artex-runner
-docker compose --profile build-only build artex-worker artex-egress-proxy
+docker compose build artex
 docker compose up -d
 ```
 
@@ -1165,15 +1141,10 @@ Your data is unaffected: `./data`, the `pgdata` volume and `./skills` are not pa
 ```bash
 cd ARTEX
 git pull
-docker compose build artex artex-runner
-docker compose --profile build-only build artex-worker artex-egress-proxy
-docker compose up -d artex artex-runner
+docker compose build artex
+docker compose up -d artex
 docker image prune -f            # optional
 ```
-
-The `--profile build-only` build keeps the per-task sandbox images current with the checkout, the
-same as `./update.sh` does; without it a pull that changed `docker/Dockerfile.worker` or
-`docker/Dockerfile.egress-proxy` would leave the running stack on the old images (#900).
 
 If running the prebuilt `ghcr.io/baarai/artex` container directly, pull the new tag (`docker pull
 ghcr.io/baarai/artex:latest` or a pinned `:v<version>`) and recreate the container with the same
@@ -1181,15 +1152,14 @@ ghcr.io/baarai/artex:latest` or a pinned `:v<version>`) and recreate the contain
 image variables set in `.env`), the update is:
 
 ```bash
-docker compose --profile build-only pull
+docker compose pull
 docker compose up -d
 ```
 
 #### Unsupported paths
 
 - **One-click script**: `./update.sh` optionally `git pull`s, then offers a Docker update (rebuilds
-  the panel, runner and sandbox images, then recreates `artex` and `artex-runner`) or a local build
-  update.
+  the panel image, then recreates `artex`) or a local build update.
 - **Prebuilt binaries**: download the new zip, stop the old process, overwrite `artex` and `skills/`
   (keep `config.json` and `data/`), then restart:
 
@@ -1377,48 +1347,33 @@ contributors are not liable for any direct or indirect loss, data loss, system d
 dispute caused by the use of this tool (whether used properly or not). **Downloading, installing or
 using this project means you have read, understood and agreed to all of the above terms.**
 
-## Container Sandbox (`ARTEX_SANDBOX=required` default)
+## Container Sandbox (single container by default)
 
-> **Breaking change:** `ARTEX_SANDBOX` defaults to `required`. Agent commands
-> (`Bash`, shell, custom command/script tools) execute inside disposable per-task
-> `artex-worker` containers via `artex-runner` rather than on the panel container.
-> If `artex-runner` is unavailable, ARTEX refuses to start tasks and pauses
-> running tasks with no local fallback. To explicitly opt out for local
-> development, set `ARTEX_SANDBOX=off` (logs a loud startup banner and writes
-> `sandbox=off` into each task's event log).
+> **Single-container mode.** The shipped `docker-compose.yml` runs `postgres`, `artex` and (opt-in)
+> `ghidra` only. It has no sandbox runner, no worker containers and **no container mounts the host
+> Docker socket** — the host socket grants host root and is no longer handed to any container.
+> `ARTEX_SANDBOX` is set to `off` in `docker-compose.yml` and `.env.example`; agent commands
+> (`Bash`, shell, custom command/script tools) then run inside the `artex` container under the
+> restricted executor uid, not in a separate worker container. There is **no** per-task container
+> isolation in this mode: no read-only worker root filesystem, no `cap_drop`, no per-task egress
+> proxy and no separate per-task network. The `artex` container is the boundary.
 
-The runner, worker and proxy services are part of `docker-compose.yml`. From a source checkout:
+The Go code's own default is still `ARTEX_SANDBOX=required` (fail-closed): if you run the binary
+without that setting it refuses to start tasks until a runner is available. The Compose file sets
+`off` explicitly; keep that in mind if you copy its environment elsewhere.
 
-```bash
-# Set ARTEX_RUNNER_TOKEN in .env once: paste after ARTEX_RUNNER_TOKEN= what the
-# next command prints. Compose runs no command it finds in .env.
-openssl rand -hex 32
-docker compose build artex artex-runner
-docker compose --profile build-only build artex-worker artex-egress-proxy
-docker compose up -d
-```
+### Per-task isolation needs your own runner
 
-`install.sh` and `update.sh` do the same steps for you:
-
-```bash
-./install.sh          # first install
-./update.sh           # existing checkout
-```
-
-A `.env` line such as `ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)` would make those
-very characters the token, the same on every installation. The panel and
-`artex-runner` refuse to start with a token that holds `$(` or `${`.
-
-From the published images (uncomment the GHCR block in `.env` first):
-
-```bash
-# ARTEX_RUNNER_TOKEN must be set in .env.
-docker compose --profile build-only pull
-docker compose up -d
-```
+The sandbox runtime is still in the repository — `sandbox/`, `agent/sandbox.go`,
+`server/sandbox.go`, `cmd/artex-runner`, `docker/Dockerfile.worker` and
+`docker/Dockerfile.egress-proxy` — but Compose no longer deploys it. To run with
+`ARTEX_SANDBOX=required` you supply the runner and worker images and point the panel at a runner
+you operate (the runner API, per-task internal network, HTTP/SOCKS5 egress allowlist proxy and the
+trust boundary are described in [`docs/SANDBOX.md`](docs/SANDBOX.md); the filesystem policy is in
+[`docs/LANDLOCK.md`](docs/LANDLOCK.md)). Only then do agent commands run in disposable per-task
+`artex-worker` containers, and the runner is the only service that needs an engine socket — do not
+mount that socket into `artex`.
 
 `docker-compose.yml` is the only Compose file: the former overlays were removed or folded into it
-(Ghidra is behind `COMPOSE_PROFILES=ghidra`; `egress-guard` was deleted).
-
-See [`docs/SANDBOX.md`](docs/SANDBOX.md) for the runner API, per-task internal
-network, HTTP/SOCKS5 egress allowlist proxy, and security boundary.
+(Ghidra is behind `COMPOSE_PROFILES=ghidra`; `egress-guard` was deleted). `install.sh` and
+`update.sh` build and start just PostgreSQL and `artex`.

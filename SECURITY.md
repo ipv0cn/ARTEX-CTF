@@ -51,6 +51,15 @@ Operators running self-hosted LLM gateways or Ollama on a LAN or Docker bridge c
 
 ## Agent Process Isolation
 
+> **Single-container mode by default.** The shipped `docker-compose.yml` runs `postgres` and
+> `artex` only (plus the opt-in `ghidra` profile). It mounts the host Docker socket into no
+> container — the socket grants host root — and sets `ARTEX_SANDBOX=off`, so agent commands run in
+> the `artex` container under the restricted executor uid (see
+> [Executor isolation](#executor-isolation)). There is no per-task worker container, read-only
+> worker root filesystem, `cap_drop`, per-task egress proxy or separate per-task network in that
+> mode. The per-task isolation described below requires `ARTEX_SANDBOX=required` (the binary's own
+> fail-closed default) and a separately operated `artex-runner`; Compose no longer deploys one.
+
 ### Management-network destinations
 
 Task egress in `ARTEX_SANDBOX=required` refuses `100.64.0.0/10` and
@@ -89,7 +98,7 @@ The server runs as root, but the processes an agent starts (Bash, the interactiv
 
 ### Built-in destructive-command rules
 
-The seeded `[built-in]` destructive-command intercept rules (covering `rm -rf`, critical system paths, `find -delete`, `shutil.rmtree`, disk wipes, SQL drops, and destructive HTTP requests) are a defense-in-depth tripwire against common and accidental destructive command spellings, not an exhaustive syscall-level security boundary. A command running in an unrestricted interpreter or through arbitrary scripting can perform equivalent filesystem or state changes without matching every pattern. Operators who rely on hard filesystem and process containment must run with `ARTEX_SANDBOX=required` (isolated per-task worker container with read-only root filesystem and writable `/workspace` only). Landlock enforcement is configured separately on `artex-runner` via `ARTEX_LANDLOCK`: its default `enforce` mode degrades to running unconfined with a warning when a worker cannot enforce Landlock, so operators who require fail-closed Landlock confinement must additionally set `ARTEX_LANDLOCK=required` on the runner and verify worker kernel/runtime Landlock support.
+The seeded `[built-in]` destructive-command intercept rules (covering `rm -rf`, critical system paths, `find -delete`, `shutil.rmtree`, disk wipes, SQL drops, and destructive HTTP requests) are a defense-in-depth tripwire against common and accidental destructive command spellings, not an exhaustive syscall-level security boundary. A command running in an unrestricted interpreter or through arbitrary scripting can perform equivalent filesystem or state changes without matching every pattern. Operators who rely on hard filesystem and process containment must run with `ARTEX_SANDBOX=required` (isolated per-task worker container with read-only root filesystem and writable `/workspace` only), which needs a separately operated `artex-runner`: the shipped single-container Compose mode does not provide that isolation. Landlock enforcement is configured separately on `artex-runner` via `ARTEX_LANDLOCK`: its default `enforce` mode degrades to running unconfined with a warning when a worker cannot enforce Landlock, so operators who require fail-closed Landlock confinement must additionally set `ARTEX_LANDLOCK=required` on the runner and verify worker kernel/runtime Landlock support.
 
 ## What to Expect
 
