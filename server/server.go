@@ -1244,7 +1244,6 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "POST /api/task-archives/restore/batch", perm.Authenticated, s.restoreTaskArchivesBatch)
 	s.handle(mux, "DELETE /api/task-archives/{id}", perm.Authenticated, s.queueTaskArchiveDelete)
 	s.handle(mux, "POST /api/task-archives/delete/batch", perm.Authenticated, s.deleteTaskArchivesBatch)
-	s.handle(mux, "GET /api/tasks/{id}/asset-refs", perm.Authenticated, s.taskAssetRefs)
 	s.handle(mux, "POST /api/tasks/{id}/assets", perm.Authenticated, s.attachTaskAssets)
 	s.handle(mux, "DELETE /api/tasks/{id}/assets/{assetID}", perm.Authenticated, s.detachTaskAsset)
 	s.handle(mux, "GET /api/tasks/{id}/intent-assets", perm.Authenticated, s.taskIntentAssets)
@@ -2315,8 +2314,8 @@ type createTaskReq struct {
 	TargetGate           *bool    `json:"target_gate,omitempty"`           // approval gate for asset targets; omitted/null defaults ON for scoped tasks (intercept_rules) and OFF otherwise; pass false to explicitly opt out
 	Turbo                *bool    `json:"turbo,omitempty"`                 // Turbo mode: approval requests of the task are accepted automatically and recorded as decided by turbo; omitted/null/true = on, false = off. It does not change target_gate, block rules or sandbox egress.
 	SeedFirstIntent      *bool    `json:"seed_first_intent,omitempty"`     // issue one seed intent at creation (content = description + goal) so a worker can start right away without waiting for the first planner round; omitted/null = default off, the standard plan-then-execute flow. Pass true explicitly to enable (for CTF tasks often solved in one work, this skips the pre-start planner round).
-	CoverageEnabled      *bool    `json:"coverage_enabled,omitempty"`      // asset coverage feature; omitted/null = default on (true). false = disables coverage calculation/display/auto-accumulated scope + hides add_task_scope/list_untested_assets.
-	TaskMode             string   `json:"task_mode,omitempty"`             // "goal" (default), "coverage" (Active-SLAM frontier mode) or "ctf" (isolated lab or benchmark: no pacing rules for production targets, see docs/ctf-mode.md)
+	CoverageEnabled      *bool    `json:"coverage_enabled,omitempty"`      // legacy asset coverage feature; omitted/null = default on (true). The coverage suite was removed; the flag is still persisted for compatibility.
+	TaskMode             string   `json:"task_mode,omitempty"`             // "goal" (default), legacy "coverage" or "ctf" (isolated lab or benchmark: no pacing rules for production targets, see docs/ctf-mode.md)
 	WorkerMemoryProfile  string   `json:"worker_memory_profile,omitempty"` // immutable task worker memory profile: standard (default) or heavy
 	// SkipGoalDecomposition makes the goal, as typed, the single goal of the task, without
 	// the model call that decomposes it. Omitted = false (true in ctf mode).
@@ -2899,41 +2898,6 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, 200, dto)
-}
-
-// taskAssetRefs returns the intents / facts / findings in this task anchored to a
-// given asset id — powers the coverage-graph node drawer's "linked intents / linked facts".
-func (s *Server) taskAssetRefs(w http.ResponseWriter, r *http.Request) {
-	t, ok := s.m.Task(r.PathValue("id"))
-	if !ok {
-		writeErr(w, 404, "task not found")
-		return
-	}
-	assetID, _ := strconv.ParseInt(r.URL.Query().Get("asset_id"), 10, 64)
-	if assetID <= 0 {
-		writeErr(w, 400, "asset_id required")
-		return
-	}
-	refs, err := t.Store.AssetRefsWithSources(assetID)
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
-	intents := []CoverageAssetRefDTO{}
-	facts := []CoverageAssetRefDTO{}
-	findings := []CoverageAssetRefDTO{}
-	for _, ref := range refs {
-		dto := coverageAssetRefDTO(ref)
-		switch ref.Kind {
-		case "intent":
-			intents = append(intents, dto)
-		case "fact":
-			facts = append(facts, dto)
-		case "finding":
-			findings = append(findings, dto)
-		}
-	}
-	writeJSON(w, 200, map[string]any{"intents": intents, "facts": facts, "findings": findings})
 }
 
 // taskScopeList returns a task's scope rows (coverage denominator sources).

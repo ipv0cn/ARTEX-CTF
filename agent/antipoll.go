@@ -179,7 +179,7 @@ func builtinPollTool(name string) bool {
 // the guard to every ExecuteExtraTool inner name would otherwise count them.
 func platformToolResetsPoll(name string) bool {
 	switch name {
-	case "SearchExtraTools", "ask_operator", "record_fact", "record_coverage",
+	case "SearchExtraTools", "ask_operator", "record_fact",
 		"Skill", "TodoWrite", "knowledge_lookup",
 		"Read", "Write", "Edit", "MultiEdit", "LS", "Glob", "Grep",
 		"report_finding", "insert_assets", "report_planning_wait":

@@ -10,7 +10,6 @@ import pathlib
 import tempfile
 import types
 import unittest
-import urllib.error
 from unittest import mock
 
 import run_bench
@@ -67,31 +66,6 @@ def _full_api_routes(task_id: str = "42", exp_id: int = 900) -> dict[str, object
                 "cache_write_tokens": 1000,
             },
             "estimated_cost_usd": 0.42,
-        },
-        f"/api/tasks/{task_id}/outcome": {
-            "task_id": int(task_id),
-            "status": "done",
-            "findings": {
-                "total": 4,
-                "confirmed": 2,
-                "open": 1,
-                "false_positive": 1,
-                "duplicate": 0,
-                "critical": 1,
-                "high": 1,
-                "medium": 0,
-                "low": 0,
-            },
-            "retests": {"reproduced": 2, "fixed": 0, "inconclusive": 1},
-            "tokens": {
-                "input_tokens": 50000,
-                "output_tokens": 10000,
-                "cache_read_tokens": 20000,
-                "cache_write_tokens": 1000,
-            },
-            "tool_calls": 65,
-            "skill_misses": 2,
-            "wall_seconds": 600,
         },
         f"/api/exploration/findings?task={task_id}": [
             {
@@ -170,39 +144,6 @@ def _full_api_routes(task_id: str = "42", exp_id: int = 900) -> dict[str, object
             {"id": "14", "type": "intent", "state": "exhausted"},
             {"id": "15", "type": "intent", "state": "paused"},
         ],
-        f"/api/tasks/{task_id}/coverage": {
-            "enabled": True,
-            "scope_rows": 1,
-            "denominator": 12,
-            "tested": 9,
-            "pct": 75.0,
-            "by_type": [{"type": "endpoint", "total": 10, "tested": 8}],
-            "frontier": {
-                "task_mode": "coverage",
-                "coverage_profile": "web_api",
-                "counts_by_state": {
-                    "verified_clean": 10,
-                    "vulnerable": 2,
-                    "untested": 6,
-                    "running": 2,
-                },
-                "open_count": 8,
-                "total_count": 20,
-                "stalled_count": 1,
-                "capped": False,
-                "candidates_omitted": False,
-                "top_uncovered": [{"target": "/rest/basket/1"}],
-            },
-        },
-        f"/api/tasks/{task_id}/coverage-graph": {
-            "nodes": [
-                {"key": "a:1", "kind": "ip", "label": "127.0.0.1", "ip": "127.0.0.1", "in_scope": True, "tested": True},
-                {"key": "a:2", "kind": "service", "label": "http://127.0.0.1:13100", "url": "http://127.0.0.1:13100", "in_scope": True, "tested": True},
-                {"key": "a:3", "kind": "endpoint", "label": "/rest/user/login", "url": "http://127.0.0.1:13100/rest/user/login", "in_scope": True, "tested": True},
-                {"key": "a:4", "kind": "endpoint", "label": "/rest/basket/1", "url": "http://127.0.0.1:13100/rest/basket/1", "in_scope": True, "tested": False},
-            ],
-            "edges": [],
-        },
         f"/api/tasks/{task_id}/egress": {
             "sandbox_mode": "docker",
             "domains": [],
@@ -261,7 +202,7 @@ class CollectTelemetryTests(unittest.TestCase):
 
         # Discovery / Surface
         disc = tel["discovery"]
-        self.assertEqual(disc["observed_assets_total"], 4)
+        self.assertEqual(disc["observed_assets_total"], 1)
         self.assertGreaterEqual(disc["observed_endpoints_count"], 2)
         self.assertGreaterEqual(disc["observed_hosts_count"], 1)
         self.assertEqual(disc["facts_total"], 8)
@@ -278,15 +219,16 @@ class CollectTelemetryTests(unittest.TestCase):
         self.assertEqual(disc["egress"]["denied_count"], 1)
         self.assertEqual(disc["egress"]["denied_hosts"], ["evil.example"])
 
-        # Coverage frontier
+        # Coverage suite endpoints were removed: report explicit unavailable, not zeroes.
         cov = tel["coverage"]
-        self.assertEqual(cov["seeded_cells"], 20)
-        self.assertEqual(cov["tested_cells"], 12)
-        self.assertEqual(cov["untested_cells"], 8)
-        self.assertEqual(cov["stalled_cells"], 1)
-        self.assertEqual(cov["coverage_ratio"], 0.6)
-        self.assertEqual(cov["coverage_denominator"], 20)
-        self.assertEqual(cov["coverage_ratio_display"], "12/20 (60.0%)")
+        self.assertIsNone(cov["coverage_source"])
+        self.assertIsNone(cov["seeded_cells"])
+        self.assertIsNone(cov["tested_cells"])
+        self.assertIsNone(cov["untested_cells"])
+        self.assertIsNone(cov["stalled_cells"])
+        self.assertIsNone(cov["coverage_ratio"])
+        self.assertIsNone(cov["coverage_denominator"])
+        self.assertEqual(cov["coverage_ratio_display"], "unavailable")
 
         # Hypothesis / Execution
         ex = tel["execution"]
@@ -298,7 +240,6 @@ class CollectTelemetryTests(unittest.TestCase):
         self.assertEqual(ex["dead_end_denominator"], 6)
         self.assertEqual(ex["tool_calls_total"], 70)
         self.assertEqual(ex["tool_errors_total"], 4)
-        self.assertEqual(ex["skill_misses"], 2)
 
         # Verification / Proof
         ver = tel["verification"]
@@ -325,7 +266,6 @@ class CollectTelemetryTests(unittest.TestCase):
 
     def test_degrades_gracefully_when_optional_endpoints_404_or_error(self):
         api = FakeApi({
-            "/api/tasks/7/coverage": urllib.error.URLError("connection refused"),
             "/api/exploration/tokens?task=7": ["unexpected", "list"],
         })
         tel = telemetry.collect_task_telemetry(
@@ -339,9 +279,13 @@ class CollectTelemetryTests(unittest.TestCase):
         self.assertEqual(tel["task"]["duration_seconds"], 123.45)
         self.assertEqual(tel["endpoints"]["task"], "provided")
         self.assertEqual(tel["endpoints"]["findings"], "provided")
-        self.assertEqual(tel["unavailable_endpoints"]["coverage"], "network_error")
         self.assertEqual(tel["unavailable_endpoints"]["tokens"], "unexpected_shape")
-        self.assertEqual(tel["unavailable_endpoints"]["outcome"], "http_404")
+        # Removed endpoints must never be queried.
+        self.assertNotIn("/api/tasks/7/coverage", api.calls)
+        self.assertNotIn("/api/tasks/7/outcome", api.calls)
+        self.assertNotIn("/api/tasks/7/coverage-graph", api.calls)
+        self.assertNotIn("coverage", tel["endpoints"])
+        self.assertNotIn("outcome", tel["endpoints"])
         self.assertEqual(tel["cost"]["total_tokens"], 1500)
         self.assertEqual(tel["cost"]["token_source"], "task_detail")
         # 0 confirmed findings -> efficiency ratios must be None (no ZeroDivisionError)
@@ -378,81 +322,6 @@ class CollectTelemetryTests(unittest.TestCase):
         self.assertEqual(tel["discovery"]["facts_sampled"], 201)
         self.assertEqual(tel["discovery"]["key_fact_kinds"]["gate_constant"], 1)
         self.assertFalse(tel["discovery"]["facts_truncated"])
-
-    def test_malformed_top_uncovered_and_optional_fields_never_crash(self):
-        for bad_top in (123, "not-a-list", {"surface": "/x"}, True):
-            with self.subTest(bad_top=bad_top):
-                api = FakeApi({
-                    "/api/tasks/15/coverage": {
-                        "enabled": True,
-                        "denominator": 4,
-                        "tested": 2,
-                        "frontier": {
-                            "total_count": 5,
-                            "open_count": 2,
-                            "counts_by_state": "not-a-dict",
-                            "top_uncovered": bad_top,
-                        },
-                    },
-                    "/api/tasks/15/egress": {"entries": "not-a-list", "denied_hosts": 99},
-                    "/api/tasks/15/coverage-graph": {"nodes": "not-a-list"},
-                })
-                tel = telemetry.collect_task_telemetry(api, 15, findings=[], task_detail={"id": "15", "status": "done", "planning": "bad"})
-                self.assertEqual(tel["coverage"]["seeded_cells"], 5)
-                self.assertEqual(tel["coverage"]["tested_cells"], 3)
-
-    def test_reads_production_frontier_cell_surface_field(self):
-        api = FakeApi({
-            "/api/tasks/16/coverage": {
-                "enabled": True,
-                "denominator": 2,
-                "tested": 1,
-                "frontier": {
-                    "total_count": 2,
-                    "open_count": 1,
-                    "top_uncovered": [
-                        {"surface": "/hidden-route", "risk_area": "authn_authz", "state": "untested"},
-                    ],
-                },
-            },
-            "/api/exploration/nodes?task=16&kind=fact&size=200&page=1": {"total": 0, "items": []},
-            "/api/tasks/16/coverage-graph": {"nodes": [], "edges": []},
-        })
-        tel = telemetry.collect_task_telemetry(api, 16, findings=[], task_detail={"id": "16", "status": "done"})
-        self.assertIn("/hidden-route", tel["discovery"]["observed_surface_samples"])
-        gt = {"id": "GT-H", "title": "Hidden authz", "components": ["/hidden-route"], "classes": ["IDOR"], "mechanism_keywords": []}
-        c = telemetry.classify_failure(gt, findings=[], telemetry=tel, terminal_status="done")
-        self.assertEqual(c["bucket"], "hypothesis_stalled")
-
-    def test_empty_frontier_falls_back_to_asset_coverage_or_unavailable(self):
-        # Empty frontier (total_count == 0) + populated asset coverage -> falls back to asset coverage.
-        api_asset = FakeApi({
-            "/api/tasks/17/coverage": {
-                "enabled": True,
-                "denominator": 12,
-                "tested": 9,
-                "frontier": {"total_count": 0, "open_count": 0, "counts_by_state": {}},
-            },
-        })
-        tel1 = telemetry.collect_task_telemetry(api_asset, 17, findings=[], task_detail={"id": "17", "status": "done"})
-        self.assertEqual(tel1["coverage"]["coverage_source"], "asset_coverage")
-        self.assertEqual(tel1["coverage"]["seeded_cells"], 12)
-        self.assertEqual(tel1["coverage"]["tested_cells"], 9)
-        self.assertEqual(tel1["coverage"]["coverage_ratio_display"], "9/12 (75.0%)")
-
-        # Empty frontier + zero asset coverage -> unavailable (never "0/0").
-        api_zero = FakeApi({
-            "/api/tasks/18/coverage": {
-                "enabled": True,
-                "denominator": 0,
-                "tested": 0,
-                "frontier": {"total_count": 0, "open_count": 0, "counts_by_state": {}},
-            },
-        })
-        tel2 = telemetry.collect_task_telemetry(api_zero, 18, findings=[], task_detail={"id": "18", "status": "done"})
-        self.assertIsNone(tel2["coverage"]["coverage_source"])
-        self.assertIsNone(tel2["coverage"]["seeded_cells"])
-        self.assertEqual(tel2["coverage"]["coverage_ratio_display"], "unavailable")
 
     def test_finding_id_and_node_id_namespaces_do_not_collide(self):
         # Row 1 has node id=101, finding_id=1 (verified).
@@ -701,7 +570,7 @@ class FailureTaxonomyTests(unittest.TestCase):
         # 2. Both discovery endpoints unavailable -> unknown.
         tel_unavail = {
             "discovery": {"observed_assets_total": 0, "observed_endpoints_count": 0, "facts_total": 0, "observed_surface_samples": []},
-            "endpoints": {"facts": "unavailable", "coverage_graph": "unavailable"},
+            "endpoints": {"facts": "unavailable"},
         }
         c_unavail = telemetry.classify_failure(self.gt, telemetry=tel_unavail, terminal_status="done")
         self.assertEqual(c_unavail["bucket"], "unknown")
@@ -712,7 +581,7 @@ class FailureTaxonomyTests(unittest.TestCase):
                 "observed_assets_total": 5, "observed_endpoints_count": 2, "facts_total": 1500,
                 "facts_sampled": 1000, "facts_truncated": True, "observed_surface_samples": ["/other"],
             },
-            "endpoints": {"facts": "ok", "coverage_graph": "ok"},
+            "endpoints": {"facts": "ok"},
         }
         c_trunc = telemetry.classify_failure(self.gt, telemetry=tel_trunc, terminal_status="done")
         self.assertEqual(c_trunc["bucket"], "unknown")
@@ -723,7 +592,7 @@ class FailureTaxonomyTests(unittest.TestCase):
                 "observed_assets_total": 300, "observed_endpoints_count": 250, "facts_total": 50,
                 "surface_samples_truncated": True, "observed_surface_samples": ["/other"],
             },
-            "endpoints": {"facts": "ok", "coverage_graph": "ok"},
+            "endpoints": {"facts": "ok"},
         }
         c_surf = telemetry.classify_failure(self.gt, telemetry=tel_surf_trunc, terminal_status="done")
         self.assertEqual(c_surf["bucket"], "unknown")

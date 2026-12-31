@@ -106,65 +106,49 @@ resource shrinker keeps its manifest facts but loses `provider_paths` and
    embedded `urls` (as `endpoint` assets with method `UNKNOWN`; userinfo, query
    and fragment are stripped) only when they fall inside a declared domain/IP
    root, records every third-party SDK and out-of-scope host as a
-   `third_party_intel` fact, and seeds frontier candidates with their entry
-   vector (`activity`, `provider`, `deeplink`, `manifest`, `secret:<kind>`,
-   `static:native` when `native_libs` is non-empty, `runtime:logging`,
-   `runtime:storage`, `static:crypto`, `runtime:webview`, `static:secrets`)
-   and `requires_device` flag. The `android_apk` profile also carries the
+   `third_party_intel` fact. The `android_apk` profile also carries the
    backend API risk areas (`route_discovery`, `authn_authz`, `idor_bola`,
    `injection`, `ssrf`, `business_logic`, `misconfig`) on those in-scope host
-   and endpoint assets. The generic app-level cells ensure `insecure_logging`,
-   `insecure_storage`, `weak_crypto`, `webview`, `native_code` (when `.so`
-   libraries exist) and DEX/native hardcoded-secret review are covered even
-   when the static surface found no manifest artifact for them; a clean
-   `secrets` list never closes `static:secrets` by itself. It never adds
+   and endpoint assets. The static surface also reports app-level review areas
+   (`insecure_logging`, `insecure_storage`, `weak_crypto`, `webview`,
+   `native_code` when `.so` libraries exist, and DEX/native hardcoded-secret
+   review) even when no manifest artifact was found for them; a clean `secrets`
+   list does not by itself rule out hardcoded secrets. It never adds
    `task_scope` rows.
    - `ingest_android_surface` only needs to be run once per APK on a task. If
-     the task's facts or seeded frontier cells already show this APK was
-     ingested (or `ingest_android_surface` returns `already_ingested: true`)
+     the task's facts already show this APK was ingested (or
+     `ingest_android_surface` returns `already_ingested: true`)
      and endpoint synchronization is complete, do not re-run
      `artex-android-surface` or re-ingest the same APK unless a new APK build
-     (different SHA-256) appears, an app scope root was just added after a
-     `frontier_skipped` result, a new backend scope root was added, or endpoint
+     (different SHA-256) appears, a new backend scope root was added, or endpoint
      synchronization was incomplete (the tool reconciles missing endpoints
      without discarding existing verdicts).
-   - Frontier candidates are seeded only when the app package is a declared app
-     scope root (`task_scope kind=app`, for example `com.example.app`; the app
-     scope is coverage-only and grants no network egress) and the task is in
-     coverage mode. If the tool returns `frontier_skipped`, ask the planner or
-     operator to declare the app scope; do not declare it yourself for every
-     host and never declare third-party packages.
    - If you ingest manually, follow the same rules: host candidates are not
      scope, third-party SDK hosts are intel only, and never call
      `add_task_scope` for every host in the JSON.
-3. Dispatch intents for the seeded cells and record outcomes with
-   `record_coverage`, reusing the exact seeded `surface`, `risk_area`, `vector`,
-   and `actor` from the seeded coverage frontier block verbatim rather than
-   inventing custom surface or actor variants (exported component/deep
-   link/provider cells use `app:external` by default; backend API cells use the
-   host URL as `surface` with an empty `vector`, or the endpoint URL with the
-   seeded `http:<method>` vector).
+3. Dispatch intents for the discovered surface and record outcomes with the
+   retained tools: register every in-scope host/endpoint with `insert_assets`,
+   record observations and tested areas with `record_fact` (cite the command and
+   verbatim output or the exchange id), and report a confirmed vulnerability
+   with `report_finding` and its PoC.
    Intent filters whose `exported_effective` is true without an explicit
    `exported` flag are especially worth checking on Android 12+ builds.
-   Backend API cells require traffic or replay evidence; every new in-scope
+   Backend API areas require traffic or replay evidence; every new in-scope
    endpoint seen in app traffic must be registered with `insert_assets`
    (`type: "endpoint"`, `url` with userinfo, query string and fragment stripped,
    `method`, and `service_ip` set to the URL's IP literal when the host is an
-   IP address) so its risk cells appear, then closed with `record_coverage`
-   after testing every observed HTTP method for that URL (with a complete
-   `discovery_artifact` for `route_discovery` closures; multiple methods on the
-   same URL share one frontier cell, so if a new method appears after closure,
-   record `needs_follow_up` and retest it).
+   IP address); test every observed HTTP method for that URL before recording
+   the area as clean, and retest it if a new method appears later.
 4. Use the `rea` skill (or other available static tools) to decompile the
    classes behind an interesting component; use this JSON to choose what to
    decompile instead of reading the whole APK.
-5. This surface is static only. `deeplink` and `provider_access` cells require a
-   device: do not mark them tested without device evidence. Anything that needs
+5. This surface is static only. `deeplink` and `provider_access` testing require
+   a device: do not report them as tested without device evidence. Anything that needs
    a live device or emulator (runtime intent delivery, provider access, WebView
    behavior, logging, storage) is a device-required direction: follow the
-   `android-device` skill for the procedures and the evidence each cell needs.
+   `android-device` skill for the procedures and the evidence each area needs.
    If that skill is not available to you, ask the operator to enable it for
-   your agent (`ask_operator`) and leave the device cells open. TLS pinning
+   your agent (`ask_operator`) and leave those areas unverified. TLS pinning
    and root or emulator detection are recorded as observed controls, not
    bypassed.
 
@@ -224,6 +208,6 @@ jq '.code_anchors.anchors[]? | select(.risk_area == "weak_crypto")' android_surf
 - Methods of `Context` and `WebView` are matched by name on any class, because
   code calls them through its own subclasses; a method of an unrelated class
   with the same name can therefore appear.
-- A risk area without anchors does not close its cell. Calls made by
+- A risk area without anchors is not ruled out. Calls made by
   reflection, from native code, from the JavaScript or Dart bundle of a hybrid
   app, or through a wrapper library are not seen.

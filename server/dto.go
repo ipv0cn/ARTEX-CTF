@@ -350,27 +350,6 @@ func edgeDTOs(in []db.Edge) []EdgeDTO {
 	return out
 }
 
-// ---- Coverage asset references ----
-
-type CoverageAssetRefDTO struct {
-	ID           int64  `json:"id"`
-	Kind         string `json:"kind"`
-	State        string `json:"state"`
-	Summary      string `json:"summary"`
-	SourceTaskID string `json:"source_task_id,omitempty"`
-	Inherited    bool   `json:"inherited,omitempty"`
-}
-
-func coverageAssetRefDTO(ref db.AssetRef) CoverageAssetRefDTO {
-	out := CoverageAssetRefDTO{
-		ID: ref.ID, Kind: ref.Kind, State: ref.State, Summary: ref.Summary, Inherited: ref.Inherited,
-	}
-	if ref.SourceTaskID > 0 {
-		out.SourceTaskID = i64s(ref.SourceTaskID)
-	}
-	return out
-}
-
 // ---- Finding (frontend "Finding") ----
 
 type FindingDTO struct {

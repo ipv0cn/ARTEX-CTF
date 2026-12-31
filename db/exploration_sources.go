@@ -421,33 +421,3 @@ func (s *ExplorationStore) ActivityByIDsWithSources(ids []int64) ([]Activity, er
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
 }
-
-// AssetRefsWithSources returns anchored nodes from this exploration and each
-// direct source. Inherited entries retain their owning task id so API/UI callers
-// can present them as immutable context.
-func (s *ExplorationStore) AssetRefsWithSources(assetID int64) ([]AssetRef, error) {
-	out, err := s.AssetRefs(assetID)
-	if err != nil {
-		return nil, err
-	}
-	sources, err := s.DirectSourceStores()
-	if err != nil {
-		return nil, err
-	}
-	for _, source := range sources {
-		refs, err := source.Store.AssetRefs(assetID)
-		if err != nil {
-			return nil, err
-		}
-		for i := range refs {
-			if refs[i].Kind == KindIntent && !inheritedIntentTerminal(refs[i].State) {
-				continue
-			}
-			refs[i].SourceTaskID = source.Task.TaskID
-			refs[i].Inherited = true
-			out = append(out, refs[i])
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })
-	return out, nil
-}

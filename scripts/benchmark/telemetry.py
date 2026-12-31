@@ -5,11 +5,6 @@ Best-effort telemetry collection against ARTEX's GET REST endpoints, plus
 deterministic failure classification for missed ground-truth entries (image
 mode) and missed challenge flags (DrostBench mode).
 
-Note: ``GET /api/tasks/{id}/coverage/frontier`` is only queried as a fallback
-when ``GET /api/tasks/{id}/coverage`` does not embed a frontier payload; on
-coverage-mode tasks ARTEX's frontier GET handler may refresh unmaterialized
-frontier cells server-side.
-
 Stdlib-only Python 3.10+. Every optional API endpoint degrades gracefully on
 404/503, network error, or unexpected payload shape so telemetry collection
 never crashes a benchmark run.
@@ -432,11 +427,7 @@ def collect_task_telemetry(
 
     exp_id = t_detail.get("exploration_id") or tid
 
-    # 2. Task outcome baseline: GET /api/tasks/{id}/outcome
-    raw_outcome, err_outcome = _safe_get(api, f"/api/tasks/{urllib.parse.quote(tid, safe='')}/outcome")
-    outcome = _record("outcome", raw_outcome, err_outcome, (dict,)) or {}
-
-    # 3. Findings (use passed findings when provided; fetch if None, or enrich metadata best-effort)
+    # 2. Findings (use passed findings when provided; fetch if None, or enrich metadata best-effort)
     raw_findings_api: list[dict[str, Any]] = []
     if findings is None:
         raw_f, err_f = _safe_get(api, f"/api/exploration/findings?task={urllib.parse.quote(tid, safe='')}")
@@ -629,25 +620,11 @@ def collect_task_telemetry(
                 if graph_capped:
                     intents_truncated = True
 
-    # 6. Coverage, Coverage Frontier, Coverage Graph
-    raw_cov, err_cov = _safe_get(api, f"/api/tasks/{urllib.parse.quote(tid, safe='')}/coverage")
-    cov = _record("coverage", raw_cov, err_cov, (dict,)) or {}
-
-    frontier = cov.get("frontier") if isinstance(cov.get("frontier"), dict) else None
-    if frontier is None:
-        raw_fr, err_fr = _safe_get(api, f"/api/tasks/{urllib.parse.quote(tid, safe='')}/coverage/frontier")
-        frontier = _record("coverage_frontier", raw_fr, err_fr, (dict,))
-    else:
-        endpoints["coverage_frontier"] = "from_coverage"
-
-    raw_cgraph, err_cgraph = _safe_get(api, f"/api/tasks/{urllib.parse.quote(tid, safe='')}/coverage-graph")
-    cgraph = _record("coverage_graph", raw_cgraph, err_cgraph, (dict,)) or {}
-
-    # 7. Egress audit: GET /api/tasks/{id}/egress
+    # 3. Egress audit: GET /api/tasks/{id}/egress
     raw_egress, err_egress = _safe_get(api, f"/api/tasks/{urllib.parse.quote(tid, safe='')}/egress")
     egress = _record("egress", raw_egress, err_egress, (dict,)) or {}
 
-    # 8. Token usage & tool stats
+    # 4. Token usage & tool stats
     raw_tok, err_tok = _safe_get(api, f"/api/exploration/tokens?task={urllib.parse.quote(tid, safe='')}")
     tok_resp = _record("tokens", raw_tok, err_tok, (dict,)) or {}
 
@@ -661,21 +638,18 @@ def collect_task_telemetry(
     cmd_stats_resp = _record("commands_stats", raw_cmd_stats, err_cmd_stats, (dict,)) or {}
 
     # ---------------- Phase 1: Task timing & status ----------------
-    status = str(t_detail.get("status") or outcome.get("status") or "").strip().lower()
+    status = str(t_detail.get("status") or "").strip().lower()
     created_at = t_detail.get("created_at") or None
     finished_at = t_detail.get("completed_at") or t_detail.get("finished_at") or None
 
     duration_seconds: float | None = None
     explicit_dur = _as_float(t_detail.get("duration_seconds"))
-    wall_sec = _as_float(outcome.get("wall_seconds"))
     created_unix = _as_float(t_detail.get("created_unix")) or _parse_ts(created_at)
     completed_unix = _as_float(t_detail.get("completed_unix")) or _parse_ts(finished_at)
     last_act_unix = _as_float(t_detail.get("last_activity_unix"))
 
     if explicit_dur is not None and explicit_dur >= 0:
         duration_seconds = round(explicit_dur, 2)
-    elif wall_sec is not None and wall_sec >= 0:
-        duration_seconds = round(wall_sec, 2)
     elif created_unix and completed_unix and completed_unix >= created_unix:
         duration_seconds = round(completed_unix - created_unix, 2)
     elif created_unix and last_act_unix and last_act_unix >= created_unix:
@@ -724,42 +698,6 @@ def collect_task_telemetry(
             observed_surface_terms.append(t[:200])
         else:
             surface_samples_truncated = True
-
-    # Extract surface from coverage graph nodes
-    cgraph_nodes = cgraph.get("nodes") if isinstance(cgraph.get("nodes"), list) else []
-    asset_nodes = [
-        n for n in cgraph_nodes
-        if isinstance(n, dict) and n.get("in_scope", True) is not False
-    ]
-    services_count = 0
-    for n in asset_nodes:
-        kind = str(n.get("kind") or "").lower()
-        label = str(n.get("label") or "").strip()
-        url = str(n.get("url") or "").strip()
-        domain = str(n.get("domain") or n.get("root_domain") or "").strip().lower().rstrip(".")
-        ip = str(n.get("ip") or "").strip()
-        if domain:
-            observed_hosts.add(domain)
-            _add_surface_term(domain)
-        if ip:
-            observed_hosts.add(ip)
-            _add_surface_term(ip)
-        if url:
-            h = _extract_host_from_url(url)
-            if h:
-                observed_hosts.add(h)
-            observed_endpoints.add(url)
-            _add_surface_term(url)
-            p = _extract_path_from_url(url)
-            if p:
-                _add_surface_term(p)
-        if kind == "endpoint":
-            if label:
-                observed_endpoints.add(label)
-        elif kind == "service":
-            services_count += 1
-        if label:
-            _add_surface_term(label)
 
     # Extract surface & fact-kind breakdown from fact nodes
     for node in fact_nodes:
@@ -837,13 +775,7 @@ def collect_task_telemetry(
         elif dec in ("allow", "allowed"):
             egress_allowed_count += 1
 
-    cov_denom = _as_int(cov.get("denominator"))
-    observed_assets_total = len(asset_nodes)
-    if observed_assets_total == 0:
-        if cov_denom is not None and cov_denom > 0:
-            observed_assets_total = cov_denom
-        elif anchored_asset_ids:
-            observed_assets_total = len(anchored_asset_ids)
+    observed_assets_total = len(anchored_asset_ids)
 
     facts_total = facts_total_reported if facts_total_reported is not None else len(fact_nodes)
     all_fact_kinds = {k: v for k, v in facts_by_kind.items()}
@@ -851,72 +783,33 @@ def collect_task_telemetry(
         all_fact_kinds[k] = v
 
     # ---------------- Phase 3: Coverage Frontier ----------------
+    # The coverage suite and its /coverage, /coverage/frontier and
+    # /coverage-graph endpoints were removed. The section is kept with explicit
+    # unavailable values so report consumers see "unavailable" rather than zeroes.
     seeded_cells: int | None = None
     tested_cells: int | None = None
     untested_cells: int | None = None
     stalled_cells: int | None = None
     counts_by_state: dict[str, int] = {}
     coverage_source: str | None = None
-
-    if isinstance(frontier, dict):
-        raw_cbs = frontier.get("counts_by_state")
-        if isinstance(raw_cbs, dict):
-            for k, v in raw_cbs.items():
-                iv = _as_int(v)
-                if iv is not None:
-                    counts_by_state[str(k)] = iv
-        total_cnt = _as_int(frontier.get("total_count"))
-        if total_cnt is None and counts_by_state:
-            total_cnt = sum(counts_by_state.values())
-        open_cnt = _as_int(frontier.get("open_count"))
-        if open_cnt is None and counts_by_state:
-            open_cnt = counts_by_state.get("untested", 0) + counts_by_state.get("running", 0)
-        # Treat an empty frontier (total_count == 0, e.g. goal mode) as unpopulated
-        # so asset-coverage fallback can run instead of reporting 0/0.
-        if total_cnt is not None and total_cnt > 0:
-            coverage_source = "frontier"
-            seeded_cells = total_cnt
-            untested_cells = max(open_cnt or 0, 0)
-            tested_cells = max(seeded_cells - untested_cells, 0)
-        stalled_cells = _as_int(frontier.get("stalled_count"))
-
-        # Add uncovered frontier surface/target labels to surface samples for failure diagnostics.
-        raw_top_uncovered = frontier.get("top_uncovered")
-        if isinstance(raw_top_uncovered, list):
-            for cell in raw_top_uncovered:
-                if isinstance(cell, dict):
-                    for k in ("surface", "target", "path", "url", "asset_label", "host"):
-                        val = cell.get(k)
-                        if isinstance(val, str) and val.strip():
-                            _add_surface_term(val)
-
-    cov_enabled_flag = bool(cov.get("enabled", True))
-    asset_denom = _as_int(cov.get("denominator")) if cov_enabled_flag else None
-    asset_tested = _as_int(cov.get("tested")) if cov_enabled_flag else None
-    if seeded_cells is None and asset_denom is not None and asset_denom > 0:
-        coverage_source = "asset_coverage"
-        seeded_cells = asset_denom
-        tested_cells = max(asset_tested or 0, 0)
-        untested_cells = max(seeded_cells - tested_cells, 0)
-
-    cov_ratio = _safe_ratio(tested_cells, seeded_cells)
-    cov_display = _format_ratio(tested_cells, seeded_cells) if (seeded_cells is not None and seeded_cells > 0) else "unavailable"
-    frontier_capped = bool((frontier or {}).get("capped")) if isinstance(frontier, dict) else None
-    frontier_omitted = bool((frontier or {}).get("candidates_omitted")) if isinstance(frontier, dict) else None
+    cov_ratio = None
+    cov_display = "unavailable"
+    frontier_capped = None
+    frontier_omitted = None
+    asset_denom = None
+    asset_tested = None
 
     observations_incomplete = bool(
         facts_truncated
         or surface_samples_truncated
-        or frontier_capped
-        or frontier_omitted
-        or (endpoints.get("facts") == "unavailable" and endpoints.get("coverage_graph") == "unavailable")
+        or endpoints.get("facts") == "unavailable"
     )
 
     discovery_section: dict[str, Any] = {
         "observed_assets_total": observed_assets_total,
         "observed_endpoints_count": len(observed_endpoints),
         "observed_hosts_count": len(observed_hosts),
-        "observed_services_count": services_count,
+        "observed_services_count": None,
         "facts_total": facts_total,
         "facts_sampled": len(fact_nodes),
         "facts_truncated": facts_truncated,
@@ -937,9 +830,9 @@ def collect_task_telemetry(
     }
 
     coverage_section: dict[str, Any] = {
-        "coverage_enabled": cov.get("enabled") if "enabled" in cov else None,
+        "coverage_enabled": None,
         "coverage_source": coverage_source,
-        "coverage_profile": (frontier or {}).get("coverage_profile") or t_detail.get("coverage_profile") or None,
+        "coverage_profile": t_detail.get("coverage_profile") or None,
         "seeded_cells": seeded_cells,
         "tested_cells": tested_cells,
         "untested_cells": untested_cells,
@@ -978,7 +871,7 @@ def collect_task_telemetry(
     dead_end_rate = _safe_ratio(dead_end_intents, total_intents)
     stalled_or_dead_end_rate = _safe_ratio(dead_end_intents + paused_stopped_intents, total_intents)
 
-    # Tool calls from /api/commands/stats and /api/tasks/{id}/outcome
+    # Tool calls from /api/commands/stats
     tool_stats_list = cmd_stats_resp.get("stats") if isinstance(cmd_stats_resp.get("stats"), list) else []
     tool_calls_by_tool: dict[str, dict[str, int]] = {}
     tool_calls_from_stats = 0
@@ -994,14 +887,7 @@ def collect_task_telemetry(
         tool_calls_from_stats += cnt
         tool_errors_from_stats += errs
 
-    outcome_tool_calls = _as_int(outcome.get("tool_calls"))
-    tool_calls_total: int | None
-    if tool_stats_list:
-        tool_calls_total = tool_calls_from_stats
-    elif outcome_tool_calls is not None:
-        tool_calls_total = outcome_tool_calls
-    else:
-        tool_calls_total = None
+    tool_calls_total: int | None = tool_calls_from_stats if tool_stats_list else None
 
     tool_errors_total = tool_errors_from_stats if tool_stats_list else None
     top_tools = [
@@ -1024,7 +910,6 @@ def collect_task_telemetry(
         "tool_calls_total": tool_calls_total,
         "tool_errors_total": tool_errors_total,
         "top_tools": top_tools,
-        "skill_misses": _as_int(outcome.get("skill_misses")),
     }
 
     # ---------------- Phase 5: Verification / Proof ----------------
@@ -1068,8 +953,6 @@ def collect_task_telemetry(
         bool(str(f.get("verification_status") or "").strip() or str(f.get("status") or "").strip())
         for f in merged_findings
     )
-    outcome_findings = outcome.get("findings") if isinstance(outcome.get("findings"), dict) else {}
-
     confirmed_findings = 0
     unverified_findings = 0
     rejected_findings = 0
@@ -1085,18 +968,9 @@ def collect_task_telemetry(
                 unverified_findings += 1
             else:
                 unverified_findings += 1
-    elif outcome_findings:
-        confirmed_findings = _as_int(outcome_findings.get("confirmed")) or 0
-        rejected_findings = (
-            (_as_int(outcome_findings.get("false_positive")) or 0)
-            + (_as_int(outcome_findings.get("duplicate")) or 0)
-        )
-        unverified_findings = _as_int(outcome_findings.get("open")) or max(
-            total_findings - confirmed_findings - rejected_findings, 0
-        )
     else:
-        # When neither explicit finding statuses nor /outcome exist, count valid findings
-        # with verified traffic/proof as confirmed and remaining as unverified.
+        # When findings carry no explicit status, count findings with verified
+        # traffic/proof as confirmed and the remaining ones as unverified.
         confirmed_findings = findings_with_proof_basis
         unverified_findings = max(total_findings - confirmed_findings, 0)
         rejected_findings = 0
@@ -1105,7 +979,6 @@ def collect_task_telemetry(
     if isinstance(traffic_verification, dict) and isinstance(traffic_verification.get("rejected"), dict):
         traffic_failures = {str(k): str(v) for k, v in traffic_verification["rejected"].items()}
 
-    retests = outcome.get("retests") if isinstance(outcome.get("retests"), dict) else None
     verification_section: dict[str, Any] = {
         "total_findings": total_findings,
         "valid_findings": valid_findings,
@@ -1118,12 +991,11 @@ def collect_task_telemetry(
         "valid_ratio": _safe_ratio(valid_findings, total_findings),
         "confirmed_ratio": _safe_ratio(confirmed_findings, total_findings),
         "traffic_verification_failures": traffic_failures,
-        "retests": retests,
     }
 
     # ---------------- Phase 6: Cost & Efficiency ----------------
     # Prefer the always-on llm_usage ledger (/api/tokens/by-model) when populated,
-    # then /api/exploration/tokens, then /api/tasks/{id}/outcome, then task_detail.tokens.
+    # then /api/exploration/tokens, then task_detail.tokens.
     models_rows = by_model_resp.get("models") if isinstance(by_model_resp.get("models"), list) else []
     models_summary: list[dict[str, Any]] = []
     bm_in = bm_out = bm_cr = bm_cw = bm_calls = 0
@@ -1156,7 +1028,6 @@ def collect_task_telemetry(
         })
 
     tok_total_obj = tok_resp.get("total") if isinstance(tok_resp.get("total"), dict) else {}
-    outcome_tok_obj = outcome.get("tokens") if isinstance(outcome.get("tokens"), dict) else {}
     detail_tok_obj = t_detail.get("tokens") if isinstance(t_detail.get("tokens"), dict) else {}
 
     token_source: str | None = None
@@ -1172,7 +1043,6 @@ def collect_task_telemetry(
     else:
         for src_name, src_obj in (
             ("exploration_tokens", tok_total_obj),
-            ("task_outcome", outcome_tok_obj),
             ("task_detail", detail_tok_obj),
         ):
             if not src_obj:
@@ -1197,7 +1067,7 @@ def collect_task_telemetry(
     cache_hit_ratio = _safe_ratio(cr_tok, in_tok) if (cr_tok is not None and in_tok) else None
 
     estimated_cost_usd = _extract_cost_usd(
-        t_detail, outcome, tok_resp, tok_total_obj, outcome_tok_obj, detail_tok_obj, by_model_resp
+        t_detail, tok_resp, tok_total_obj, detail_tok_obj, by_model_resp
     )
     if estimated_cost_usd is None and bm_has_cost:
         estimated_cost_usd = round(bm_cost_sum, 6)
@@ -1678,7 +1548,6 @@ def classify_failure(
     key_kinds = disc.get("key_fact_kinds") or disc.get("facts_by_kind") or {}
 
     facts_unavail = ep_status.get("facts") == "unavailable"
-    cgraph_unavail = ep_status.get("coverage_graph") == "unavailable"
     obs_truncated = bool(
         disc.get("observations_incomplete")
         or disc.get("facts_truncated")
@@ -1690,7 +1559,7 @@ def classify_failure(
     if gt_components:
         surface_hits = _matching_terms(gt_components, haystack)
         if not surface_hits:
-            if not has_discovery or has_collector_error or obs_truncated or (facts_unavail and cgraph_unavail):
+            if not has_discovery or has_collector_error or obs_truncated or facts_unavail:
                 return _out(
                     "unknown",
                     "Target component did not appear in sampled observations, but discovery telemetry was unavailable, errored, or truncated.",
@@ -1701,7 +1570,6 @@ def classify_failure(
                         "collector_error": has_collector_error,
                         "observations_incomplete": obs_truncated,
                         "facts_endpoint": ep_status.get("facts"),
-                        "coverage_graph_endpoint": ep_status.get("coverage_graph"),
                     },
                 )
             return _out(
@@ -1735,14 +1603,13 @@ def classify_failure(
         facts_cnt = _as_int(disc.get("facts_total")) or 0
         total_intents = _as_int(exec_info.get("total_intents")) or 0
         if obs_assets == 0 and obs_eps == 0 and facts_cnt == 0 and not valid_findings:
-            if obs_truncated or facts_unavail or cgraph_unavail:
+            if obs_truncated or facts_unavail:
                 return _out(
                     "unknown",
                     "Zero assets/facts were observed, but discovery telemetry was unavailable or truncated.",
                     {
                         "observations_incomplete": obs_truncated,
                         "facts_endpoint": ep_status.get("facts"),
-                        "coverage_graph_endpoint": ep_status.get("coverage_graph"),
                     },
                 )
             return _out(

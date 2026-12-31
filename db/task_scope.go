@@ -524,8 +524,8 @@ func (s *AssetStore) upsertTaskScope(ts TaskScope) error {
 // asset item (source='auto'). MUST be called only from insertAssets' top-level loop —
 // never from a db-layer side effect (linkHostAssets), so derived assets do not blindly expand the scope.
 // Rule: scope granularity follows the asset's own type. taskID<=0 → no-op.
-// The asset comes from target-derived content, so the row counts toward coverage and
-// list_untested_assets only under a declared domain or IP root (declaredScopeFilter).
+// The asset comes from target-derived content, so the row counts toward the task's
+// scope queries only under a declared domain or IP root (declaredScopeFilter).
 // The row is stored without a reason; the agent write paths call AddAutoScopeWithReason.
 func (s *AssetStore) AddAutoScope(taskID int64, assetType, domain, rawURL, ip string) error {
 	return s.AddAutoScopeWithReason(taskID, assetType, domain, rawURL, ip, "")
@@ -1023,7 +1023,7 @@ WHERE ts.task_id=$1 ORDER BY ts.id`, taskID)
 // the same or a deeper domain of a declared root_domain/subdomain, or a net inside a
 // declared ip/cidr. A declared icp or keyword row is not a root here. Auto
 // rows come from target-derived content (insert_assets, intent asset_ids), so
-// anything else stays out of the coverage denominator and list_untested_assets.
+// anything else stays out of the task's scope queries.
 const declaredScopeFilter = `(ts.source <> 'auto' OR EXISTS (
     SELECT 1 FROM task_scope d
     WHERE d.task_id = ts.task_id AND d.source <> 'auto'

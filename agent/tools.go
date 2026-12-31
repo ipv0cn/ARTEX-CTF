@@ -4233,8 +4233,7 @@ func (t *ToolSet) PlannerTools() []actool.CoreTool {
 		// situational assessment, it can register it directly (same tool as the worker's).
 		t.addFinding(),
 		// list_assets: DSL search of the whole asset library while planning
-		// (complementing list_untested_assets' "in-scope untested" view with the ability
-		// to "query the whole library by domain/fingerprint/port/status code etc.").
+		// (query the whole library by domain/fingerprint/port/status code etc.).
 		t.listAssets(),
 		// add_task_scope: deliberately pull a whole root domain / a subdomain /
 		// an IP into this task's test scope (the coverage denominator).

@@ -397,14 +397,6 @@ func TestTaskAssetContextUsesDirectSourceScopeAndAnchors(t *testing.T) {
 	if !hostSet[sourceTestedDomain] || !hostSet[sourceUntestedDomain] || !hostSet[sourceAnchoredOnlyDomain] || hostSet[grandDomain] {
 		t.Fatalf("direct source hosts only: %v", hosts)
 	}
-	refs, err := d.Exploration(current.ExplorationID).AssetRefsWithSources(sourceAnchoredOnlyID)
-	if err != nil || len(refs) != 1 || !refs[0].Inherited || refs[0].SourceTaskID != source.ID || refs[0].Kind != KindFact {
-		t.Fatalf("source asset refs provenance: refs=%+v err=%v", refs, err)
-	}
-	grandRefs, err := d.Exploration(current.ExplorationID).AssetRefsWithSources(grandID)
-	if err != nil || len(grandRefs) != 0 {
-		t.Fatalf("indirect source asset refs leaked: refs=%+v err=%v", grandRefs, err)
-	}
 }
 
 // TestListTaskScopeWithSourcesReportsApproval guards GET /api/tasks/{id}/scope:

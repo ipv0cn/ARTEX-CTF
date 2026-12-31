@@ -365,8 +365,8 @@ type Traffic struct {
 	// observer receives each exchange recorded for a task (observer.go). Nil
 	// when nobody observes.
 	observer atomic.Pointer[func(Observed)]
-	// extraObservers are additional observers (e.g. the stagnation detector)
-	// called after observer. Protected by observerMu.
+	// extraObservers are additional observers called after observer. Protected
+	// by observerMu.
 	observerMu     sync.Mutex
 	extraObservers []func(Observed)
 	// transportObservers receive task-attributed transport failures that

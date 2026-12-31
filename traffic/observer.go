@@ -60,8 +60,6 @@ func (t *Traffic) SetObserver(fn func(Observed)) {
 	t.observer.Store(&fn)
 }
 
-// observe hands a recorded exchange to the observer. id is "" when the
-// exchange was not recorded.
 // AddObserver adds an observer without replacing the primary one. It runs on
 // the capture path after the primary observer and must return at once and
 // never block. Passing nil does nothing.

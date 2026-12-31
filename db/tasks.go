@@ -80,10 +80,9 @@ type Task struct {
 	// is separate from TargetGate: the gate stays on and block rules still
 	// refuse. false (default) = every request waits for an operator.
 	Turbo bool `json:"turbo"`
-	// CoverageEnabled is the master switch of the "asset coverage" feature (default true). When false:
-	// do not compute/show test coverage, do not auto-accumulate task_scope (source=auto), do not open
-	// add_task_scope/list_untested_assets to the agent, and do not inject the coverage block into the
-	// situation view (the scope field is still kept). See db/task_scope.go.
+	// CoverageEnabled is the legacy master switch of the removed "asset coverage" feature
+	// (default true). The coverage suite was removed; the flag and the task_scope rows are
+	// kept. When false, add_task_scope is not opened to the agent. See db/task_scope.go.
 	CoverageEnabled bool `json:"coverage_enabled"`
 	// TaskMode selects existential goal completion ("goal", default) vs
 	// Active-SLAM exhaustive frontier coverage ("coverage").

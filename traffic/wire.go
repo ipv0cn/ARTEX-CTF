@@ -39,14 +39,14 @@ type WireExchange struct {
 	DurationMS   int64
 	// Incomplete marks a capture whose response did not arrive completely
 	// (framing error, truncation, timeout or transport failure). It is stored
-	// with the exchange for diagnosis but does not satisfy record_coverage.
+	// with the exchange for diagnosis but is not eligible as proof.
 	Incomplete bool
 	Error      string
 }
 
 // RecordWireExchange stores one raw exchange through the same SQLite tables,
 // blob store, full-text index and observer path as proxy-recorded exchanges.
-// It returns the exchange id used by traffic_get, record_coverage and findings.
+// It returns the exchange id used by traffic_get and findings.
 func (t *Traffic) RecordWireExchange(w WireExchange) (string, error) {
 	if t == nil || t.db == nil {
 		return "", fmt.Errorf("traffic store unavailable")

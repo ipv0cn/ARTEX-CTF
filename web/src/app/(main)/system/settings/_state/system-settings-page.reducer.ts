@@ -21,7 +21,6 @@ export type SettingsSwitches = {
   /** Operation constraint injection scope (both on by default). */
   injectPlanner: boolean;
   injectWorker: boolean;
-  /** Experimental: noa context compaction (off by default). */
 };
 
 export type SettingsSwitch = keyof SettingsSwitches;

@@ -2,7 +2,6 @@ package db
 
 import (
 	"bytes"
-	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -15,34 +14,6 @@ import (
 )
 
 var dreamerArchiveTables = [...]string{"task_dreamer_state", "task_dreamer_activity", "task_dreamer_batches"}
-
-// An archived task has no live settings row. Serialize with restore so late
-// usage lands either in the archive metadata or in the restored row, once.
-func (d *DB) recordLateDreamerUsage(ctx context.Context, taskID int64, input, output int) error {
-	tx, err := d.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var archived bool
-	err = tx.QueryRowContext(ctx, `SELECT t.archived_at IS NOT NULL FROM task_archives a
-JOIN tasks t ON t.id=a.task_id WHERE a.task_id=$1 FOR UPDATE OF a,t`, taskID).Scan(&archived)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	query := `UPDATE task_dreamer_state SET input_tokens=input_tokens+$2,output_tokens=output_tokens+$3 WHERE task_id=$1`
-	if archived {
-		query = `UPDATE task_archives SET aggregate_stats=aggregate_stats || jsonb_build_object(
-'dreamer_late_input',COALESCE((aggregate_stats->>'dreamer_late_input')::bigint,0)+$2,
-'dreamer_late_output',COALESCE((aggregate_stats->>'dreamer_late_output')::bigint,0)+$3)
-WHERE task_id=$1 AND data_counts->>'task_dreamer_state'='1'`
-	}
-	var updated int64
-	if err := tx.QueryRowContext(ctx, query+" RETURNING task_id", taskID, input, output).Scan(&updated); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
 
 // CompleteTaskArchive performs the hot-store compaction only after the external
 // package has been fully written and checksummed. The task/exploration rows remain

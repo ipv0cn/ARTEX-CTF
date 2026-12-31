@@ -502,8 +502,8 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 				// inserted by the worker at top level, adding a conservative scope per its
 				// type; side-effect-derived assets don't go through here, so the scope
 				// doesn't widen blindly. No-op when taskID=0.
-				// The item may come from target content, so this auto row counts toward
-				// coverage and list_untested_assets only under a declared domain or IP
+				// The item may come from target content, so this auto row counts toward the
+				// task's scope queries only under a declared domain or IP
 				// root (a non-auto root_domain/subdomain/ip/cidr row: goal target,
 				// add_task_scope or manual scope, see db.declaredScopeFilter). task_scope is
 				// coverage scope, not enforced: nothing blocks a call outside it.

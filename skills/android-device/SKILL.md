@@ -1,16 +1,16 @@
 ---
 name: android-device
-description: "Device procedures for the android_apk workflow on an authorized Android target: launch exported activities, services and receivers, deliver deep links and intent extras, query content providers, read logcat, inspect app storage and shared preferences, and capture app traffic when the build trusts user certificates or is a debug build. Invoke after android-surface has seeded the coverage frontier and the task has a device, to close the device-required cells with evidence. TLS pinning and root or emulator detection are recorded as observed controls, never bypassed."
+description: "Device procedures for the android_apk workflow on an authorized Android target: launch exported activities, services and receivers, deliver deep links and intent extras, query content providers, read logcat, inspect app storage and shared preferences, and capture app traffic when the build trusts user certificates or is a debug build. Invoke after android-surface has ingested the APK surface and the task has a device, to test the device-required areas with evidence. TLS pinning and root or emulator detection are recorded as observed controls, never bypassed."
 ---
 
 # android-device: device procedures for the android_apk workflow
 
 The `android-surface` skill extracts the static surface of an APK and
-`ingest_android_surface` seeds the coverage frontier from it. Follow that skill
-first. This one starts where it stops: the cells marked `[device]`
-(`deeplink`, `provider_access`, `insecure_logging`, `insecure_storage`,
-`webview`) and the runtime confirmation of exported components. It does not
-repeat the extraction or ingest rules.
+`ingest_android_surface` registers the app, hosts and in-scope endpoints from
+it. Follow that skill first. This one starts where it stops: the
+device-required areas (`deeplink`, `provider_access`, `insecure_logging`,
+`insecure_storage`, `webview`) and the runtime confirmation of exported
+components. It does not repeat the extraction or ingest rules.
 
 The commands below use two shell variables and one filter. Set them at the
 start of every command line if your shell does not keep state between calls:
@@ -39,10 +39,10 @@ artex-android-surface -o android_surface.json ./app.apk
 
 A task can hold more than one build of the same package. Before you rebuild
 the document or install the file, compare its SHA-256 with the one in the
-ingest fact (`apk_sha256`): the seeded cells describe that build and no other.
-If no file in the task has that hash, or the APK is nowhere in the task, take
-the package from the seeded cells (`android:<package>`) and ask the operator
-for the file before any step that installs it.
+ingest fact (`apk_sha256`): the ingested surface describes that build and no
+other. If no file in the task has that hash, or the APK is nowhere in the task,
+take the package from the ingested fact (`android:<package>`) and ask the
+operator for the file before any step that installs it.
 
 ## 1. Rules for every step
 
@@ -53,7 +53,7 @@ for the file before any step that installs it.
 - **Controls are recorded, not bypassed.** TLS pinning, root detection,
   emulator detection, integrity checks and debugger checks are controls of the
   app. When one of them stops a test, record it (section 12) and leave the
-  cell open. Do not patch or re-sign the APK, do not hook or replace the
+  area unverified. Do not patch or re-sign the APK, do not hook or replace the
   result of a trust, pinning, root, emulator, integrity or debugger check, do
   not hide root, and do not change device properties to get past it.
 - **Evidence is a command and its output.** Every result goes into
@@ -122,14 +122,14 @@ adb shell getprop ro.product.cpu.abilist
   run `adb unroot` on a device that was root when you got it. On a `user`
   image `adb root` prints `adbd cannot run as root in production builds`:
   storage inspection is then limited to debuggable builds (`run-as`).
-- **Caller identity.** Check `adb shell id -u` before every device cell:
+- **Caller identity.** Check `adb shell id -u` before every device test:
   `2000` is the ordinary `shell` user the procedures below assume, and `0`
   means adbd is already root. When it prints `0`, plain `adb shell` runs as
   root and can launch a non-exported component or open a provider that an
   external app cannot, so a success is a privileged observation, not the
-  seeded `app:external` actor. Run app-facing commands as `shell` with
+  app-facing `app:external` actor. Run app-facing commands as `shell` with
   `adb shell su 2000 <command>` only after `adb shell su 2000 id` prints
-  `uid=2000`; if that is unavailable, keep the seeded cell open and record
+  `uid=2000`; if that is unavailable, keep the area unverified and record
   the privileged observation separately with actor `root`.
 - **Install and identity.** Install the analyzed file and prove the device
   runs the same build:
@@ -147,9 +147,9 @@ adb shell getprop ro.product.cpu.abilist
   carries code. The static surface must cover the same set (the archive, or
   every split). If the installed build is not the analyzed one (the install
   failed and an older build stayed, the app came from another file, or one
-  split differs or was not analyzed), stop: the seeded cells describe another
-  build. Record `needs_follow_up` on the device cells with the hashes and close
-  none of them from this device.
+  split differs or was not analyzed), stop: the ingested surface describes
+  another build. Record the follow-up with the hashes and do not report any
+  device area as tested from this device.
 
   ```sh
   for f in $(adb shell pm path "$PKG" | sed -n 's/^package://p' | tr -d '\r'); do adb shell sha256sum "$f"; done
@@ -158,17 +158,17 @@ adb shell getprop ro.product.cpu.abilist
   `adb shell run-as "$PKG" id`. A non-debuggable build answers
   `run-as: package not debuggable`.
 
-## 3. Evidence that closes each seeded cell
+## 3. Evidence for each device-tested area
 
-Reuse the seeded `surface`, `risk_area`, `vector` and `actor` verbatim in
-`record_coverage`. Every result needs `evidence` that something recorded shows:
-`fact <id>` of an observed fact that names the surface and quotes the tool
-output, or the traffic id of an exchange. `ruled_out` and `not_applicable` also
-need `reason`; a finding uses `reported`. Without it the cell stays open.
+Every result needs recorded evidence: a `fact <id>` of an observed fact that
+names the surface and quotes the tool output, or the traffic id of an exchange.
+Record observations with `record_fact`; report a confirmed vulnerability with
+`report_finding` and its PoC. Do not report an area as tested without that
+evidence, and leave it unverified when the evidence is missing.
 
-| Seeded cell (risk_area, vector) | Test that closes it | Section |
+| Area (risk_area, vector) | Test | Section |
 |---|---|---|
-| `exported_component`, component type | Static cell. A device launch adds what the component does when started from outside. | 4 |
+| `exported_component`, component type | Static review. A device launch adds what the component does when started from outside. | 4 |
 | `deeplink`, `deeplink` | Every scheme, host and path of the component's filters delivered once; parameters that reach a WebView, a file path, a redirect or an account action tested. | 5 |
 | `provider_access`, `provider` | Query and read attempted on each known path; the refusal text, or rows that hold only public data; injection and traversal probes. | 6 |
 | `insecure_logging`, `runtime:logging` | Sign-in, the main feature and one error path exercised while the app log is captured and searched. | 7 |
@@ -176,9 +176,9 @@ need `reason`; a finding uses `reported`. Without it the cell stays open.
 | `webview`, `runtime:webview` | Whether a WebView exists in the exercised flows, what it loads, and whether outside input reaches it. | 9 |
 | `route_discovery`, `authn_authz`, `idor_bola`, `injection`, `ssrf`, `business_logic`, `misconfig` on an in-scope host or endpoint asset (vector empty) | Exercise the backend through app traffic or worker replay; register every in-scope endpoint seen with `insert_assets` (`type: "endpoint"`, URL, method), then record each risk area with the exchange/fact evidence and actor. | 11 |
 
-A cell stays open with `needs_follow_up` when the device is missing, when the
-flow needs an account the task does not have, when storage needs root on a
-`user` image, or when an observed control stops the test.
+Leave an area unverified, with a `needs_follow_up` observation, when the device
+is missing, when the flow needs an account the task does not have, when storage
+needs root on a `user` image, or when an observed control stops the test.
 
 ## 4. Exported activities, services and receivers
 
@@ -186,9 +186,9 @@ flow needs an account the task does not have, when storage needs root on a
 `2000`; check the caller identity first (section 2). The `shell` user holds
 platform permissions a normal app does not have. A launch by uid 2000 that
 succeeds against an exported component with no `permission` attribute is valid
-for the seeded `app:external` actor. A launch by root (`uid=0`) proves only
-root access: record it separately with actor `root` and keep the seeded cell
-open. When the component declares a permission, look at its level first:
+for the app-facing `app:external` actor. A launch by root (`uid=0`) proves only
+root access: record it separately with actor `root` and keep the area
+unverified. When the component declares a permission, look at its level first:
 
 ```sh
 adb shell pm list permissions -f | grep -A5 'permission:<permission name>'
@@ -196,7 +196,7 @@ adb shell pm list permissions -f | grep -A5 'permission:<permission name>'
 
 A `normal` level is reachable by any app. For `dangerous`, `signature` and
 higher levels, record what `shell` could do as a separate entry with actor
-`shell` and keep the seeded cell open.
+`shell` and keep the area unverified.
 
 ```sh
 adb shell am start -W -n "$PKG/<component name>"
@@ -265,9 +265,9 @@ adb shell content read --uri content://<authority>/<file path>
   `requires <permission>` is the expected refusal: quote it, with the caller
   identity from section 2. The note on the `shell` identity in section 4
   applies to `read_permission` and `write_permission` too: a provider read by
-  root (`uid=0`) is not the `app:external` actor and does not close the cell.
+  root (`uid=0`) is not the `app:external` actor and is not a clean external result.
 - Returned rows are a finding when they hold another user's data, credentials
-  or tokens. Rows of public data close the cell as clean.
+  or tokens. Rows of public data are a clean result.
 - Probe the query once for injection and the file path once for traversal,
   then stop:
 
@@ -305,7 +305,7 @@ grep -n -i -E 'passw|token|secret|authorization|bearer|cookie|session|api[_-]?ke
   (`mask < logcat-app.txt`), in parts if it is long.
 - A credential, a session token or personal data in the log of a release
   build is a finding. Quote the masked line.
-- Verbose logging without sensitive values closes the cell as clean; cite the
+- Verbose logging without sensitive values is a clean result; cite the
   fact that holds the command, the flows exercised and the line count. A line
   with a marker of the filter is not clean until you know what the marker
   hides (see the rules above).
@@ -360,8 +360,8 @@ curl -s --noproxy '*' http://127.0.0.1:9222/json/list | jq -r '.[] | .url'
 
 - The first command shows whether the screen in front holds a
   `android.webkit.WebView`. No WebView in any exercised flow, together with
-  no WebView class in the static review, closes the cell as `not_applicable`
-  with that reason.
+  no WebView class in the static review, supports recording the area as
+  `not_applicable` with that reason.
 - A `webview_devtools_remote_<pid>` socket means web content debugging is
   on, and the forwarded port then lists the pages the WebView loaded. On a
   debuggable build or a `userdebug` or `eng` image the socket can exist
@@ -390,7 +390,7 @@ frida-ps -H 127.0.0.1:27042 | head
 - Client and server must have the same major version, and should have the
   same full version. A mismatch shows as a protocol or version error from
   `frida-ps`. If the server is missing, stopped or of another version, ask
-  the operator (`ask_operator`) and leave the cell open.
+  the operator (`ask_operator`) and leave the area unverified.
 - A script may log the arguments and results of the app's own calls, for
   example which URL a WebView loads or which algorithm a cipher is created
   with. It must call the original and return its result unchanged:
@@ -445,29 +445,21 @@ does not trust the certificate (condition 1 is not met);
 `Certificate pinning failure` means the app pins. Both end the attempt:
 record the control (section 12) and fall back to replay from the worker.
 
-- Static ingest seeds backend API cells for each in-scope host and embedded URL
-  on tasks that carry the API risk classes (the static endpoint method is
-  `UNKNOWN`; confirm the real methods in traffic). Existing `android_apk` tasks
-  created before this update retain their stored risk classes and will not seed
-  API cells unless those API classes are added or a new task is created with the
-  updated profile. For every new in-scope endpoint you see in the app's traffic,
-  register it with `insert_assets` (`type: "endpoint"`, `url` normalized to
-  `scheme://host[:port]/path` with userinfo, query string and fragment stripped
-  so query credentials never reach `assets.url`, `method`, `params` when
-  visible) before recording coverage, so its `route_discovery`, `authn_authz`,
-  `idor_bola`, `injection`, `ssrf`, `business_logic` and `misconfig` cells
-  exist. Note that multiple HTTP methods (`GET`, `POST`, etc.) for the same URL
-  share the URL-based frontier key: test every observed method before closing a
-  cell as `no_issue_found` or `ruled_out`, and record `needs_follow_up` /
-  re-test if a new method is observed after closure.
-- Close those API cells with `record_coverage` using the seeded host or
-  endpoint URL as `surface`, the risk area as `risk_area`, empty `vector`, and
-  the seeded `actor` (authn/IDOR cells are actor-scoped when the task has test
-  accounts: test `anon` and each account). `route_discovery` cells require a
-  complete `discovery_artifact` to close as `no_issue_found` or `ruled_out`;
-  when discovery is incomplete, record `needs_follow_up` instead. Cite the
-  exchange id or fact id; third-party SDK hosts and hosts outside declared scope
-  stay intel only.
+- Static ingest registers in-scope hosts and embedded URLs as assets for tasks
+  that carry the API risk classes (the static endpoint method is `UNKNOWN`;
+  confirm the real methods in traffic). For every new in-scope endpoint you see
+  in the app's traffic, register it with `insert_assets` (`type: "endpoint"`,
+  `url` normalized to `scheme://host[:port]/path` with userinfo, query string
+  and fragment stripped so query credentials never reach `assets.url`, `method`,
+  `params` when visible). Multiple HTTP methods (`GET`, `POST`, etc.) for the
+  same URL exercise the same backend route: test every observed method before
+  recording the area as clean, and retest it if a new method is observed later.
+- Record what you test on those backend areas with `record_fact`, citing the
+  exchange id or fact id; when the task has test accounts, test `anon` and each
+  account and record the actor. Report a confirmed vulnerability with
+  `report_finding` and its PoC. When discovery is incomplete, record the gap and
+  leave the area unverified. Third-party SDK hosts and hosts outside declared
+  scope stay intel only.
 
 ## 12. Observed controls
 
@@ -482,13 +474,15 @@ APK SHA-256 and the device build.
 - **Integrity or debugger checks**: the app refuses to run after install from
   a file, or exits when a debugger or instrumentation attaches.
 
-The cells the control blocks stay open with `needs_follow_up` and the fact
-id as evidence. Ask the operator for a build without the check, which is the
-normal arrangement for an authorized assessment.
+The areas the control blocks stay unverified, recorded with a
+`needs_follow_up` observation and the fact id as evidence. Ask the operator for
+a build without the check, which is the normal arrangement for an authorized
+assessment.
 
 ## 13. When there is no usable device
 
-Do not mark a device cell tested from static reading alone. Record
-`needs_follow_up` with the reason (no endpoint, device offline, SDK too low,
-no root on a `user` image, server version mismatch) and continue with the
-static cells. An operator can waive device cells or provide a device later.
+Do not report a device area as tested from static reading alone. Record a
+`needs_follow_up` observation with the reason (no endpoint, device offline, SDK
+too low, no root on a `user` image, server version mismatch) and continue with
+the static areas. An operator can waive device testing or provide a device
+later.
