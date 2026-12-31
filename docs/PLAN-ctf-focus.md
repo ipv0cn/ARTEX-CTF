@@ -122,7 +122,7 @@
 
 ## 红线（对 fork 内所有 agent 生效）
 
-- 不主动提出放宽：scope/target gate、egress/egress-guard、sandbox/landlock、
+- 不主动提出放宽：scope/target gate、egress、sandbox/landlock、
   intercept 强规则、认证与密钥掩码。"为了 CTF 方便"不构成豁免理由。
 - 历史 CHANGELOG 条目不改写；新变更记 Unreleased。
 - 一次提交一个逻辑变更，遵循 Conventional Commits。

@@ -78,23 +78,13 @@ curl -sS http://127.0.0.1:8787/api/health
 ### Docker Desktop on Windows and macOS
 
 Docker Desktop serves host bind mounts in a way that defeats the agent isolation self-test, so the
-`artex` container can restart in a loop with `self-test failed`. Layer the named-volume file:
-
-```bash
-# From this checkout — the build-only sandbox images need an explicit build (#900):
-docker compose build artex artex-runner
-docker compose --profile build-only build artex-worker artex-egress-proxy
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
-```
-
-Use the same `-f` pair for later commands (`logs`, `up -d artex`, `down`). On Windows, `./install.sh`
-(Git Bash) layers the overlay itself by setting `COMPOSE_FILE` in `.env`, which later `docker compose`
-commands and `./update.sh` pick up. If `./keys` already holds a bind-mount deployment's keys, it
-leaves `COMPOSE_FILE` unset: seed the volumes as the README section below describes, then set it. Docker Engine inside WSL2
-with the repository under `/mnt/c` has the same problem: use the overlay or move the checkout to the
-WSL2 native filesystem. See the README section
+`artex` container can restart in a loop with `self-test failed`. ARTEX no longer ships a
+named-volume overlay: `docker-compose.desktop.yml` was removed when the Compose files collapsed into
+`docker-compose.yml`. Run the checkout from a native Linux filesystem (for example WSL2's ext4, not
+`/mnt/c`), or bring your own Compose override that replaces `./data`, `./keys` and `./skills` with
+Docker-managed named volumes. See the README section
 [Docker Desktop on Windows and macOS](README.md#docker-desktop-on-windows-and-macos) for the
-migration of an existing `keys` and `data` directory.
+bind-mount explanation and how to seed and refresh named volumes.
 
 ### Access from another machine
 
@@ -158,19 +148,32 @@ own, and Compose reads the shell before `.env`. Remove it with `unset ARTEX_RUNN
 ### The `artex` container restarts in a loop
 
 Look for `self-test failed` or `crash` in the logs. On Docker Desktop, or with Docker Engine inside
-WSL2 on `/mnt/c`, use the [Desktop overlay](#docker-desktop-on-windows-and-macos). On native Linux,
-check that `./data`, `./keys` and `./skills` are on a filesystem that enforces POSIX ownership, not a
+WSL2 on `/mnt/c`, move the checkout to a native Linux filesystem (see
+[Docker Desktop on Windows and macOS](#docker-desktop-on-windows-and-macos)). On native Linux, check
+that `./data`, `./keys` and `./skills` are on a filesystem that enforces POSIX ownership, not a
 Windows or 9p mount.
 
 ### SELinux denies access to `./data`, `./keys` or `./skills`
 
-On Fedora, RHEL, Rocky or Alma with SELinux enforcing, a bind mount needs a label. Layer the opt-in
-overlay, which applies private `:Z` labels to `./data` and `./keys` so only the ARTEX container can
-read the keys, and a shared `:z` label to `./skills`, which the sandbox workers read too:
+On Fedora, RHEL, Rocky or Alma with SELinux enforcing, a bind mount needs a label: private `:Z`
+labels on `./data` and `./keys` so only the ARTEX container can read the keys, and a shared `:z`
+label on `./skills`, which the sandbox workers read too. The former `docker-compose.selinux.yml`
+overlay was removed (the Compose files collapsed into `docker-compose.yml`), so bring your own
+override with those labels, for example:
 
-```bash
-docker compose -f docker-compose.yml -f docker-compose.selinux.yml up -d
+```yaml
+services:
+  artex:
+    volumes: !override
+      - ./data:/app/data:Z
+      - ./keys:/app/keys:Z
+      - ./skills:/app/skills:z
+  artex-runner:
+    volumes:
+      - ./skills:/app/skills:ro,z
 ```
+
+pass it with `-f`, or recreate the same labels on the host.
 
 Do not add `:z` to `./data` or `./keys`: a shared label lets other containers on the host read the
 encryption keys. Keep secrets out of `./skills` for the same reason. The shared label also lets

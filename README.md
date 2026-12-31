@@ -71,10 +71,11 @@ printed at startup:
 docker compose logs artex | grep "Setup token"
 ```
 
-> **On Docker Desktop for Windows or macOS**, add the Desktop overlay so agent isolation holds:
-> run the two build commands above, then start with
-> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d`. Without it the
-> `artex` container crash-loops on the isolation self-test. See
+> **On Docker Desktop for Windows or macOS** the default host bind mounts do not enforce POSIX
+> ownership, so the `artex` container crash-loops on the isolation self-test. The Desktop overlay
+> is no longer shipped (`docker-compose.desktop.yml` was removed when the Compose files collapsed
+> into `docker-compose.yml`): run the checkout from a native Linux filesystem (for example WSL2's
+> ext4, not `/mnt/c`) or bring your own Compose override with named volumes. See
 > [Docker Desktop on Windows and macOS](#docker-desktop-on-windows-and-macos).
 
 > Multi-arch release images (`linux/amd64`, `linux/arm64`) are published to GitHub Container
@@ -503,9 +504,16 @@ cannot write to them; on Docker Desktop it cannot: Windows/WSL forces the bind m
 `root:root 0755` inside the container but does not enforce it, so uid 10001 can still create files.
 (That is also why the `chmod -R go-w` workaround helps on WSL but does nothing on a Mac.)
 
-Layer `docker-compose.desktop.yml` over the base file to swap those three host bind mounts for
-Docker-managed named volumes, which live inside the VM's own filesystem where the server's
-permission hardening takes effect, so isolation stays **enabled** (no `-dev-insecure-no-isolation`):
+ARTEX no longer ships a Docker Desktop overlay: `docker-compose.desktop.yml` was removed when the
+Compose files collapsed into `docker-compose.yml`. The default file bind-mounts `./data`, `./keys`
+and `./skills`, which do not enforce POSIX ownership under Docker Desktop, so run the checkout from
+a native Linux filesystem (for example WSL2's ext4) or bring your own Compose override that
+replaces those three host bind mounts with Docker-managed named volumes, which live inside the VM's
+own filesystem where the server's permission hardening takes effect, so isolation stays **enabled**
+(no `-dev-insecure-no-isolation`).
+
+The notes below assume such an override, passed with your own `-f` flag on every command (the
+shipped `docker-compose.yml` alone binds the host directories).
 
 If you are migrating an **existing bind-mount deployment** whose Postgres database already holds
 encrypted secrets, seed the named `keys` and `data` volumes **before the first `up`** (or set
@@ -513,9 +521,9 @@ encrypted secrets, seed the named `keys` and `data` volumes **before the first `
 an empty `keys` volume:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml create artex
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./keys/. artex:/app/keys
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./data/. artex:/app/data
+docker compose create artex
+docker compose cp ./keys/. artex:/app/keys
+docker compose cp ./data/. artex:/app/data
 ```
 
 Then start the stack:
@@ -524,30 +532,22 @@ Then start the stack:
 # From this checkout — the build-only sandbox images need an explicit build (#900):
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
+docker compose up -d
 ```
 
 To run the prebuilt GHCR images instead, uncomment the GHCR block in `.env` and
-`docker compose -f docker-compose.yml -f docker-compose.desktop.yml pull` instead of
-building; the `up -d` and migration commands above are then unchanged. Keep the same
-`-f docker-compose.yml -f docker-compose.desktop.yml` pair for every later `docker compose`
-command (`logs`, `up -d artex`, `down`, `cp`), in either mode. The
-named volumes persist across rebuilds, but `data` and `keys` are no longer directly browsable at the
-project path — inspect or back them up with
-`docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data` (and
-the same for `/app/keys`). `/app/skills` is seeded
-from the image's baked skills the first time the volume is created; refresh it after an
-image change with
-`docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/. artex:/app/skills`,
-or stop the stack (`down`) and remove the
-`skills` volume so the next start re-seeds built-in skills from the image. To use
-your own skills instead, bind-mount a host
-directory of custom skills. **Native-Linux installs on a Linux filesystem do not need this overlay**
-— there host bind mounts enforce POSIX ownership and modes, so the default `docker-compose.yml`
-already passes the self-test and keeps `./data`, `./keys` and `./skills` on the host. (Note: Docker
-Engine inside WSL2 with the repository under `/mnt/c` hits the same `0777` bind-mount limitation as
-Docker Desktop — either use this overlay or move the repository onto WSL2's native Linux ext4
-filesystem.)
+`docker compose pull` instead of building; the `up -d` and migration commands above are then
+unchanged. With named volumes, `data` and `keys` are no longer directly browsable at the project
+path — inspect or back them up with `docker compose cp artex:/app/data ./data` (and the same for
+`/app/keys`). `/app/skills` is seeded from the image's baked skills the first time the volume is
+created; refresh it after an image change with `docker compose cp ./skills/. artex:/app/skills`, or
+stop the stack (`down`) and remove the `skills` volume so the next start re-seeds built-in skills
+from the image. To use your own skills instead, bind-mount a host directory of custom skills.
+**Native-Linux installs on a Linux filesystem do not need an override** — there host bind mounts
+enforce POSIX ownership and modes, so the default `docker-compose.yml` passes the self-test and
+keeps `./data`, `./keys` and `./skills` on the host. (Docker Engine inside WSL2 with the repository
+under `/mnt/c` hits the same `0777` bind-mount limitation as Docker Desktop — move the repository
+onto WSL2's native Linux ext4 filesystem or use a named-volume override.)
 
 For remote MCP you can choose `http` (Streamable HTTP) or `sse` (legacy SSE) in system settings.
 Legacy SSE servers usually establish the event stream with `GET /sse` and receive JSON-RPC over
@@ -560,15 +560,18 @@ An optional sidecar adds Ghidra's `analyzeHeadless` behind the built-in `ghidra_
 list strings and rank the attack surface. Binaries are analyzed, never executed.
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.ghidra.yml up -d
+COMPOSE_PROFILES=ghidra docker compose up -d
 ```
 
-The opt-in overlay starts the digest-pinned `ghidra-headless-rest` image on an isolated
-`internal: true` Compose network (no host port, no outbound egress, `read_only`, `cap_drop: ALL`,
+The `ghidra` service lives in `docker-compose.yml` behind the `ghidra` profile (put
+`COMPOSE_PROFILES=ghidra` in `.env` to make it persistent), and it does not set
+`ARTEX_GHIDRA_URL`: set `ARTEX_GHIDRA_URL=http://ghidra:9090` in `.env` yourself. The opt-in
+profile starts the digest-pinned `ghidra-headless-rest` image on an isolated `internal: true`
+Compose network `ghidra-internal` (no host port, no outbound egress, `read_only`, `cap_drop: ALL`,
 `no-new-privileges`, `pids_limit`/`mem_limit`/`cpus`) and attaches `artex` to both `default` and
-`ghidra-internal` (`ARTEX_GHIDRA_URL=http://ghidra:9090`). Without the overlay nothing changes and
-no agent is given these tools. See [`docs/ghidra.md`](docs/ghidra.md) for the
-trust boundary, tool list, resource use and troubleshooting.
+`ghidra-internal`. Without the profile and the URL nothing changes and no agent is given these
+tools. See [`docs/ghidra.md`](docs/ghidra.md) for the trust boundary, tool list, resource use and
+troubleshooting.
 
 ### Other installation paths (unsupported)
 
@@ -1088,14 +1091,13 @@ scripts/backup.sh --with-data          # db dump + host data/ archive, keep 14
 scripts/backup.sh --keep 7             # db only, keep 7
 ```
 
-> **With `docker-compose.desktop.yml` (named volumes):** `--with-data` archives the host `./data`
-> directory, not the Docker-managed `data` volume. Back up the named volume directly via
-> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data`,
-> or archive it with
+> **With a custom named-volume override:** `--with-data` archives the host `./data` directory, not
+> the Docker-managed `data` volume. Back up the named volume directly via
+> `docker compose cp artex:/app/data ./data`, or archive it with
 > `docker run --rm -v <project>_data:/from:ro -v "$PWD/backups":/to alpine tar -czf /to/artex-data.tar.gz -C /from .`
 > (where `<project>_data` is the Compose project's `data` volume — inspect volume names with
-> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml config --volumes` and
-> `docker volume ls`; back up the project's `keys` volume the same way).
+> `docker compose config --volumes` and `docker volume ls`; back up the project's `keys` volume
+> the same way).
 
 With the `postgres` service running and the target database empty, restore the dump:
 
@@ -1128,15 +1130,14 @@ Daily cron example (03:20, operator crontab):
 > in its own transaction. Restarting the new binary is the upgrade. Back up `./data`, `keys/` and
 > the database before upgrading.
 
-> **On the [Docker Desktop overlay](#docker-desktop-on-windows-and-macos) (Windows/macOS)**, `data`,
-> `keys` and `skills` are named volumes rather than host directories. `data` and `keys` carry across
-> upgrades the same way, but the `skills` volume is seeded from the image only when it is first
-> created, so a newer image's updated built-in skills do not reach an existing volume. After
-> upgrading, either refresh it with `docker compose -f docker-compose.yml -f
-> docker-compose.desktop.yml cp ./skills/. artex:/app/skills`, or stop the stack first
-> (`docker compose -f docker-compose.yml -f docker-compose.desktop.yml down`) before removing the
-> volume (`docker volume rm <project>_skills`, checking the project's volume name via `docker compose ... config --volumes` / `docker volume ls`) so the next start re-seeds built-in skills from the new
-> image (alternatively, bind-mount a host directory of custom skills).
+> **With a custom named-volume override (Windows/macOS)**, `data`, `keys` and `skills` are named
+> volumes rather than host directories. `data` and `keys` carry across upgrades the same way, but
+> the `skills` volume is seeded from the image only when it is first created, so a newer image's
+> updated built-in skills do not reach an existing volume. After upgrading, either refresh it with
+> `docker compose cp ./skills/. artex:/app/skills`, or stop the stack first (`docker compose down`)
+> before removing the volume (`docker volume rm <project>_skills`, checking the project's volume
+> name via `docker compose config --volumes` / `docker volume ls`) so the next start re-seeds
+> built-in skills from the new image (alternatively, bind-mount a host directory of custom skills).
 
 **Update banner (opt-in, off by default)**: start ARTEX with `ARTEX_UPDATE_CHECK=1` to ask the
 public GitHub releases API for the latest tag, at most once per 24 hours (cached in memory; a
@@ -1416,8 +1417,8 @@ docker compose --profile build-only pull
 docker compose up -d
 ```
 
-`docker-compose.sandbox.yml` remains as a compatibility overlay for existing
-commands; it is no longer required.
+`docker-compose.yml` is the only Compose file: the former overlays were removed or folded into it
+(Ghidra is behind `COMPOSE_PROFILES=ghidra`; `egress-guard` was deleted).
 
 See [`docs/SANDBOX.md`](docs/SANDBOX.md) for the runner API, per-task internal
 network, HTTP/SOCKS5 egress allowlist proxy, and security boundary.
