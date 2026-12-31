@@ -93,11 +93,10 @@ A retest counts only when it is `completed` with a verdict; extraction reads
 the latest such retest. A verdict staged on a pending, running, failed, or
 stopped retest produces nothing.
 
-A task with more than one company in `task_scope` does not gain a new lesson.
-Retraction still runs, so a lesson written while the task had one company can
-be withdrawn after a second company is added. It withdraws only on a changed
-disposition: a finding whose status did not move keeps its evidence. Per-finding
-company attribution is a later change.
+Lessons are not scoped by company (company management was removed): extraction
+depends only on the evidence gate and on the task category, and retraction runs
+on any changed disposition. A finding whose status did not move keeps its
+evidence.
 
 ## Selection
 
@@ -105,16 +104,16 @@ company attribution is a later change.
 rendered block, `cue_matched` count, and `auto_extract` state. Selection is
 scoped, cue-aware, and balanced:
 
-- a lesson with no company is visible only to a task that also has no company;
-- company scope comes from operator-approved `task_scope`, not `tasks.company_id`;
-  a lesson is company-scoped only when the source task had exactly one company,
-  and a task with several companies is not given a new lesson;
+- a lesson with no category is visible to any task; a category-bound lesson is
+  visible only to tasks of that category (the retired company scope no longer
+  affects visibility);
 - a bounded per-kind candidate pool is fetched from PostgreSQL ordered by scope
-  match and `support DESC`, preventing any single kind from starving the others
-  at the SQL layer;
-- lessons from the same company or the same task category rank first
-  (company/category matches sort ahead of generic rows);
-- within a scope tier, lessons rank deterministically (zero LLM calls) by:
+  (category) match and `support DESC`, preventing any single kind from starving
+  the others at the SQL layer;
+- lessons of the same task category rank first (category matches sort ahead of
+  generic rows);
+- within each scope tier (category match ahead of generic), lessons rank
+  deterministically (zero LLM calls) by:
   1. `cue` relevance score against the task's name, goal, description, linked
      asset URLs/domains/services/titles/technologies (capped to 64 rows), and
      existing task finding classes — using normalized word-boundary tokens and
