@@ -866,22 +866,13 @@ func TestFingerprintExtraProbesRespectURLBlockRules(t *testing.T) {
 	}
 	decide(t, g, id, "allowed")
 
-	exactRule, err := g.m.pg.CreateAssetInterceptRule("exact_url", origin+"/login", "block login probe", true)
-	if err != nil {
+	tid := taskRef(t, task).TaskID
+	if _, err := g.m.pg.Assets().CreateTaskInterceptRule(tid, "block", "exact_url", origin+"/login", "block login probe", true); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		_ = g.m.pg.DeleteAssetInterceptRule(exactRule.ID)
-		g.m.interceptor.Invalidate()
-	})
-	fuzzyRule, err := g.m.pg.CreateAssetInterceptRule("fuzzy_url", "/docs", "block docs probe", true)
-	if err != nil {
+	if _, err := g.m.pg.Assets().CreateTaskInterceptRule(tid, "block", "fuzzy_url", "/docs", "block docs probe", true); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		_ = g.m.pg.DeleteAssetInterceptRule(fuzzyRule.ID)
-		g.m.interceptor.Invalidate()
-	})
 	g.m.interceptor.Invalidate()
 
 	fp, _, err := g.s.FingerprintTarget(t.Context(), task, goal)

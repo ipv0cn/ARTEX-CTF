@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"os"
 	"slices"
 	"strconv"
@@ -44,15 +43,9 @@ func TestStoredReservedNameRulesKeepTheScopePG(t *testing.T) {
 		}
 	}
 	for _, r := range reservedNameRules {
-		rule, err := pg.CreateAssetInterceptRule(r.kind, r.pattern, "", true)
-		if err != nil {
+		if _, err := pg.Assets().CreateTaskInterceptRule(task.ID, "block", r.kind, r.pattern, "", true); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() {
-			if err := pg.DeleteAssetInterceptRule(rule.ID); err != nil {
-				t.Errorf("delete rule: %v", err)
-			}
-		})
 	}
 
 	info, err := taskSandboxRunInfoChecked(pg, t.TempDir(), strconv.FormatInt(task.ID, 10))
@@ -87,7 +80,7 @@ func TestStoredReservedNameRulesKeepTheScopePG(t *testing.T) {
 	}
 
 	// The target gate reads the same stored rules.
-	rules, err := pg.ListAssetInterceptRulesContext(context.Background())
+	rules, _, err := pg.Assets().TaskInterceptRulesSplit(task.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

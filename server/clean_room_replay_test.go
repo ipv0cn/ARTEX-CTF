@@ -255,11 +255,11 @@ func TestCleanRoomReplayLeavesDoubtToTheSession(t *testing.T) {
 	}
 	block := func(pattern string) func(*testing.T, *replayFixture) {
 		return func(t *testing.T, fx *replayFixture) {
-			rule, err := fx.s.m.pg.CreateAssetInterceptRule("exact_url", fx.target.URL+pattern, "", true)
+			rule, err := fx.s.m.pg.Assets().CreateTaskInterceptRule(fx.tid, "block", "exact_url", fx.target.URL+pattern, "", true)
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { _ = fx.s.m.pg.DeleteAssetInterceptRule(rule.ID) })
+			t.Cleanup(func() { _, _ = fx.s.m.pg.Assets().DeleteTaskInterceptRule(fx.tid, rule.ID) })
 		}
 	}
 	for name, tc := range map[string]struct {

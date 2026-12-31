@@ -261,7 +261,7 @@ func TestSeededExemptionIsVoidOnPrivateAddress(t *testing.T) {
 }
 
 // Task allow rules play no role in the gate: they neither satisfy it nor
-// restrict it. Block rules, global and of the task, always win.
+// restrict it. Block rules of the task always win.
 func TestAllowRuleDoesNotSatisfyGate(t *testing.T) {
 	d := targetTestDB(t)
 	ic, res := pgGate(t, d)
@@ -297,17 +297,6 @@ func TestAllowRuleDoesNotSatisfyGate(t *testing.T) {
 	if reqs, out := ic.CheckTargets(context.Background(), other, "WebFetch", fetchInput("https://other.example.com/")); out.Code != "" || len(reqs) != 1 {
 		t.Fatalf("other task: requests=%+v result=%+v, want a request", reqs, out)
 	}
-	// A global block rule applies to every scope.
-	global, err := d.CreateAssetInterceptRule("exact_domain", "app.example.com", "target gate test", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = d.DeleteAssetInterceptRule(global.ID) })
-	for name, s := range map[string]TargetScope{"task": scope, "other task": other} {
-		if reqs, out := ic.CheckTargets(context.Background(), s, "WebFetch", fetchInput("https://app.example.com/")); out.Code != TargetRuleBlocked || len(reqs) != 0 {
-			t.Fatalf("global block rule, %s: requests=%+v result=%+v", name, reqs, out)
-		}
-	}
 	// Each block is a decided row; none opened a request.
 	rows := decidedRows(t, d, scope)
 	blocks := 0
@@ -319,8 +308,8 @@ func TestAllowRuleDoesNotSatisfyGate(t *testing.T) {
 			}
 		}
 	}
-	if blocks != 2 || len(openRows(t, d, scope)) != 0 {
-		t.Fatalf("%d block rows and %d open requests, want 2 and 0", blocks, len(openRows(t, d, scope)))
+	if blocks != 1 || len(openRows(t, d, scope)) != 0 {
+		t.Fatalf("%d block rows and %d open requests, want 1 and 0", blocks, len(openRows(t, d, scope)))
 	}
 }
 

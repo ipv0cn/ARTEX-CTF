@@ -87,11 +87,9 @@ func TestFingerprintURLRuleMatchesEitherSpelling(t *testing.T) {
 			sent := srv.URL + "/private"
 			goal := strings.Replace(sent, "://", "://u:p%77@", 1)
 			pattern := map[string]string{"as written": goal, "as sent": sent}[name]
-			rule, err := g.m.pg.CreateAssetInterceptRule("exact_url", pattern, "test", true)
-			if err != nil {
+			if _, err := g.m.pg.Assets().CreateTaskInterceptRule(taskRef(t, task).TaskID, "block", "exact_url", pattern, "test", true); err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { _ = g.m.pg.DeleteAssetInterceptRule(rule.ID) })
 
 			fp, _, err := g.s.FingerprintTarget(t.Context(), task, goal)
 			if err == nil || fp != nil || !strings.Contains(err.Error(), intercept.TargetRuleBlocked) || hits.Load() != 0 {

@@ -27,9 +27,11 @@ ALTER TABLE task_intercept_rules ADD CONSTRAINT task_intercept_rules_kind_check 
 
 	// Disabled, so the global rule cannot affect another test sharing the database.
 	global := func(kind string) error {
-		r, err := d.CreateAssetInterceptRule(kind, "example.com", "domain_suffix migration test", false)
+		var id int64
+		err := d.QueryRow(`INSERT INTO asset_intercept_rules(enabled, kind, pattern, note, builtin)
+VALUES (false, $1, 'example.com', 'domain_suffix migration test', false) RETURNING id`, kind).Scan(&id)
 		if err == nil {
-			t.Cleanup(func() { _ = d.DeleteAssetInterceptRule(r.ID) })
+			t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM asset_intercept_rules WHERE id=$1`, id) })
 		}
 		return err
 	}

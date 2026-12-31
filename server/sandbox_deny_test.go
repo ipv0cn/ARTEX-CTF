@@ -21,8 +21,8 @@ func runInfoHasDeny(info agent.SandboxRunInfo, kind, pattern string) bool {
 }
 
 // TestTaskSandboxRunInfoCarriesBlockRules is the #802 regression: the sandbox
-// egress policy must receive the same block rules the target gate applies,
-// global and task level, or a deny rule stays bypassable by worker Bash.
+// egress policy must receive the same task-level block rules the target gate
+// applies, or a deny rule stays bypassable by worker Bash.
 func TestTaskSandboxRunInfoCarriesBlockRules(t *testing.T) {
 	dsn := strings.TrimSpace(os.Getenv("ARTEX_PG_DSN"))
 	if dsn == "" {
@@ -55,15 +55,9 @@ func TestTaskSandboxRunInfoCarriesBlockRules(t *testing.T) {
 	if _, err := pg.Assets().CreateTaskInterceptRule(task.ID, "allow", "exact_ip", allowIPPattern, "", true); err != nil {
 		t.Fatalf("create task allow IP rule: %v", err)
 	}
-	global, err := pg.CreateAssetInterceptRule("exact_ip", blockIP, "", true)
-	if err != nil {
-		t.Fatalf("create global block rule: %v", err)
+	if _, err := pg.Assets().CreateTaskInterceptRule(task.ID, "block", "exact_ip", blockIP, "", true); err != nil {
+		t.Fatalf("create block rule: %v", err)
 	}
-	t.Cleanup(func() {
-		if err := pg.DeleteAssetInterceptRule(global.ID); err != nil {
-			t.Errorf("delete global block rule: %v", err)
-		}
-	})
 	for _, pattern := range []string{"192.0.2.27/24", "192.0.2.0/24"} {
 		if _, err := pg.Assets().CreateTaskInterceptRule(task.ID, "block", "cidr", pattern, "", true); err != nil {
 			t.Fatalf("create CIDR block rule: %v", err)

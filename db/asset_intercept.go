@@ -29,14 +29,6 @@ type AssetInterceptRule struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-const assetInterceptRuleCols = `id, enabled, kind, pattern, note, builtin, created_at, updated_at`
-
-func scanAssetInterceptRule(row interface{ Scan(...any) error }) (AssetInterceptRule, error) {
-	var r AssetInterceptRule
-	err := row.Scan(&r.ID, &r.Enabled, &r.Kind, &r.Pattern, &r.Note, &r.Builtin, &r.CreatedAt, &r.UpdatedAt)
-	return r, err
-}
-
 // ListAssetInterceptRules returns the global asset blocklist. The feature was
 // removed, so it always returns no rules and never touches the database: callers
 // that still combine "global ∪ task-level" rules now get only the task-level
@@ -48,27 +40,4 @@ func (d *DB) ListAssetInterceptRules() ([]AssetInterceptRule, error) {
 // ListAssetInterceptRulesContext is ListAssetInterceptRules under a context.
 func (d *DB) ListAssetInterceptRulesContext(_ context.Context) ([]AssetInterceptRule, error) {
 	return nil, nil
-}
-
-// CreateAssetInterceptRule inserts a row into the retired global table.
-//
-// Deprecated: no production code reads asset_intercept_rules, so an inserted
-// rule enforces nothing. This method survives only so out-of-scope tests that
-// still seed a global rule keep compiling; those tests must move to
-// task_intercept_rules, after which this goes away.
-func (d *DB) CreateAssetInterceptRule(kind, pattern, note string, enabled bool) (AssetInterceptRule, error) {
-	row := d.QueryRow(`
-INSERT INTO asset_intercept_rules(enabled, kind, pattern, note, builtin)
-VALUES ($1, $2, $3, $4, false)
-RETURNING `+assetInterceptRuleCols,
-		enabled, kind, pattern, note)
-	return scanAssetInterceptRule(row)
-}
-
-// DeleteAssetInterceptRule removes a row from the retired global table.
-//
-// Deprecated: companion of CreateAssetInterceptRule for test cleanup.
-func (d *DB) DeleteAssetInterceptRule(id int64) error {
-	_, err := d.Exec(`DELETE FROM asset_intercept_rules WHERE id=$1`, id)
-	return err
 }

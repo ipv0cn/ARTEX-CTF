@@ -52,7 +52,7 @@ func TestInsertAssetsSubdomainSideEffects(t *testing.T) {
 	defer d.Close()
 
 	ts := NewToolSet(nil, "")
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	defer d.Exec(`DELETE FROM assets WHERE domain IN ('ia-sub.sideeffect-test.com','sideeffect-test.com') OR ip='7.8.9.10'`)
 
 	out := callInsertAssets(t, ts, map[string]any{
@@ -121,7 +121,7 @@ func TestInsertAssetsMultiIPSubdomain(t *testing.T) {
 	defer d.Close()
 
 	ts := NewToolSet(nil, "")
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	defer d.Exec(`DELETE FROM assets WHERE domain IN ('multi.multiip-test.io','multiip-test.io') OR ip IN ('1.1.1.1','2.2.2.2')`)
 
 	out := callInsertAssets(t, ts, map[string]any{
@@ -169,7 +169,7 @@ func TestInsertAssetsHTTPServiceTechnologies(t *testing.T) {
 	defer d.Close()
 
 	ts := NewToolSet(nil, "")
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	defer d.Exec(`DELETE FROM assets WHERE url='https://tech-test.example.com' OR domain IN ('tech-test.example.com','example.com') OR ip='3.4.5.6'`)
 
 	out := callInsertAssets(t, ts, map[string]any{
@@ -252,7 +252,7 @@ func TestInsertAssetsOtherService(t *testing.T) {
 	defer d.Close()
 
 	ts := NewToolSet(nil, "")
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	defer d.Exec(`DELETE FROM assets WHERE
 		(type='service' AND ip='10.20.30.40') OR
 		(type='ip' AND ip='10.20.30.40') OR
@@ -313,7 +313,7 @@ func TestInsertAssetsMixedBatch(t *testing.T) {
 	defer d.Close()
 
 	ts := NewToolSet(nil, "")
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	defer d.Exec(`DELETE FROM assets WHERE
 		domain IN ('batch-sub.batch-test.org','batch-test.org') OR
 		ip='55.66.77.88' OR
@@ -371,7 +371,7 @@ func TestInsertAssetsDedup(t *testing.T) {
 	defer d.Close()
 
 	ts := NewToolSet(nil, "")
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	defer d.Exec(`DELETE FROM assets WHERE domain='dedup-ia.deduptest.net' OR domain='deduptest.net'`)
 
 	payload := map[string]any{
@@ -410,7 +410,7 @@ func TestInsertAssetsRejectsHostnameIPPerItem(t *testing.T) {
 	defer d.Close()
 
 	ts := NewToolSet(nil, "")
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetAssetStore(d.Assets())
 	defer d.Exec(`DELETE FROM assets WHERE ip IN ('198.51.100.23','cdn.badip-test.com') OR domain='badip-test.com'`)
 
 	out := callInsertAssets(t, ts, map[string]any{
@@ -474,7 +474,10 @@ func TestInsertAssetsRuleLoadFailure(t *testing.T) {
 func TestInsertAssetsRefusesWhenInterceptRulesUnavailable(t *testing.T) {
 	d := testDB(t)
 	ts := NewToolSet(nil, "")
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	// Task-level block rules are the interception rules now, so the worker's
+	// task id must reach the tool to make the rule load fail.
+	ts.SetTaskID(1)
+	ts.SetAssetStore(d.Assets())
 	d.Close()
 
 	raw, err := json.Marshal(map[string]any{
@@ -526,15 +529,19 @@ func TestInsertAssetsFuzzyIPRuleBlocksIPv6Spellings(t *testing.T) {
 	d := testDB(t)
 	defer d.Close()
 
-	rule, err := d.CreateAssetInterceptRule("fuzzy_ip", "2001:db8:5e::1", "ipv6 spelling test", true)
+	task, err := d.CreateTaskWithOptions("fuzzy ip rule", "goal", db.TaskCreateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer d.DeleteAssetInterceptRule(rule.ID)
+	defer d.DeleteTask(task.ID)
+	if _, err := d.Assets().CreateTaskInterceptRule(task.ID, "block", "fuzzy_ip", "2001:db8:5e::1", "ipv6 spelling test", true); err != nil {
+		t.Fatal(err)
+	}
 	defer d.Exec(`DELETE FROM assets WHERE ip ILIKE '2001:%db8:%5e:%' OR url ILIKE 'http://[2001:%db8:%5e:%'`)
 
 	ts := NewToolSet(nil, "")
-	ts.SetAssetStore(d.Assets(), d.Companies())
+	ts.SetTaskID(task.ID)
+	ts.SetAssetStore(d.Assets())
 	items := []any{
 		map[string]any{"type": "ip", "ip": "2001:db8:5e::1"},
 		map[string]any{"type": "ip", "ip": "2001:db8:5e:0:0:0:0:1"},
@@ -673,7 +680,7 @@ func TestInsertAssetsAndAddTaskScopeRejectPlaceholderDomainsPG(t *testing.T) {
 
 	tsx := NewToolSet(d.Exploration(scopedTask.ExplorationID), "worker")
 	tsx.SetTaskID(scopedTask.ID)
-	tsx.SetAssetStore(d.Assets(), d.Companies())
+	tsx.SetAssetStore(d.Assets())
 
 	out := callInsertAssets(t, tsx, map[string]any{"assets": []any{
 		map[string]any{"type": "subdomain", "domain": realSub},
@@ -754,7 +761,7 @@ func TestInsertAssetsAndAddTaskScopeRejectPlaceholderDomainsPG(t *testing.T) {
 	}
 	mixedTools := NewToolSet(d.Exploration(mixedTask.ExplorationID), "worker")
 	mixedTools.SetTaskID(mixedTask.ID)
-	mixedTools.SetAssetStore(d.Assets(), d.Companies())
+	mixedTools.SetAssetStore(d.Assets())
 	mixedScopeIn, _ := json.Marshal(map[string]any{"reason": "recon", "entries": []any{
 		map[string]any{"kind": "root_domain", "value": "app.example.com"},
 		map[string]any{"kind": "exact_host", "value": "app.example.com"},
@@ -803,7 +810,7 @@ func TestInsertAssetsAndAddTaskScopeRejectPlaceholderDomainsPG(t *testing.T) {
 	}
 	urlAllowTools := NewToolSet(d.Exploration(urlAllowTask.ExplorationID), "worker")
 	urlAllowTools.SetTaskID(urlAllowTask.ID)
-	urlAllowTools.SetAssetStore(d.Assets(), d.Companies())
+	urlAllowTools.SetAssetStore(d.Assets())
 	urlAllowOut := callInsertAssets(t, urlAllowTools, map[string]any{"assets": []any{
 		map[string]any{"type": "endpoint", "url": allowedURL, "method": "GET"},
 		map[string]any{"type": "endpoint", "url": allowedURL, "domain": otherPlaceholder, "method": "GET"},
@@ -834,7 +841,7 @@ func TestInsertAssetsAndAddTaskScopeRejectPlaceholderDomainsPG(t *testing.T) {
 	}
 	exTools := NewToolSet(d.Exploration(exTask.ExplorationID), "worker")
 	exTools.SetTaskID(exTask.ID)
-	exTools.SetAssetStore(d.Assets(), d.Companies())
+	exTools.SetAssetStore(d.Assets())
 	exOut := callInsertAssets(t, exTools, map[string]any{"assets": []any{
 		map[string]any{"type": "subdomain", "domain": placeholderSub},
 	}})

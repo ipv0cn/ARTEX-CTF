@@ -255,8 +255,8 @@ func TestSandboxIdentityHonorsNameOnlyApprovedPin(t *testing.T) {
 	}
 }
 
-// TestSandboxedWebFetchBlockRuleAppliesDespiteDomainOverride proves an
-// exact-IP asset block rule still catches a sandboxed dial once the sandbox
+// TestSandboxedWebFetchBlockRuleAppliesDespiteDomainOverride proves a
+// task-level exact-IP block rule still catches a sandboxed dial once the sandbox
 // identity fix has promoted its target to a domain kind: resolve() still
 // fills ct.ips from the preresolved address regardless of Kind, and
 // blockRule still matches a TargetDomain target's ips, so the rule is not
@@ -293,11 +293,9 @@ func TestSandboxedWebFetchBlockRuleAppliesDespiteDomainOverride(t *testing.T) {
 	scope := gatedScope(t, d, taskID)
 	pinTarget(t, d, scope, target+"/ok") // approved before the rule exists, so the pin itself is not blocked
 
-	rule, err := d.CreateAssetInterceptRule("exact_ip", srvAddr.String(), "block server ip", true)
-	if err != nil {
+	if _, err := d.Assets().CreateTaskInterceptRule(task.ID, "block", "exact_ip", srvAddr.String(), "block server ip", true); err != nil {
 		t.Fatalf("create block rule: %v", err)
 	}
-	t.Cleanup(func() { _ = d.DeleteAssetInterceptRule(rule.ID) })
 
 	ctx := intercept.WithTargetScope(t.Context(), scope)
 	ctx = WithSandboxRunInfo(ctx, SandboxRunInfo{

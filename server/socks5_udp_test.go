@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/binary"
-	"fmt"
 	"io"
 	"net"
 	"sync/atomic"
@@ -13,7 +12,16 @@ import (
 	"github.com/Autumn-27/artex/traffic"
 )
 
-func TestManagerSOCKS5UDPOptInAndAssetBlockRuleDropsDatagram(t *testing.T) {
+// TestManagerSOCKS5UDPOptInAndForwarding covers the opt-in SOCKS5 UDP
+// ASSOCIATE listener: both flags off means no listener, SOCKS5 on with UDP off
+// refuses UDP ASSOCIATE, and UDP on accepts an association and forwards a
+// datagram.
+//
+// The former denial case seeded a global asset intercept rule; global rules
+// were removed, and the unscoped SOCKS5 listener has no task context, so
+// task-level block rules cannot reach it (target-gate enforcement for SOCKS5 is
+// exercised with a task scope in the intercept package).
+func TestManagerSOCKS5UDPOptInAndForwarding(t *testing.T) {
 	// 1. Both flags off: NO SOCKS5 listener and UDP disabled.
 	t.Setenv(traffic.SOCKS5EnabledEnv, "")
 	t.Setenv(traffic.SOCKS5AddrEnv, "")
@@ -27,7 +35,7 @@ func TestManagerSOCKS5UDPOptInAndAssetBlockRuleDropsDatagram(t *testing.T) {
 		t.Fatalf("flags off: addr=%q udp=%v, want empty/false", mOff.traffic.SOCKS5Addr(), mOff.traffic.SOCKS5UDPEnabled())
 	}
 
-	// 2. SOCKS5 on with UDP flag off: UDP ASSOCIATE refused with 0x07.
+	// 2. SOCKS5 on with UDP flag off: UDP disabled.
 	t.Setenv(traffic.SOCKS5AddrEnv, "127.0.0.1:0")
 	t.Setenv(traffic.SOCKS5UDPEnabledEnv, "")
 	mTCPOnly, err := NewManager(t.TempDir(), "127.0.0.1:0")
@@ -39,8 +47,7 @@ func TestManagerSOCKS5UDPOptInAndAssetBlockRuleDropsDatagram(t *testing.T) {
 		t.Fatal("expected UDP disabled when ARTEX_SOCKS5_UDP_ENABLED is unset")
 	}
 
-	// 3. UDP flag on: listener accepts UDP ASSOCIATE and enforces global asset
-	// block rules per datagram destination (drop denied, forward allowed).
+	// 3. UDP flag on: listener accepts UDP ASSOCIATE and forwards datagrams.
 	t.Setenv(traffic.SOCKS5AddrEnv, "127.0.0.1:0")
 	t.Setenv(traffic.SOCKS5UDPEnabledEnv, "1")
 	mOn, err := NewManager(t.TempDir(), "127.0.0.1:0")
@@ -52,18 +59,6 @@ func TestManagerSOCKS5UDPOptInAndAssetBlockRuleDropsDatagram(t *testing.T) {
 	if socksAddr == "" || !mOn.traffic.SOCKS5UDPEnabled() {
 		t.Fatalf("expected SOCKS5+UDP enabled, got addr=%q udp=%v", socksAddr, mOn.traffic.SOCKS5UDPEnabled())
 	}
-
-	// Block 127.0.0.2 via global asset intercept rule; leave 127.0.0.1 allowed.
-	rule, err := mOn.pg.CreateAssetInterceptRule(
-		"exact_ip",
-		"127.0.0.2",
-		fmt.Sprintf("p41c-udp-block-%d", time.Now().UnixNano()),
-		true,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = mOn.pg.DeleteAssetInterceptRule(rule.ID) })
 
 	startEcho := func(bind string) (*net.UDPConn, *atomic.Int32) {
 		t.Helper()
@@ -91,9 +86,7 @@ func TestManagerSOCKS5UDPOptInAndAssetBlockRuleDropsDatagram(t *testing.T) {
 		return ln, &n
 	}
 
-	blockedLn, blockedCount := startEcho("127.0.0.2:0")
 	allowedLn, allowedCount := startEcho("127.0.0.1:0")
-	blockedAddr := blockedLn.LocalAddr().(*net.UDPAddr)
 	allowedAddr := allowedLn.LocalAddr().(*net.UDPAddr)
 
 	// Open SOCKS5 UDP ASSOCIATE control connection.
@@ -142,8 +135,7 @@ func TestManagerSOCKS5UDPOptInAndAssetBlockRuleDropsDatagram(t *testing.T) {
 		return p
 	}
 
-	// Send datagram to blocked 127.0.0.2 (must be dropped by asset rule), then to allowed 127.0.0.1.
-	_, _ = cliUDP.WriteToUDP(buildPkt(blockedAddr, "blocked-udp"), relayAddr)
+	// Send a datagram to 127.0.0.1 and expect it forwarded and answered.
 	_, _ = cliUDP.WriteToUDP(buildPkt(allowedAddr, "allowed-udp"), relayAddr)
 
 	_ = cliUDP.SetReadDeadline(time.Now().Add(2 * time.Second))
@@ -154,9 +146,6 @@ func TestManagerSOCKS5UDPOptInAndAssetBlockRuleDropsDatagram(t *testing.T) {
 	}
 	if got := string(buf[10:rn]); got != "OK:allowed-udp" {
 		t.Fatalf("reply = %q, want OK:allowed-udp", got)
-	}
-	if blockedCount.Load() != 0 {
-		t.Fatalf("blocked 127.0.0.2 received %d datagrams, want 0", blockedCount.Load())
 	}
 	if allowedCount.Load() != 1 {
 		t.Fatalf("allowed 127.0.0.1 received %d datagrams, want 1", allowedCount.Load())
@@ -170,9 +159,6 @@ func TestManagerSOCKS5UDPOptInAndAssetBlockRuleDropsDatagram(t *testing.T) {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
-	}
-	if nBlocked, err := mOn.traffic.CountRawUDPDatagrams("", "127.0.0.2"); err != nil || nBlocked != 0 {
-		t.Fatalf("blocked host recorded %d rows (err=%v), want 0", nBlocked, err)
 	}
 	if nAllowed, err := mOn.traffic.CountRawUDPDatagrams("", "127.0.0.1"); err != nil || nAllowed != 2 {
 		t.Fatalf("allowed host recorded %d rows (err=%v), want 2", nAllowed, err)
