@@ -5,10 +5,16 @@ import (
 	"time"
 )
 
-// AssetInterceptRule is one row of asset_intercept_rules — a global asset
-// blocklist entry. Unlike intercept_rules (which matches tool name / input),
-// these match the *target asset*: an exact/fuzzy domain·ip·url, or a CIDR range.
-// This layer only stores rules; the matching/enforcement logic lives elsewhere.
+// AssetInterceptRule is one asset-level rule row. The asset-interception
+// feature (the global asset_intercept_rules blocklist, its CRUD, its API and its
+// operator page) has been removed from this fork, and nothing reads
+// asset_intercept_rules any more — see ListAssetInterceptRulesContext.
+//
+// The type stays because it is the shared row shape of the layer underneath:
+// task-level rules (task_intercept_rules, action=block|allow), the target-gate
+// block rules, the asset gate in EvaluateAssetGate and the Turbo auto-approval
+// guard all match through it. Removing the type would remove the substrate of
+// task-level interception, which is deliberately kept.
 type AssetInterceptRule struct {
 	ID      int64  `json:"id"`
 	Enabled bool   `json:"enabled"`
@@ -17,7 +23,7 @@ type AssetInterceptRule struct {
 	Note    string `json:"note"`
 	Builtin bool   `json:"builtin"`
 	// Action is only used by task-level rules: 'block'=intercept, 'allow'=allow (whitelist).
-	// Global rules (asset_intercept_rules) do not have this column; it is always empty and treated as intercept.
+	// Global rules had no such column and were always treated as intercept.
 	Action    string    `json:"action,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -31,34 +37,25 @@ func scanAssetInterceptRule(row interface{ Scan(...any) error }) (AssetIntercept
 	return r, err
 }
 
-// ListAssetInterceptRules returns all rules, built-ins first then newest first.
+// ListAssetInterceptRules returns the global asset blocklist. The feature was
+// removed, so it always returns no rules and never touches the database: callers
+// that still combine "global ∪ task-level" rules now get only the task-level
+// ones. The table itself is left in place (no drop, no migration rewrite).
 func (d *DB) ListAssetInterceptRules() ([]AssetInterceptRule, error) {
-	return d.ListAssetInterceptRulesContext(context.Background())
+	return nil, nil
 }
 
-// ListAssetInterceptRulesContext is ListAssetInterceptRules honoring ctx
-// cancellation and deadlines.
-func (d *DB) ListAssetInterceptRulesContext(ctx context.Context) ([]AssetInterceptRule, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	rows, err := d.QueryContext(ctx, `SELECT `+assetInterceptRuleCols+` FROM asset_intercept_rules ORDER BY builtin DESC, id DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []AssetInterceptRule
-	for rows.Next() {
-		r, err := scanAssetInterceptRule(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
+// ListAssetInterceptRulesContext is ListAssetInterceptRules under a context.
+func (d *DB) ListAssetInterceptRulesContext(_ context.Context) ([]AssetInterceptRule, error) {
+	return nil, nil
 }
 
-// CreateAssetInterceptRule inserts a new user rule (builtin is always false here).
+// CreateAssetInterceptRule inserts a row into the retired global table.
+//
+// Deprecated: no production code reads asset_intercept_rules, so an inserted
+// rule enforces nothing. This method survives only so out-of-scope tests that
+// still seed a global rule keep compiling; those tests must move to
+// task_intercept_rules, after which this goes away.
 func (d *DB) CreateAssetInterceptRule(kind, pattern, note string, enabled bool) (AssetInterceptRule, error) {
 	row := d.QueryRow(`
 INSERT INTO asset_intercept_rules(enabled, kind, pattern, note, builtin)
@@ -68,25 +65,10 @@ RETURNING `+assetInterceptRuleCols,
 	return scanAssetInterceptRule(row)
 }
 
-// UpdateAssetInterceptRule replaces the editable fields of an existing rule.
-func (d *DB) UpdateAssetInterceptRule(id int64, kind, pattern, note string, enabled bool) (AssetInterceptRule, error) {
-	row := d.QueryRow(`
-UPDATE asset_intercept_rules
-   SET enabled=$2, kind=$3, pattern=$4, note=$5
-WHERE id=$1
-RETURNING `+assetInterceptRuleCols,
-		id, enabled, kind, pattern, note)
-	return scanAssetInterceptRule(row)
-}
-
-// DeleteAssetInterceptRule removes a rule (built-in rules are deletable too).
+// DeleteAssetInterceptRule removes a row from the retired global table.
+//
+// Deprecated: companion of CreateAssetInterceptRule for test cleanup.
 func (d *DB) DeleteAssetInterceptRule(id int64) error {
 	_, err := d.Exec(`DELETE FROM asset_intercept_rules WHERE id=$1`, id)
-	return err
-}
-
-// ToggleAssetInterceptRule flips the enabled state of a rule.
-func (d *DB) ToggleAssetInterceptRule(id int64, enabled bool) error {
-	_, err := d.Exec(`UPDATE asset_intercept_rules SET enabled=$2 WHERE id=$1`, id, enabled)
 	return err
 }

@@ -1586,13 +1586,6 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "POST /api/traffic/hooks/{id}/rollback", perm.Authenticated, s.tamperRollbackHook)
 	s.handle(mux, "POST /api/traffic/hooks/dry-run", perm.Authenticated, s.tamperDryRunHook)
 
-	// asset interception rule management (global blocklist: domains/IPs/URLs/CIDRs)
-	s.handle(mux, "GET /api/asset-intercept/rules", perm.Authenticated, s.assetInterceptListRules)
-	s.handle(mux, "POST /api/asset-intercept/rules", perm.Authenticated, s.assetInterceptCreateRule)
-	s.handle(mux, "PUT /api/asset-intercept/rules/{id}", perm.Authenticated, s.assetInterceptUpdateRule)
-	s.handle(mux, "DELETE /api/asset-intercept/rules/{id}", perm.Authenticated, s.assetInterceptDeleteRule)
-	s.handle(mux, "POST /api/asset-intercept/rules/{id}/toggle", perm.Authenticated, s.assetInterceptToggleRule)
-
 	s.handle(mux, "GET /api/intercept/pending", perm.Authenticated, s.interceptListPending)
 	s.handle(mux, "GET /api/intercept/pending/count", perm.Authenticated, s.interceptPendingCount)
 	s.handle(mux, "GET /api/intercept/pending/{id}", perm.Authenticated, s.interceptGetOne)

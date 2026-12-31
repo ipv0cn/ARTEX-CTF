@@ -1509,7 +1509,8 @@ export interface InterceptRule {
   updated_at: string;
 }
 
-// ---- Asset Intercept Rules (asset interception: global blocklist) ----
+// ---- Asset Intercept Rules (task-level block/allow rules; the global
+// asset-interception blocklist was removed, these types serve the task rules) ----
 export type AssetInterceptKind =
   | "exact_domain"
   | "exact_ip"
@@ -1553,11 +1554,11 @@ export type TaskCredential = TaskCredentialInput & {
 export interface AssetInterceptRule {
   id: number;
   enabled: boolean;
-  action?: AssetInterceptAction; // global rules omit this field (always intercept); task-level rules distinguish block/allow
+  action?: AssetInterceptAction; // task-level rules distinguish block/allow
   kind: AssetInterceptKind;
   pattern: string;
   note: string;
-  builtin: boolean;
+  builtin: boolean; // legacy shape: always false now that global rules are gone
   created_at: string;
   updated_at: string;
 }

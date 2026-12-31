@@ -2,7 +2,6 @@ package server
 
 import (
 	"fmt"
-	"net/http"
 	"net/netip"
 	"strings"
 
@@ -10,116 +9,13 @@ import (
 	"github.com/Autumn-27/artex/sandbox"
 )
 
-// --- asset intercept rule CRUD ---
-//
-// Global asset blocklist: exact/fuzzy domain·ip·url + CIDR. This layer only
-// persists rules; the actual match/enforcement logic lives elsewhere.
-
-func (s *Server) assetInterceptListRules(w http.ResponseWriter, r *http.Request) {
-	pg := s.pg(w)
-	if pg == nil {
-		return
-	}
-	rules, err := pg.ListAssetInterceptRules()
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
-	if rules == nil {
-		rules = []db.AssetInterceptRule{}
-	}
-	writeJSON(w, 200, map[string]any{"rules": rules})
-}
-
-func (s *Server) assetInterceptCreateRule(w http.ResponseWriter, r *http.Request) {
-	pg := s.pg(w)
-	if pg == nil {
-		return
-	}
-	var req assetInterceptRuleReq
-	if err := decode(w, r, &req); err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	if err := validateAssetInterceptRuleReq(&req); err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	rule, err := pg.CreateAssetInterceptRule(req.Kind, req.Pattern, req.Note, req.Enabled)
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
-	writeJSON(w, 200, rule)
-}
-
-func (s *Server) assetInterceptUpdateRule(w http.ResponseWriter, r *http.Request) {
-	pg := s.pg(w)
-	if pg == nil {
-		return
-	}
-	id, ok := pathInt(r, "id")
-	if !ok {
-		writeErr(w, 400, "bad rule id")
-		return
-	}
-	var req assetInterceptRuleReq
-	if err := decode(w, r, &req); err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	if err := validateAssetInterceptRuleReq(&req); err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	rule, err := pg.UpdateAssetInterceptRule(id, req.Kind, req.Pattern, req.Note, req.Enabled)
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
-	writeJSON(w, 200, rule)
-}
-
-func (s *Server) assetInterceptDeleteRule(w http.ResponseWriter, r *http.Request) {
-	pg := s.pg(w)
-	if pg == nil {
-		return
-	}
-	id, ok := pathInt(r, "id")
-	if !ok {
-		writeErr(w, 400, "bad rule id")
-		return
-	}
-	if err := pg.DeleteAssetInterceptRule(id); err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
-	writeJSON(w, 200, map[string]any{"deleted": id})
-}
-
-func (s *Server) assetInterceptToggleRule(w http.ResponseWriter, r *http.Request) {
-	pg := s.pg(w)
-	if pg == nil {
-		return
-	}
-	id, ok := pathInt(r, "id")
-	if !ok {
-		writeErr(w, 400, "bad rule id")
-		return
-	}
-	var req struct {
-		Enabled bool `json:"enabled"`
-	}
-	if err := decode(w, r, &req); err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	if err := pg.ToggleAssetInterceptRule(id, req.Enabled); err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
-	writeJSON(w, 200, map[string]any{"ok": true, "enabled": req.Enabled})
-}
+// The global asset-interception feature (its handlers, the `/api/asset-intercept/*`
+// routes and the operator page) was removed from this fork. What remains here is
+// the shared block-rule validation that the **task-level** rules still use:
+// server/task_intercept.go writes task rules through these helpers, and
+// server/sandbox.go re-checks rules read back from the database before they are
+// handed to the egress policy. Deleting this file would delete task-level
+// interception, which is deliberately kept.
 
 // --- helpers ---
 

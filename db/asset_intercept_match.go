@@ -530,30 +530,30 @@ func (h AssetInterceptHit) Describe() string {
 
 // ListAssetInterceptRules is a pass-through of the *DB method of the same name,
 // so callers that only hold an AssetStore (e.g. agent tools) can also read rules.
+// The global asset-interception layer was removed, so it always returns no rules;
+// callers that append task-level rules to the result now get exactly those.
 func (s *AssetStore) ListAssetInterceptRules() ([]AssetInterceptRule, error) {
 	return s.db.ListAssetInterceptRules()
 }
 
 // CheckAssetsIntercept loads assets by id, runs the "intercept first, then allow"
-// gate on each, and returns all rejected assets. Interception rules = global ∪
-// task-level block; allow rules = task-level allow (this task only).
+// gate on each, and returns all rejected assets. Interception rules are the
+// task-level block rules (the global blocklist was removed); allow rules are the
+// task-level allow list (this task only).
 // Returns fast when there are no ids. Uses the global GetByIDs (not filtered by
 // task scope) so interception is never weakened by scope.
 func (s *AssetStore) CheckAssetsIntercept(taskID int64, ids []int64) ([]AssetInterceptHit, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	blockRules, err := s.db.ListAssetInterceptRules()
-	if err != nil {
-		return nil, err
-	}
+	var blockRules []AssetInterceptRule
 	var allowRules []AssetInterceptRule
 	if taskID > 0 {
 		tb, ta, err := s.TaskInterceptRulesSplit(taskID)
 		if err != nil {
 			return nil, err
 		}
-		blockRules = append(blockRules, tb...)
+		blockRules = tb
 		allowRules = ta
 	}
 	// No interception rules and no enabled allow rules → nothing to decide, allow all.

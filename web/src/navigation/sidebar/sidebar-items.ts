@@ -1,6 +1,5 @@
 import {
   Activity,
-  Ban,
   Bot,
   Brain,
   Bug,
@@ -103,7 +102,6 @@ export const sidebarItems: NavGroup[] = [
     label: "Guardrails",
     items: [
       { id: "intercept", title: "Interception Rules", url: "/system/intercept", icon: ShieldAlert },
-      { id: "asset-intercept", title: "Asset Interception", url: "/system/intercept/assets", icon: Ban },
       { id: "approvals", title: "Approval Records", url: "/system/intercept/approvals", icon: ClipboardList },
     ],
   },
