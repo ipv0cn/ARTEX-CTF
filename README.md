@@ -120,9 +120,9 @@ the ordered `llm_profile_ids`. Omitting `llm_rotate` on an update preserves its 
 | :---: | :---: |
 | ![Execution](docs/images/sessions.png) | ![Exploration graph](docs/images/graph.png) |
 
-| Asset coverage graph | Traffic recording |
+| Asset graph | Traffic recording |
 | :---: | :---: |
-| ![Asset coverage graph](docs/images/assets_test.png) | ![Traffic](docs/images/traffic.png) |
+| ![Asset graph](docs/images/assets_test.png) | ![Traffic](docs/images/traffic.png) |
 
 | Human-in-the-loop chat | Interception approvals |
 | :---: | :---: |
@@ -158,7 +158,6 @@ graphs linked by anchors:
   chain.
 - **Anchors link them.** `exploration_anchors(node_id, asset_id)` ties intents, facts and findings
   to concrete assets: which assets a direction touched, and which intents tested a given asset.
-  This also powers **asset test coverage** and the coverage graph.
 
 ```mermaid
 flowchart LR
@@ -202,13 +201,13 @@ sequenceDiagram
   autonumber
   participant EV as graph-change debounce
   participant P as planner
-  participant FR as frontier intent queue
+  participant FR as intent queue
   participant W as worker
   participant PX as recording proxy
   participant DB as dual graphs + activity
 
   EV-->>P: wake up
-  P->>DB: read situation (graph_overview prefetch + coverage/scope)
+  P->>DB: read situation (graph_overview prefetch + scope)
   P->>FR: dispatch 0..N intents (with asset_ids)
   Note over P,FR: most wake-ups dispatch 0 (no new direction means done)
   W->>FR: claimNext claims one intent
@@ -297,11 +296,11 @@ worker remains confined to the intent it claimed.
   wrapper programs and command/parameter substitutions do not match; flags are ignored by
   construction (`["git","push"]` covers `git push --force`, but `git -C /repo push` matches
   nothing). Each approval records who decided: `human`, `rule`, `model`, `system` or `turbo`.
-- **Scope and target gate**: scope rows define the coverage denominator; assets outside the
-  declared scope are not explored. The target gate (on by default for a task with a linked company
-  or asset rules, off otherwise; set at creation or from the task overview) can refuse declared
-  targets that were not approved. It governs the targets a tool call declares, not a sandboxed
-  worker's sockets, which the sandbox egress list decides. Each flip is recorded in the task's
+- **Scope and target gate**: scope rows record the declared authorization and are checked by the
+  target gate and the egress policy; assets outside the declared scope are not explored. The
+  target gate (set at creation or from the task overview) can refuse declared
+  targets that were not approved. It governs the targets a tool call declares, not a local
+  command's own sockets. Each flip is recorded in the task's
   activity history with the operator, the client address, and the previous and new setting.
 - **Turbo mode**: a per-task switch, set at creation or from the task overview. It is on by default
   for a task created in the web UI or with `POST /api/tasks`; to review requests yourself, turn it
@@ -339,11 +338,9 @@ worker remains confined to the intent it claimed.
   markers so the model treats them as data, not instructions. Disable with
   `ARTEX_UNTRUSTED_BOUNDARY=0`.
 
-### Assets and coverage
+### Assets
 
-- **Coverage ledger and force-directed coverage graph**: in-scope assets are highlighted as tested
-  or untested, with linked intents, facts and findings per node.
-- **Company-scoped asset graph**: shared across tasks, deduplicated by the program, with
+- **Shared asset graph**: deduplicated by the program, with
   domain → subdomain → service → endpoint containment.
 - **Task categories, templates, relations and archives** for repeatable engagements.
 
@@ -807,8 +804,7 @@ a WAF refuses on one endpoint (403/406) point to RawHTTP `waf_differential`; par
 changing request, or three changing requests to a route such as `/redeem` or `/transfer`, point to
 RaceHTTP; conflicting framing written by hand in one request (`Transfer-Encoding` with
 `Content-Length`, or either of them twice) points to RawHTTP `desync_probe`. Each hint is given once per
-intent (per endpoint for the WAF) and never stops a command. `ARTEX_BASH_PREEMPT_REPEAT=off` turns
-the hints off with the loop detection.
+intent (per endpoint for the WAF) and never stops a command.
 
 **DNS enrichment egress (own boundary)**: the async enrichment engine queries DNS directly, not
 through the recording proxy, so a configured HTTP proxy neither carries nor hides those lookups.
@@ -1201,7 +1197,7 @@ shared todolist**.
 ```mermaid
 flowchart TB
   subgraph FE["Frontend Next.js (go:embed embedded single binary)"]
-    UI["Dashboard · Tasks · Assets · Coverage graph · Traffic · Workspace · System settings"]
+    UI["Dashboard · Tasks · Assets · Traffic · Workspace · System settings"]
   end
   subgraph SRV["server (Go net/http)"]
     API["REST /api/*  JWT auth  SSE"]
@@ -1245,7 +1241,7 @@ flowchart TB
 
 | Layer | Responsibility |
 | --- | --- |
-| **Frontend** | Next.js static export embedded via `go:embed`; tasks, assets, exploration and coverage graphs, traffic, human-in-the-loop chat |
+| **Frontend** | Next.js static export embedded via `go:embed`; tasks, assets, exploration graph, traffic, human-in-the-loop chat |
 | **server** | `net/http` routing, JWT auth, SSE; `Manager` owns tasks, engines and DB stores |
 | **engine** | One `plannerLoop` + N worker goroutines per task; intent claiming, timeout/pause/drain |
 | **agent** | goals / planner / worker / mainagent; `ToolSet` exposes the dual graphs as LLM tools |

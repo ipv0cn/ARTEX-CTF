@@ -32,8 +32,9 @@ not recommended; general default-policy support requires runtime deny handling
 (#821). This PR only covers tasks whose policy already has no such rules.
 
 On the skipped path there is no per-destination target pin or target-decision
-row. Approved task scope is the network authorization, enforced by the
-mandatory proxy; out-of-scope connections are denied. Proxy egress events and
+row. Approved task scope is the network authorization, enforced by the target
+gate and the panel's egress policy (the per-task container proxy was removed in
+`389c82d6`); out-of-scope connections are denied. Proxy egress events and
 tool history are not a replacement for target-gate decision auditing. Runtime
 approval and equivalent decision auditing remain follow-up work, not guarantees
 of this PR.

@@ -3,8 +3,8 @@
 A worker that finds a compiled program in the evidence of an audit calls
 `ingest_binary_surface` once and gets a structured description of it: format,
 build, protections, imports by category, unusual sections, embedded addresses and
-secret previews. ARTEX keeps a fact about it, registers the in-scope addresses as
-assets and, in a coverage task, opens a few frontier cells.
+secret previews. ARTEX keeps a fact about it and registers the in-scope addresses as
+assets.
 
 The server reads the file (Go package `binaryintel`). Nothing is run, unpacked,
 disassembled or changed, no request is made, and no other service is needed. For
@@ -48,8 +48,8 @@ the document `artex.binary_surface.v1`:
 The text stays below 24,000 bytes. To fit, all lists shrink together;
 `shown_in_part` names each shortened list with its full length.
 
-Next to `surface` stand the counters: `already_ingested`, `frontier_*`,
-`endpoints_in_scope`, `hosts_external`, `assets_written`, `facts_written`,
+Next to `surface` stand the counters: `already_ingested`, `endpoints_in_scope`,
+`hosts_external`, `assets_written`, `facts_written`,
 `facts_existing`, and `asset_errors` or `fact_errors` when something was not stored.
 
 ### States of a check
@@ -83,28 +83,16 @@ into one `third_party_intel` fact with at most 50 names.
 **Assets.** An http(s) URL on a host of the declared scope becomes an `endpoint` asset
 with the method `UNKNOWN`. A declared host without a usable URL (another scheme, a
 bare address, a URL that was cut) becomes a host asset. Both go through
-`insert_assets`, so its checks apply; in a coverage task it opens the usual cells for
-them, with or without a target.
+`insert_assets`, so its checks apply.
 
-**Frontier cells.** Only in a coverage task and only with a target, at most four:
-
-| Vector | Risk area | Opened when |
-|---|---|---|
-| `static:native` | `native_code` | a weak protection, or an unbounded copy function such as `strcpy` is imported |
-| `static:hardening` | `insecure_config` | a weak protection, weakening entitlements included |
-| `static:secrets` | `hardcoded_secret` | a secret was found |
-| `static:crypto` | `weak_crypto` | functions such as `MD5` or `DES_*` are imported |
-
-The surface is `android:<package>` for an app: the cells are the ones
-`ingest_android_surface` opens, so two libraries of one app share them. For a host it
-is the base URL with the file name as last segment; that names the file and is not a
-page to request. An open cell holds the coverage task open, whatever the coverage
-profile is, until a worker records an outcome that cites a proven fact naming this
-surface. Without a cell, `frontier_skipped` gives the reason.
+The former frontier cells (opened only in a coverage task) and the `frontier_*`
+counters were removed with the coverage suite in `fd4da760`; the asset graph and the
+facts now carry the result. An identical `actor`/`vector` is accepted for
+compatibility.
 
 **Second call.** The same content with the same target and actor returns the surface
 again with `already_ingested: true` and writes nothing, under any file name. A run
-that hit the time limit, a full frontier or an asset error is repeated in full.
+that hit the time limit or an asset error is repeated in full.
 
 ## Limits
 

@@ -36,8 +36,8 @@ still enforces:
   filter and allowlist checks used for ADB endpoint handling;
 - `EgressLogger` for JSONL egress audit entries.
 
-They are imported by the target gate, egress-deny and intercept code, `db`, `enrich`, coverage
-frontier and the panel-side dialers.
+They are imported by the target gate, egress-deny and intercept code, `db`, `enrich` and
+the panel-side dialers.
 
 ## Egress policy for panel-executed tools
 
@@ -65,7 +65,7 @@ the approved address (no rebinding window) and logged.
   closed (a `502`, never a direct fallback).
 - **No scope drift (`approved_by_operator`)**: only operator-approved `task_scope` rows and
   operator `task_intercept_rules` grant egress in this policy. Agent-added (`add_task_scope`),
-  auto-added (`insert_assets`) and expanded rows are coverage-only. Tasks with no approved scope
+  auto-added (`insert_assets`) and expanded rows are record-only. Tasks with no approved scope
   deny target egress by default (`task_scope_egress` stays fail-closed).
 - **No silent widening**: a port-restricted row (`port > 0`) covers only that exact port and never
   a whole host; agent additions and Turbo promotions for another port or the whole host stay
@@ -73,10 +73,9 @@ the approved address (no rebinding window) and logged.
 - **Target gate**: operator scope grants in `TaskEgressGrants` carry `Port`; a port-restricted
   grant covers only tool calls targeting that exact port. Calls on another port or without a
   matching port still stop at the target gate.
-- **Coverage & asset accounting**: when the declared scope for a host or IP contains only
-  port-restricted rows, endpoints on other ports of that host are out of in-scope coverage
-  (`TaskCoverage`, `BuildCoverageGraph`, `ListUntestedAssets`); a portless row (`port=0`) covers
-  all ports as before.
+- **Coverage accounting**: the former coverage ledger/frontier (`TaskCoverage`,
+  `BuildCoverageGraph`, `ListUntestedAssets`) was removed in `fd4da760`; a portless row
+  (`port=0`) still covers all ports of that host for the gate and egress policy.
 
 ### Port-level task scope
 
@@ -100,10 +99,10 @@ kinds (`icp`, `keyword`, `app`) are rejected.
 
 | Write path | Sets `approved_by_operator` | Notes |
 |---|---|---|
-| `POST /api/tasks/{id}/scope` (`AddOperatorScope`) | `true` | Operator API/UI; promotes an unapproved coverage row if present |
+| `POST /api/tasks/{id}/scope` (`AddOperatorScope`) | `true` | Operator API/UI; promotes an unapproved row if present |
 | `POST /api/tasks/{id}/retarget` (`db.RetargetTask`) | `true` | Operator retarget to a newly provisioned host |
-| `add_task_scope` (`AddAgentScope`) | `false` | Agent coverage-only |
-| `insert_assets`, worker intent target assets (`AddAutoScopeWithReason`) | `false`; `true` in a Turbo task only when `shouldTurboPromote` allows the row (inside the operator-approved scope, no block rule matches, not a hard-denied prefix) | Auto-added (`source='auto'`), coverage-only unless Turbo promotes an entry already covered by operator-approved scope |
+| `add_task_scope` (`AddAgentScope`) | `false` | Agent record-only |
+| `insert_assets`, worker intent target assets (`AddAutoScopeWithReason`) | `false`; `true` in a Turbo task only when `shouldTurboPromote` allows the row (inside the operator-approved scope, no block rule matches, not a hard-denied prefix) | Auto-added (`source='auto'`), record-only unless Turbo promotes an entry already covered by operator-approved scope |
 | Archive restore (`restoreTaskScopes`) | preserved (`false` if absent) | Post-0023 archives keep `approved_by_operator`; legacy pre-0023 archives default to `false` (fail-closed) |
 
 ## Target-gate approval vs. task egress
@@ -131,7 +130,7 @@ scope read: `scope_error`). The task Overview tab renders this in its `Task egre
 
 - `0023_task_scope_operator_approval.sql` adds `task_scope.approved_by_operator` (default `FALSE`)
   and backfills `TRUE` for existing `source='manual'` rows.
-- Agent- and auto-added scopes stay `approved_by_operator = FALSE` (coverage-only) and must be
+- Agent- and auto-added scopes stay `approved_by_operator = FALSE` (record-only) and must be
   re-approved once via the Task Scope UI (`POST /api/tasks/{id}/scope`) to grant egress.
 
 ## Removed surfaces

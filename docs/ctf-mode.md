@@ -3,8 +3,9 @@
 `"task_mode": "ctf"` is for a target you own in an isolated lab: a CTF box, a training
 application, a benchmark container. It works towards the goals like the default `goal`
 mode, without the pacing rules that protect a production target and that cost time on a
-target nobody else uses. It is opt-in per task and fixed when the task is created. `goal`
-and `coverage` tasks behave as before.
+target nobody else uses. It is opt-in per task and fixed when the task is created.
+`task_mode` accepts `goal` (the default) and `ctf` only; the former `coverage` mode and
+its frontier/coverage gates were removed in `fd4da760`.
 
 Select it as **CTF / lab** in the task form, or create the task through the API:
 
@@ -23,19 +24,14 @@ Defaults, each of which the request can still set:
 | Field | `goal` | `ctf` |
 | --- | --- | --- |
 | `plan_quiet_mode` | `true` | `false`: the planner looks at every finished worker |
-| `coverage_enabled` | `true` | `false` |
 | `skip_goal_decomposition` | `false` | `true`: the goal, as typed, is the single goal and no model call precedes the first round |
 
 Off for the task:
 
 - the lease that lets one intent at a time change a host (`ARTEX_STATEFUL_GUARD`);
-- the stop of a Bash command that repeats one request (`ARTEX_BASH_PREEMPT_REPEAT`) and the
-  not-found storm (`ARTEX_NOT_FOUND_STORM`);
-- the stagnation warnings;
+- the not-found storm (`ARTEX_NOT_FOUND_STORM`);
 - `gate_constant` facts, which close a hypothesis after several identical answers, and the
   strict variant of that rule, also when `ARTEX_GATE_CONSTANT_STRICT` is set;
-- the pause of a task whose host seems to ban ARTEX;
-- the check for routes nobody tested before the task may finish;
 - the planner's reminder about facts that no finding reports;
 - the automatic run of the `reporter` agent, on every trigger. You can still ask it for a
   report in the chat.
@@ -43,6 +39,10 @@ Off for the task:
 Without the reporter nobody binds traffic to a finding afterwards. A worker therefore gives
 `traffic_refs` itself in `report_finding`, or the planner proves the goal with an observed
 fact tied to a recorded tool result. What counts as proof is the same as in the other modes.
+
+`ctf` mode no longer changes anything else: the coverage/frontier completeness gate,
+stagnation warnings, the host-ban pause, the Bash hot-loop preemption and the hypothesis
+tournament were removed with the rest of the pacing/research code (`fd4da760`).
 
 ## Let the seed intent work alone first
 
@@ -69,9 +69,8 @@ its approvals, intercept rules, the egress and private-address policy, authentic
 masking of secrets and the login guard. (The per-task container sandbox was removed in
 `389c82d6`; agent commands run in the `artex` container under the restricted executor uid.)
 
-Three other rules stay as well: the slow-down on a host that answers with rate limits
-(`ARTEX_TARGET_BACKOFF`), the pause of a task whose target is down, and the token, turn and
-time limits.
+Two other rules stay as well: the slow-down on a host that answers with rate limits
+(`ARTEX_TARGET_BACKOFF`), and the token, turn and time limits.
 
 ## Where these branches live
 
@@ -80,20 +79,10 @@ places; the list below is the audit map for the rules above (as of this revision
 
 | Rule | Code |
 |---|---|
-| Defaults: no quiet mode, no coverage, skip goal decomposition | `db/tasks.go:323`, `db/tasks.go:351` (`coverageEnabled`/`quietMode`), `server/server.go:2646` (`skipGoals`) |
-| Stateful guard lease off | `server/engine.go:2964` (`if e == nil \|\| t.ctf() \|\| !intercept.StatefulGuardEnabled()`) |
-| Repeating-Bash preempt and not-found storm off | `server/manager.go:807` (`m.traffic.SetRelaxedTasks(m.ctfTask)`) → `traffic/traffic.go:483`, `traffic/traffic.go:1322`, `traffic/recon.go:466` |
-| Stagnation warnings and ban pause off | `server/stagnation.go:273`, `:280`, `:301` (`NoBan: relaxed`) |
-| `gate_constant` and its strict variant off | `agent/ctf_mode.go:31` (`setCTFMode` → `SetGateConstantStrict(false)`), `:42-50` (`ctfGateHooks`); entered at `agent/worker.go:796`, `agent/planner.go:835`, `agent/tournament.go:84` |
-| Route-coverage check off | `agent/frontier_gate.go:816` (`ctfModeFrom(ctx)`) |
-| Planner's "facts without a finding" reminder off | `agent/ctf_mode.go:53` (`plannerLookup`) |
-| Automatic reporter run off | `server/conversations.go:690`; no-reporter finding note in `agent/ctf_mode.go` and `agent/tools.go:2912`, `:3232` |
-| `WithCTFMode` context injection | `server/engine.go:1533-1534`, `:2401-2402` |
-
-## Several workers on one stuck objective
-
-`ctf` mode does not turn on the hypothesis tournament. On a lab with free worker slots,
-`"hypothesis_branches": 3` on `POST /api/tasks` lets three workers follow a stuck objective from
-different angles. The first one that proves it stops the others. A finding decides only with traffic
-bound to it, and nobody binds it afterwards in this mode, so it counts when the worker gave
-`traffic_refs`. See [OPS.md](OPS.md).
+| Defaults: no quiet mode, skip goal decomposition | `db/tasks.go` (`quietMode`), `server/server.go` (`skipGoals`) |
+| Stateful guard lease off | `server/engine.go` (`t.ctf()`) |
+| Not-found storm off | `server/manager.go` (`m.traffic.SetRelaxedTasks(m.ctfTask)`) → `traffic/recon.go` |
+| `gate_constant` and its strict variant off | `agent/ctf_mode.go` (`setCTFMode`, `ctfGateHooks`); entered from the worker/planner hooks |
+| Planner's "facts without a finding" reminder off | `agent/ctf_mode.go` (`plannerLookup`) |
+| Automatic reporter run off | `server/conversations.go`; no-reporter finding note in `agent/ctf_mode.go` and `agent/tools.go` |
+| `WithCTFMode` context injection | `server/engine.go` |

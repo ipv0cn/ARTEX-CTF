@@ -1,6 +1,6 @@
 # ARTEX MCP Stdio Server (`artex-mcp-server`)
 
-`cmd/artex-mcp-server` exposes a running ARTEX instance over the Model Context Protocol (MCP) JSON-RPC 2.0 stdio transport so external MCP clients and IDEs can inspect tasks, coverage, findings, egress posture, and reports, or start tasks and finding retests via ARTEX's authenticated HTTP API.
+`cmd/artex-mcp-server` exposes a running ARTEX instance over the Model Context Protocol (MCP) JSON-RPC 2.0 stdio transport so external MCP clients and IDEs can inspect tasks, findings, egress posture, and reports, or start tasks and finding retests via ARTEX's authenticated HTTP API.
 
 ## Build
 
@@ -24,8 +24,8 @@ go build -trimpath -o artex-mcp-server ./cmd/artex-mcp-server
 
 ## Available Tools
 
-- Read-only: `artex_health`, `artex_list_tasks`, `artex_get_task`, `artex_list_findings`, `artex_get_task_coverage`, `artex_get_task_frontier`, `artex_get_task_egress`, `artex_get_task_report`, `artex_list_finding_retests`, `artex_list_active_retests`
-- Operator actions: `artex_create_task` (supports optional `turbo` (default `false`), `task_mode` and `coverage_profile`), `artex_start_finding_retest`, `artex_set_finding_status`
+- Read-only: `artex_health`, `artex_list_tasks`, `artex_get_task`, `artex_list_findings`, `artex_get_task_egress`, `artex_get_task_report`, `artex_list_finding_retests`, `artex_list_active_retests`
+- Operator actions: `artex_create_task` (supports optional `turbo`, default `false`), `artex_start_finding_retest`, `artex_set_finding_status`
 
 ### Finding Retests (`artex_list_finding_retests`, `artex_list_active_retests`)
 

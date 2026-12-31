@@ -17,6 +17,12 @@
 - `dd9235af`：P2 完成——删除 `docs/i18n/` 与 `web/src/i18n/` 词典机制，
   官方支持收敛为 Docker Compose。
 - P1（决策见下节）：删除 `wordlists/`，改为两个镜像构建期从 SecLists 获取。
+- P3 收尾（2026-12-31，详见 `docs/SLIMMING-PLAN.md` §0.5）：`fd4da760` 删除剩余研究/实验件
+  与 A 类残留（覆盖率/前沿套件与 4 条 coverage 路由、影响 oracle 降级、dreamer/noa/puct/
+  toolrag/tournament/triage/RSI lessons/task outcome、噪声/节流档、bot/残留文件；已废 env
+  清理；`task_mode` 仅 `goal`/`ctf`；旧表/旧迁移保留停写）。前置：sandbox 运行时删除
+  `389c82d6`、compose 收敛 `3c63789e`/`3eefc317`、全局资产拦截与企业清除
+  `696443bd`/`d98825fa`/`92b55699`/`4269ef01`。
 
 ## 待执行清单（所有者说"开始"后成套实施）
 

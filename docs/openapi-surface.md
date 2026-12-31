@@ -29,11 +29,9 @@ other servers is refused until `target_url` says where the API is.
 
 ## What is written
 
-- In a coverage task every documented operation gets the cells that
-  `ingest_source_surface` gives a route: the same risk areas, methods and limits.
-  Path and query parameters count as parameters. An operation that asks for a
-  credential counts as protected. When the description declares no security
-  scheme at all, this is left open.
+- The former coverage cells (risk areas opened per documented operation) were
+  removed with the coverage suite in `fd4da760`; the operations and hosts are
+  recorded as assets/facts instead.
 - One fact with the counts, the hash of the description, the hosts elsewhere, 20
   operations and 5 hints. Operations without authentication come first, then
   those that write.

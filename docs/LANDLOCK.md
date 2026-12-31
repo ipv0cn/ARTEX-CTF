@@ -30,7 +30,7 @@ a `task_path_scope` row and reviewed:
 - every other outcome (`ask`, `deny`, judge disabled or unavailable) stays **pending** for an
   operator, and the tool result says so and points at
   `GET /api/tasks/{id}/path-scope` (the operator approves with `POST`, deletes with `DELETE`),
-- agent-requested rows are coverage/record only until an operator approves them
+- agent-requested rows are record-only until an operator approves them
   (`approved_by_operator`); an approved row's `effective` rights are reported back in the tool
   result.
 

@@ -12,7 +12,7 @@ ARTEX keeps two linked graphs, both in PostgreSQL (`db/schema.sql`):
 | Graph | Answers | Main tables | Code |
 | --- | --- | --- | --- |
 | **Asset graph** | *What exists?* | `assets`, `task_scope` (the `companies`/`company_scope` tables and `company_id` columns remain in the schema but are no longer written; `d98825fa`) | `db/assets.go`, `db/task_assets.go` |
-| **Exploration graph** | *What was tried, with what result and why?* | `explorations`, `exploration_nodes`, `activity`, `intent_*`, `coverage_*` | `db/exploration.go`, `db/coverage_ledger.go`, `db/finding_assets.go` |
+| **Exploration graph** | *What was tried, with what result and why?* | `explorations`, `exploration_nodes`, `activity`, `intent_*` (the `coverage_*` tables remain in the schema but are no longer written; `fd4da760`) | `db/exploration.go`, `db/finding_assets.go` |
 
 Anchors tie a finding to the assets that justify it (`db/finding_assets.go`). Traffic
 snapshots are archived separately and referenced from findings
@@ -114,12 +114,11 @@ Repeat the prebuild and validity check before restarting.
 | `intercept` | Approval gate | Judge, argv grammar, target gate, pins, risk scoring (a `PreToolUse` hook) |
 | `guard` | Hook wiring | Binds `intercept` decisions into Norma's hook registry; `NewTargetOnly` for planner/mainagent |
 | `egress` | Noise governor | Per-host token bucket, jitter, concurrency caps, 429/503 backoff; default profile is strict passthrough |
-| `llmpool` / `llmrec` | Provider pool / recorder | Rotation, health, usage + raw wire capture |
+| `llmpool` / `llmrec` | Provider pool / usage metering | Rotation, health, per-profile/model usage (`llm_usage`; raw recording removed in `bd84c51b`) |
 | `mcphttp` | MCP client | HTTP/SSE transport for configured MCP servers |
 | `report` | Deliverables | Markdown, CSV and JSON rendering of findings |
 | `sidequestion` | Operator Q&A | Asks a human mid-run and suspends intent until answered |
 | `archivestore` | S3-compatible cold archive client | Optional backend for task archives; the default `local` archive path does not call it |
-| `cvss` | CVSS v3.1 scoring | Base vector parsing and scoring used by findings/reporting |
 | `telemetry` | Tracing | Opt-in OTLP/HTTP trace export (`OTEL_*`, off by default) |
 | `internal` | Shared helpers | `dataenvelope`, `homoglyph`, `managementnet`, `proxyguard`, `testnet` |
 | `skills/` | Skill definitions | One `SKILL.md` per subdirectory, loaded from `SkillDir()` |
