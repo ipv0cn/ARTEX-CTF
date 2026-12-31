@@ -143,19 +143,15 @@ scoring contract.
 ### Funnel telemetry (`telemetry.py`)
 
 `collect_task_telemetry` queries ARTEX's GET REST endpoints best-effort
-(`/api/tasks/{id}`, `/api/tasks/{id}/outcome`, `/api/tasks/{id}/coverage`,
-`/api/tasks/{id}/coverage/frontier`, `/api/tasks/{id}/coverage-graph`,
-`/api/tasks/{id}/egress`, `/api/exploration/intents`,
+(`/api/tasks/{id}`, `/api/tasks/{id}/egress`, `/api/exploration/findings`,
+`/api/exploration/intents`, `/api/exploration/graph` (fallback),
 `/api/exploration/nodes?kind=fact`, `/api/exploration/tokens`,
 `/api/tokens/by-model`, `/api/commands/stats`) and degrades gracefully on
-404/503 or missing/malformed fields (note: `/api/tasks/{id}/coverage/frontier`
-is only queried when `/api/tasks/{id}/coverage` does not already embed a
-frontier payload, and on coverage-mode tasks that GET endpoint may refresh
-unmaterialized frontier cells server-side):
+404/503 or missing/malformed fields:
 
 - **Task timing & status**: terminal `status`, `duration_seconds`, `created_at`, `finished_at`.
 - **Discovery / Surface**: observed assets/endpoints/hosts counts, total facts, and key fact kind breakdown (`gate_constant`, `waf_block`, `egress_denied`, `source_surface`, `openapi_surface`, `binary_surface`) plus egress denial counts.
-- **Coverage Frontier**: seeded vs tested vs untested vs stalled cells and coverage ratio with explicit denominator.
+- **Coverage**: the coverage suite endpoints were removed; the section is kept with explicit unavailable values rather than zeroes.
 - **Hypothesis / Execution**: total intents, completed vs dead-end/failed vs paused/stopped intents, dead-end rate with denominator, and tool-call totals/errors.
 - **Verification / Proof**: total, valid vs invalid, confirmed vs unverified vs rejected findings, findings with bound traffic, and findings with proof basis.
 - **Cost & Efficiency**: input, output, cached/cache-read, and total tokens, estimated USD cost (when exposed), `tokens_per_confirmed_finding`, and `seconds_per_confirmed_finding`.

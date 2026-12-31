@@ -1,6 +1,6 @@
 ---
 name: greybox-source
-description: "Deterministic grey-box web source surface extraction and coverage frontier seeding: inventory HTTP routes, auth hints, and bounded secret-redacted static sinks (sqli, rce, ssrf, path_traversal, deserialization, ssti, open_redirect, xss, hardcoded_secret) from an authorized target repository without executing application code, then seed ARTEX coverage frontier cells via ingest_source_surface."
+description: "Deterministic grey-box web source surface extraction: inventory HTTP routes, auth hints, and bounded secret-redacted static sinks (sqli, rce, ssrf, path_traversal, deserialization, ssti, open_redirect, xss, hardcoded_secret) from an authorized target repository without executing application code, then ingest the surface via ingest_source_surface."
 ---
 
 # greybox-source: offline web source surface extraction
@@ -37,27 +37,19 @@ jq '{repo_name, languages, stats, routes_count: (.routes | length), sinks_count:
      `ingest_source_surface` never adds `task_scope` rows or expands scope.
    - Records one framed `source_surface` fact summarizing discovered routes,
      unprotected routes, and bounded redacted `file:line` sinks.
-   - In coverage mode, seeds `coverage_frontier` cells mapped to canonical ARTEX
-     risk areas (`injection`, `ssrf`, `authn_authz`, `idor_bola`,
-     `business_logic`, `misconfig`, `secrets_leakage`) with `source:<kind>`
-     vectors for static sinks and route-level cells for endpoints, while
-     preserving all existing completed verdicts.
    - Re-ingesting the same `(target_host, base_url, surface_hash, actor)`
      short-circuits with `already_ingested: true` once its fact is recorded and
-     no pending frontier seeding remains. In coverage mode, if frontier
-     candidates remain unseeded (for example after an earlier non-coverage run
-     or a capped run that omitted candidates without recording `frontier_hash`),
-     calling the tool again will attempt to seed the remaining cells rather than
-     short-circuiting.
+     its endpoints are synchronized.
 
-3. Use the recorded `source_surface` fact and seeded frontier cells to focus
-   code review and live verification:
+3. Use the recorded `source_surface` fact to focus code review and live
+   verification:
    - Inspect auth-unprotected routes (`auth_hint != "protected"`) and routes
      with object parameters (`idor_bola`, `authn_authz`).
    - Open only the specific `file:line` locations flagged in `sinks` to confirm
      data flow from untrusted input to sink before testing the live target.
-   - Record outcomes with `record_coverage` reusing the exact seeded `surface`,
-     `risk_area`, `vector`, and `actor` verbatim.
+   - Register in-scope endpoints seen during testing with `insert_assets`, record
+     observations with `record_fact` (cite the tool output or exchange id), and
+     report confirmed vulnerabilities with `report_finding` and their PoC.
 
 ## Questions about the code
 

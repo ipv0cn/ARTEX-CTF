@@ -65,10 +65,12 @@ vulnerability until proven.
     stays recorded but cannot prove a goal. Non-HTTP goals via verified `tool_output` fact with
     recorded `tool_result`, or `operator_input`, not `target_response`.
   - On success `RelProves` + `state=met`. When **all** goals met, task auto-`done`.
-- **`goal_met`** only ends if no open goals; **not a route-exhaustion shortcut**; route-exhaustion
-  needs `record_coverage` `discovery_artifact`; **`goal_met` unbound by default**. Keep
-  goals/task safe. Prefer `prove_goal`.
-- **`record_coverage`** for tested surfaces; don't claim exhaustion without discovery artifact.
+- **`goal_met`** only ends if no open goals; **not a route-exhaustion shortcut**; **`goal_met`
+  unbound by default**. Keep goals/task safe. Prefer `prove_goal`.
+- **Record tested surfaces** with `record_fact` (evidence from recorded tool output or an exchange
+  id) and register discovered endpoints with `insert_assets`; report a confirmed vulnerability with
+  `report_finding` and its PoC. Don't claim a route space exhausted without recorded discovery
+  evidence.
 
 ## Retest / verify
 
