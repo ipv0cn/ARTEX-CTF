@@ -16,9 +16,9 @@ test("traffic list and HAR export preserve the same task filter alongside other 
   });
 
   const taskId = "9223372036854775807";
-  await api.traffic(2, 25, "history.example", "GET", "note", { taskId, status: "2xx", company: 3 });
+  await api.traffic(2, 25, "history.example", "GET", "note", { taskId, status: "2xx" });
   await assert.rejects(
-    api.trafficExportHAR({ taskId, host: "history.example", method: "GET", q: "note", status: "2xx", company: 3 }),
+    api.trafficExportHAR({ taskId, host: "history.example", method: "GET", q: "note", status: "2xx" }),
     (err) => err === stopped,
   );
   assert.equal(requested[0].pathname, "/api/traffic");
@@ -29,7 +29,6 @@ test("traffic list and HAR export preserve the same task filter alongside other 
     assert.equal(url.searchParams.get("method"), "GET");
     assert.equal(url.searchParams.get("q"), "note");
     assert.equal(url.searchParams.get("status"), "2xx");
-    assert.equal(url.searchParams.get("company"), "3");
   }
   assert.equal(requested[0].searchParams.get("page"), "2");
   assert.equal(requested[0].searchParams.get("size"), "25");

@@ -40,10 +40,6 @@ test("approved rows are excluded", () => {
 test("only kinds that can open egress map to an approval target", () => {
   const cases = [
     [
-      { kind: "company", company_id: 42 },
-      { kind: "company", value: "42" },
-    ],
-    [
       { kind: "root_domain", domain: "example.com" },
       { kind: "root_domain", value: "example.com" },
     ],
@@ -65,12 +61,6 @@ test("only kinds that can open egress map to an approval target", () => {
   for (const [overrides, expected] of cases) {
     assert.deepEqual(scopeApprovalTarget(row(overrides)), expected);
   }
-});
-
-test("a company row without a positive id is skipped", () => {
-  assert.equal(scopeApprovalTarget(row({ kind: "company" })), null);
-  assert.equal(scopeApprovalTarget(row({ kind: "company", company_id: 0 })), null);
-  assert.deepEqual(pendingScopeApprovals([row({ kind: "company" })], "7"), []);
 });
 
 test("rows with an empty value are skipped", () => {
@@ -155,17 +145,15 @@ test("expanded has no effect on the approval list", () => {
 test("label prefers the kind's own field", () => {
   const labels = pendingScopeApprovals(
     [
-      row({ id: 1, kind: "company", company_id: 9, company_name: "Acme", value: "acme manual" }),
       row({ id: 2, kind: "subdomain", domain: "api.example.com", value: "ignored" }),
       row({ id: 3, kind: "ip", net: "203.0.113.7" }),
       row({ id: 4, kind: "cidr", net: "10.0.0.0/8" }),
-      row({ id: 5, kind: "company", company_id: 10, company_name: "Globex" }),
     ],
     "7",
   );
   assert.deepEqual(
     labels.map((p) => p.label),
-    ["acme manual", "api.example.com", "203.0.113.7", "10.0.0.0/8", "Globex"],
+    ["api.example.com", "203.0.113.7", "10.0.0.0/8"],
   );
 });
 
@@ -209,13 +197,9 @@ test("the issue repro hides hosts covered by an approved IPv4 CIDR", () => {
   );
 });
 
-test("a company's approved egress CIDR hides covered agent IPs", () => {
+test("an approved egress CIDR grant hides covered agent IPs", () => {
   const pending = pendingScopeApprovals(
-    [
-      row({ id: 1, kind: "company", company_id: 9, approved_by_operator: true }),
-      row({ id: 2, kind: "ip", net: "198.51.100.7/32" }),
-      row({ id: 3, kind: "ip", net: "198.51.101.7/32" }),
-    ],
+    [row({ id: 2, kind: "ip", net: "198.51.100.7/32" }), row({ id: 3, kind: "ip", net: "198.51.101.7/32" })],
     "7",
     [{ kind: "cidr", value: "198.51.100.0/24" }],
   );
@@ -797,11 +781,9 @@ test("port-scoped value parsing and formatting cover host:port, ip:port, [ipv6]:
     formatScopeRowLabel(row({ kind: "subdomain", domain: "api.example.com", port: 8443 })),
     "api.example.com:8443",
   );
-  // Company rows remain port-free even if a stale/unexpected port field appears.
-  assert.equal(formatScopeRowLabel(row({ kind: "company", company_id: 9, company_name: "Acme", port: 8443 })), "Acme");
 });
 
-test("scopeAddTarget canonicalizes port-scoped targets and keeps company rows port-free", () => {
+test("scopeAddTarget canonicalizes port-scoped targets", () => {
   assert.deepEqual(scopeAddTarget("root_domain", "example.com:8443"), {
     kind: "root_domain",
     value: "example.com",
@@ -837,11 +819,6 @@ test("scopeAddTarget canonicalizes port-scoped targets and keeps company rows po
     value: "2001:db8::1",
     port: 8443,
   });
-  assert.deepEqual(scopeAddTarget("company", "42", [], "7", 8443), {
-    kind: "company",
-    value: "42",
-  });
-
   // Reuse an approved cidr twin ONLY when the port also matches.
   const approvedCidrPort8080 = row({
     id: 1,

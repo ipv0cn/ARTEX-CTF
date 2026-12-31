@@ -100,7 +100,7 @@ export function ScopeApprovalBanner({ taskId }: { taskId: string }) {
         (result) => {
           if (seq !== requestSeq.current) return;
           setRows(Array.isArray(result.scope) ? result.scope : []);
-          // Approving a company row freezes its egress server-side; refresh the
+          // Approving a scope row freezes its egress server-side; refresh the
           // grants too so the IPs it now covers stop being listed as pending.
           setEgress(Array.isArray(result.egress) ? result.egress : []);
         },

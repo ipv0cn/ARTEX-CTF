@@ -26,7 +26,6 @@ import { formatTokens } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
 import type { Activity } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { useActiveCompany } from "@/stores/company/company-store";
 
 import { dashboardPageReducer, initialDashboardPageState } from "./_state/dashboard-page.reducer";
 import { dailyTokensNew, dailyTokensOld, firstTokenDay } from "./_state/token-chart";
@@ -114,9 +113,6 @@ function SectionTitle({
 // ── page ─────────────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
-  // The sidebar's company switcher narrows the finding-derived panels to that
-  // company (server-side `company` filter). Undefined means all companies.
-  const company = useActiveCompany();
   const [state, dispatch] = React.useReducer(dashboardPageReducer, initialDashboardPageState);
   const { tasks, live, system, tokenView } = state;
   const { findings, stats, settings, pending, activity, convTokens } = live;
@@ -163,7 +159,7 @@ export default function DashboardPage() {
       loading = true;
       try {
         const [findings, stats, settings, pending, activity, tokens, conversationTokens] = await Promise.all([
-          api.findings(undefined, company),
+          api.findings(),
           api.stats(),
           api.settings(),
           api.interceptPending(),
@@ -196,7 +192,7 @@ export default function DashboardPage() {
       alive = false;
       stopPolling();
     };
-  }, [company]);
+  }, []);
 
   // slow poll: traffic, assets, system-static (every 15s)
   React.useEffect(() => {

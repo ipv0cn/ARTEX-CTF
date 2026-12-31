@@ -19,7 +19,7 @@ export const queryKeys = {
   findingRetests: (id: string) => ["findingRetests", id] as const,
   findingsPageAll: () => ["findingsPage"] as const,
   findingsPage: (q: Partial<FindingQuery>) => ["findingsPage", q] as const,
-  findingStats: (company?: string) => ["findingStats", company] as const,
+  findingStats: () => ["findingStats"] as const,
   findingTrafficDetail: (id: string, bindingId: string | null, contextTask?: string) =>
     ["findingTrafficDetail", id, bindingId, contextTask] as const,
   findingTraffic: (id: string, contextTask?: string) => ["findingTraffic", id, contextTask] as const,
@@ -43,7 +43,6 @@ export const queryKeys = {
       until?: string;
       sort?: string;
       order?: string;
-      company?: number | null;
     },
   ) => ["traffic", page, size, q] as const,
   trafficHosts: () => ["trafficHosts"] as const,
@@ -59,7 +58,6 @@ export const queryKeys = {
   interceptGetToolConfig: () => ["interceptGetToolConfig"] as const,
   interceptGetJudgeConfig: () => ["interceptGetJudgeConfig"] as const,
   interceptJudgeUsage: (days: number) => ["interceptJudgeUsage", days] as const,
-  assetInterceptRules: () => ["assetInterceptRules"] as const,
   llmPool: () => ["llmPool"] as const,
   llmRetryPolicy: () => ["llmRetryPolicy"] as const,
   previewLLMPolicy: (input: string) => ["previewLLMPolicy", input] as const,

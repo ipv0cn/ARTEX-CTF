@@ -6,27 +6,28 @@ import { invalidateBulkDeleteQueries } from "./bulk-delete-invalidation.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-test("bulk delete removes the originating company's inactive stats after switching companies", async () => {
+test("bulk delete invalidates the finding lists, stats and deleted finding details", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const companyAKey = queryKeys.findingStats("company-a");
-  const companyBKey = queryKeys.findingStats("company-b");
-  client.setQueryData(companyAKey, { total: 2 });
-  client.setQueryData(companyBKey, { total: 7 });
+  const statsKey = queryKeys.findingStats();
+  const pageKey = queryKeys.findingsPage({ page: 1, pageSize: 20 });
+  const findKey = queryKeys.getFinding("1");
+  client.setQueryData(statsKey, { total: 2 });
+  client.setQueryData(pageKey, { items: [], total: 2 });
+  client.setQueryData(findKey, { id: "1" });
 
-  await invalidateBulkDeleteQueries(client, { ids: ["1"], companyId: "company-a" }, "company-b");
+  await invalidateBulkDeleteQueries(client, { ids: ["1"] });
 
-  assert.equal(client.getQueryState(companyAKey), undefined);
-  assert.equal(client.getQueryData(companyAKey), undefined);
-  assert.equal(client.getQueryState(companyBKey)?.isInvalidated, false);
-  assert.deepEqual(client.getQueryData(companyBKey), { total: 7 });
+  assert.equal(client.getQueryState(statsKey)?.isInvalidated, true);
+  assert.equal(client.getQueryState(pageKey)?.isInvalidated, true);
+  assert.equal(client.getQueryState(findKey)?.isInvalidated, true);
 });
 
-test("bulk delete keeps and refreshes stats when the originating company remains active", async () => {
+test("bulk delete refreshes stats before the invalidation settles", async () => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
-  const companyAKey = queryKeys.findingStats("company-a");
-  client.setQueryData(companyAKey, { total: 2 });
+  const statsKey = queryKeys.findingStats();
+  client.setQueryData(statsKey, { total: 2 });
 
   let resolveStats;
   const refreshedStats = new Promise((resolve) => {
@@ -38,7 +39,7 @@ test("bulk delete keeps and refreshes stats when the originating company remains
   });
   let calls = 0;
   const observer = new QueryObserver(client, {
-    queryKey: companyAKey,
+    queryKey: statsKey,
     queryFn: async () => {
       calls++;
       markStarted();
@@ -47,15 +48,15 @@ test("bulk delete keeps and refreshes stats when the originating company remains
   });
   const unsubscribe = observer.subscribe(() => undefined);
 
-  const invalidation = invalidateBulkDeleteQueries(client, { ids: ["1"], companyId: "company-a" }, "company-a");
+  const invalidation = invalidateBulkDeleteQueries(client, { ids: ["1"] });
   await refreshStarted;
-  assert.deepEqual(client.getQueryData(companyAKey), { total: 2 });
-  assert.equal(client.getQueryState(companyAKey)?.isInvalidated, true);
+  assert.deepEqual(client.getQueryData(statsKey), { total: 2 });
+  assert.equal(client.getQueryState(statsKey)?.isInvalidated, true);
   assert.equal(calls, 1);
 
   resolveStats({ total: 1 });
   await invalidation;
 
-  assert.deepEqual(client.getQueryData(companyAKey), { total: 1 });
+  assert.deepEqual(client.getQueryData(statsKey), { total: 1 });
   unsubscribe();
 });

@@ -108,8 +108,6 @@ export type FindingsPageState = {
   /** False until saved list preferences have been read from localStorage. */
   preferencesHydrated: boolean;
   filters: FindingsFilters;
-  /** The active company the views were last reset for; undefined = all companies. */
-  company: string | undefined;
   /** The flat (and asset) view's pager; one-based pages. */
   pagination: Pagination;
   asset: AssetViewState;
@@ -135,7 +133,6 @@ export type FindingsPageAction =
   | { type: "preferencesRestored"; view?: FindingView; filters: Partial<FindingListPreferences> }
   | { type: "filterChanged"; patch: Partial<FindingsFilters> }
   | { type: "searchDebounced" }
-  | { type: "companyChanged"; company: string | undefined }
   | { type: "assetScopeSelected"; scope: string | null }
   | { type: "groupToggled"; key: string; open: boolean }
   | { type: "groupPageChanged"; key: string; page: number; pageSize: number }
@@ -155,7 +152,6 @@ export function createInitialFindingsPageState(): FindingsPageState {
   return {
     view: "flat",
     preferencesHydrated: false,
-    company: undefined,
     filters: {
       severity: "all",
       status: "all",
@@ -233,13 +229,6 @@ export function findingsPageReducer(state: FindingsPageState, action: FindingsPa
       return withFilters(state, action.patch);
     case "searchDebounced":
       return withFilters(state, { query: state.filters.search.trim() });
-    case "companyChanged":
-      if (action.company === state.company) return state;
-      return resetViews({
-        ...state,
-        company: action.company,
-        selection: selectionReducer(state.selection, { type: "selection/cleared" }),
-      });
     case "assetScopeSelected":
       // A different asset node is a different result set: back to page one in the same update.
       if (action.scope === state.asset.scope) return state;

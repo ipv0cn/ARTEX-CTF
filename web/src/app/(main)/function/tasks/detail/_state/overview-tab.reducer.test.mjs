@@ -65,8 +65,8 @@ test("scope form tracks optional port, clears it for non-port kinds, and resets 
   ]);
   assert.deepEqual(withPort.scope.form, { kind: "subdomain", value: "api.example.com", port: "8443" });
 
-  const switchedToCompany = reduce([{ type: "scopeFormChanged", patch: { kind: "company" } }], withPort);
-  assert.equal(switchedToCompany.scope.form.port, "");
+  const switchedToICP = reduce([{ type: "scopeFormChanged", patch: { kind: "icp" } }], withPort);
+  assert.equal(switchedToICP.scope.form.port, "");
 
   const added = reduce([{ type: "scopeAdded" }], withPort);
   assert.deepEqual(added.scope.form, { kind: "subdomain", value: "", port: "" });

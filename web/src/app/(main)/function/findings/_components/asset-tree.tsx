@@ -3,7 +3,6 @@
 import * as React from "react";
 
 import {
-  BuildingIcon,
   ChevronRightIcon,
   CircleDashedIcon,
   GlobeIcon,
@@ -23,7 +22,6 @@ import { cn } from "@/lib/utils";
 
 // Icons reuse the assets page's type mapping, so the same asset kind looks the same in both places.
 const KIND_ICON: Record<FindingAssetKind, LucideIcon> = {
-  company: BuildingIcon,
   root_domain: GlobeIcon,
   subdomain: GlobeIcon,
   ip: NetworkIcon,
@@ -34,7 +32,6 @@ const KIND_ICON: Record<FindingAssetKind, LucideIcon> = {
 };
 
 const KIND_LABEL: Record<FindingAssetKind, string> = {
-  company: "Company",
   root_domain: "Root domain",
   subdomain: "Subdomain",
   ip: "IP",

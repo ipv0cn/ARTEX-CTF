@@ -31,14 +31,12 @@ import type {
   Asset,
   AssetInterceptRule,
   AssetInterceptRuleInput,
+  AssetScopeRule,
   Audit,
   BatchCategoryItem,
   BatchControlItem,
   ChatAttachment,
   CommandRecord,
-  Company,
-  CompanyScopeMutation,
-  CompanyScopeRule,
   Conversation,
   ConvTokenSummary,
   CoverageAssetRefs,
@@ -250,7 +248,6 @@ function findingFilterParams(q: Omit<FindingQuery, "page" | "pageSize">): URLSea
   if (q.query?.trim()) p.set("q", q.query.trim());
   if (q.sort) p.set("sort", q.sort);
   if (q.assetScope) p.set("asset_scope", q.assetScope);
-  if (q.company) p.set("company", q.company);
   return p;
 }
 
@@ -351,13 +348,11 @@ export const api = {
 
   // ---- tasks ----
   // A long goal is an excerpt here (goal_truncated); task() has the full text.
-  tasks: (companyId: number | null = null) =>
-    get<{ tasks: Task[]; active: string }>(`/tasks?goal=excerpt${companyId ? `&company=${companyId}` : ""}`).then(
-      (r) => ({
-        tasks: arr(r.tasks),
-        active: r.active ?? "",
-      }),
-    ),
+  tasks: () =>
+    get<{ tasks: Task[]; active: string }>("/tasks?goal=excerpt").then((r) => ({
+      tasks: arr(r.tasks),
+      active: r.active ?? "",
+    })),
   // IDs of the tasks whose full goal contains the query, ignoring case.
   searchTaskGoals: (query: string, signal?: AbortSignal) =>
     http<{ ids: string[] | null }>(`/tasks/search?q=${encodeURIComponent(query)}`, { signal }).then((r) => arr(r.ids)),
@@ -370,7 +365,6 @@ export const api = {
     llmProfileIds?: number[];
     llmRotate?: boolean;
     sourceTaskIds?: string[];
-    companyIds?: number[];
     timeoutSeconds?: number;
     seedFirstIntent?: boolean;
     planHeartbeatSeconds?: number;
@@ -393,7 +387,6 @@ export const api = {
       llm_profile_ids: input.llmProfileIds ?? [],
       llm_rotate: input.llmRotate ?? false,
       source_task_ids: input.sourceTaskIds ?? [],
-      company_ids: input.companyIds ?? [],
       timeout_seconds: input.timeoutSeconds ?? 0,
       seed_first_intent: input.seedFirstIntent ?? false,
       plan_heartbeat_seconds: input.planHeartbeatSeconds ?? 0, // 0 = the backend normalizes to the default 600 (10min)
@@ -556,7 +549,7 @@ export const api = {
       completeness?: { complete: boolean; state: string; caveat: string };
       frontier?: CoverageFrontierReport;
     }>(`/tasks/${id}/coverage`),
-  // Asset coverage graph: every in-scope asset + root-domain/company nodes used for connection, with tested/in_scope.
+  // Asset coverage graph: every in-scope asset + root-domain nodes used for connection, with tested/in_scope.
   taskCoverageGraph: (id: string) => get<CoverageGraphData>(`/tasks/${id}/coverage-graph`),
   // Active-SLAM coverage frontier (coverage mode): state counts + top uncovered cells.
   taskCoverageFrontier: (id: string, limit = 50) =>
@@ -617,7 +610,7 @@ export const api = {
   taskScope: (id: string) => get<{ scope: TaskScopeRow[]; egress: TaskEgressGrant[] }>(`/tasks/${id}/scope`),
   // Enforced sandbox egress allowlist + recent proxy decisions of this task (degraded reads stay 200).
   taskEgress: (id: string) => get<TaskEgressView>(`/tasks/${id}/egress`),
-  // Manually add one test scope row (kind=company/root_domain/subdomain/exact_host/ip/cidr/icp/keyword; optional port 1..65535).
+  // Manually add one test scope row (kind=root_domain/subdomain/exact_host/ip/cidr/icp/keyword; optional port 1..65535).
   addTaskScope: (id: string, kind: string, value: string, reason?: string, port?: number) =>
     post<TaskScopeRow>(`/tasks/${id}/scope`, {
       kind,
@@ -703,13 +696,13 @@ export const api = {
 
   // ---- assets ----
   // Server-side paginated: pass limit/offset, get back the page + full match total.
-  assets: (type = "", limit = 50, offset = 0, companyId: number | null = null) =>
+  assets: (type = "", limit = 50, offset = 0) =>
+    get<{ count: number; total: number; assets: Asset[] }>(`/assets?type=${type}&limit=${limit}&offset=${offset}`).then(
+      (r) => ({ assets: r?.assets ?? [], total: r?.total ?? r?.count ?? 0 }),
+    ),
+  searchAssets: (dsl: string, type = "", limit = 50, offset = 0) =>
     get<{ count: number; total: number; assets: Asset[] }>(
-      `/assets?type=${type}&limit=${limit}&offset=${offset}${companyId ? `&company_id=${companyId}` : ""}`,
-    ).then((r) => ({ assets: r?.assets ?? [], total: r?.total ?? r?.count ?? 0 })),
-  searchAssets: (dsl: string, type = "", limit = 50, offset = 0, companyId: number | null = null) =>
-    get<{ count: number; total: number; assets: Asset[] }>(
-      `/assets?dsl=${encodeURIComponent(dsl)}${type ? `&type=${encodeURIComponent(type)}` : ""}&limit=${limit}&offset=${offset}${companyId ? `&company_id=${companyId}` : ""}`,
+      `/assets?dsl=${encodeURIComponent(dsl)}${type ? `&type=${encodeURIComponent(type)}` : ""}&limit=${limit}&offset=${offset}`,
     ).then((r) => ({ assets: r?.assets ?? [], total: r?.total ?? r?.count ?? 0 })),
   assetCounts: (taskId = "") =>
     get<Record<string, number>>(`/assets/counts${taskId ? `?task_id=${encodeURIComponent(taskId)}` : ""}`),
@@ -731,45 +724,17 @@ export const api = {
       asset_ids: assetIds,
       source_summary: sourceSummary,
     }),
-  registerTaskAssetScopes: (taskId: string, scope: CompanyScopeRule[]) =>
+  registerTaskAssetScopes: (taskId: string, scope: AssetScopeRule[]) =>
     post<TaskAssetScopeMutation>(`/tasks/${taskId}/assets`, { scope }),
   detachTaskAsset: (taskId: string, assetId: number) => del<{ detached: number }>(`/tasks/${taskId}/assets/${assetId}`),
   taskIntentAssets: (taskId: string) =>
     get<{ assets: IntentAsset[] }>(`/tasks/${taskId}/intent-assets`).then((r) => arr(r.assets)),
 
-  // ---- companies (company + asset scope; the single source of ownership) ----
-  companies: () => get<Company[]>("/companies").then(arr),
-  createCompany: (name: string, scope: CompanyScopeRule[]) =>
-    post<{ id: number; created: boolean; scope_added?: number; scope_invalid?: number; scope_errors?: string[] }>(
-      "/companies",
-      {
-        name,
-        scope,
-      },
-    ),
-  addCompanyScope: (id: number, scope: CompanyScopeRule[], reason = "") =>
-    post<CompanyScopeMutation>(`/companies/${id}/scope`, {
-      scope,
-      reason,
-    }),
-  updateCompanyScope: (id: number, scope: CompanyScopeRule[], reason = "") =>
-    post<CompanyScopeMutation>(`/companies/${id}/scope`, {
-      scope,
-      reason,
-      reset: true,
-    }),
-  deleteCompany: (id: number, deleteAssets = false) =>
-    http<{ deleted: number; assets_deleted: number }>(`/companies/${id}`, {
-      method: "DELETE",
-      body: JSON.stringify({ delete_assets: deleteAssets }),
-    }),
-
   // ---- exploration (per task) ----
   frontier: (task?: string) => get<TaskNode[]>(`/exploration/frontier${tq(task)}`).then(arr),
-  findings: (task?: string, company?: string) => {
+  findings: (task?: string) => {
     const p = new URLSearchParams();
     if (task) p.set("task", task);
-    if (company) p.set("company", company);
     const qs = p.toString();
     return get<Finding[]>(`/exploration/findings${qs ? `?${qs}` : ""}`).then(arr);
   },
@@ -789,8 +754,7 @@ export const api = {
   // findings and their ancestors, nodes carrying subtree aggregate counts. Not paginated — the tree is a navigation structure, fetched in one go.
   findingAssetTree: (q: Omit<FindingQuery, "page" | "pageSize">) =>
     get<FindingAssetTree>(`/exploration/findings/asset-tree?${findingFilterParams(q).toString()}`),
-  findingStats: (company?: string) =>
-    get<FindingStats>(`/exploration/findings/stats${company ? `?company=${encodeURIComponent(company)}` : ""}`),
+  findingStats: () => get<FindingStats>("/exploration/findings/stats"),
   // exportFindings triggers the findings page export and downloads the file. scope=selected
   // sends ids (a finding_id list); scope=filtered sends the current filters (the FindingQuery filter fields); scope=all ignores filters.
   exportFindings: async (opts: {
@@ -1070,7 +1034,6 @@ export const api = {
       until?: string;
       sort?: string;
       order?: string;
-      company?: number | null;
       signal?: AbortSignal;
     } = {},
   ) =>
@@ -1089,8 +1052,7 @@ export const api = {
         (opts.since ? `&since=${encodeURIComponent(opts.since)}` : "") +
         (opts.until ? `&until=${encodeURIComponent(opts.until)}` : "") +
         (opts.sort ? `&sort=${encodeURIComponent(opts.sort)}` : "") +
-        (opts.order ? `&order=${encodeURIComponent(opts.order)}` : "") +
-        (opts.company ? `&company=${opts.company}` : ""),
+        (opts.order ? `&order=${encodeURIComponent(opts.order)}` : ""),
       { signal: opts.signal },
     ),
   trafficExchange: (id: string) => get<TrafficDetail>(`/traffic/exchange?id=${encodeURIComponent(id)}`),
@@ -1141,7 +1103,6 @@ export const api = {
       /** Inclusive RFC 3339 capture bounds. */
       since?: string;
       until?: string;
-      company?: number | null;
     } = {},
   ): Promise<TrafficHARExportMeta> => {
     const qs = new URLSearchParams();
@@ -1157,7 +1118,6 @@ export const api = {
     if (opts.respMax) qs.set("resp_max", opts.respMax);
     if (opts.since) qs.set("since", opts.since);
     if (opts.until) qs.set("until", opts.until);
-    if (opts.company) qs.set("company", String(opts.company));
     const suffix = qs.toString();
     const r = await apiFetch(`/traffic/export/har${suffix ? `?${suffix}` : ""}`);
     if (!r.ok) {

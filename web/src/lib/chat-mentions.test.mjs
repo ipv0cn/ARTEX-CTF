@@ -10,7 +10,7 @@ test("mention trigger supports kind aliases and cursor placement without hijacki
 });
 
 test("categories, kind aliases, IP and keyword search", () => {
-  assert.equal(mentionSearch("").categories.length, 9);
+  assert.equal(mentionSearch("").categories.length, 8);
   assert.equal(mentionSearch("f").categories[0].kind, "finding");
   assert.equal(mentionSearch("finding").kind, "finding");
   assert.equal(mentionSearch("finding SQL injection").query, "SQL injection");
@@ -37,8 +37,8 @@ test("mention labels keep whole surrogate pairs at the 100-unit cutoff", () => {
     [`${prefix}b🌿more`, `${prefix}b`],
     [`${prefix}bc🌿more`, `${prefix}bc`],
   ]) {
-    const token = mentionToken({ kind: "company", id: 42, label });
-    assert.equal(token, `@[company#42 ${expected}]`);
-    assert.equal(selectedMentions(token)[0].label, `company #42 · ${expected}`);
+    const token = mentionToken({ kind: "service", id: 42, label });
+    assert.equal(token, `@[service#42 ${expected}]`);
+    assert.equal(selectedMentions(token)[0].label, `service #42 · ${expected}`);
   }
 });

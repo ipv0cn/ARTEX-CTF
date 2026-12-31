@@ -58,7 +58,6 @@ import { useStoredSortPreference } from "@/lib/sort-preference";
 import { httpStatusTone } from "@/lib/status";
 import type { TrafficDetail, TrafficExchange } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { useActiveCompanyID } from "@/stores/company/company-store";
 
 import { ReplayPanel } from "./_components/replay-panel";
 import { StreamMessagesPanel } from "./_components/stream-messages";
@@ -108,8 +107,6 @@ export default function TrafficPage() {
   const { page, size } = pagination;
   const { selected: selectedHosts } = hostPicker;
   const selectedFlows = state.selection;
-  // The sidebar's company switcher narrows the list to that company's hosts.
-  const companyId = useActiveCompanyID();
 
   const [sort, setSort] = useStoredSortPreference<SortField>(SORT_STORAGE_KEY, SORT_FIELDS, "ts", "desc");
 
@@ -133,7 +130,6 @@ export default function TrafficPage() {
     until,
     sort: sort.field,
     order: sort.direction,
-    company: companyId,
   };
   // Auto-refresh only on page 0 (newest) so paging back through history isn't yanked out from under the user.
   const poll = page === 0 ? { refetchInterval: 5000, ...POLL } : {};
@@ -148,12 +144,10 @@ export default function TrafficPage() {
       );
     },
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[3]?.company === companyId && previousQuery.queryKey[3]?.taskId === applied.taskId
-        ? previous
-        : undefined,
+      previousQuery?.queryKey[3]?.taskId === applied.taskId ? previous : undefined,
     ...poll,
   });
-  const traffic = useLastData(trafficQuery.data, `${companyId}:${applied.taskId}`) ?? null;
+  const traffic = useLastData(trafficQuery.data, applied.taskId) ?? null;
   const loadFailed = trafficQuery.isError && !traffic;
   const listMessage = loadFailed ? "Failed to load" : "Loading…";
   const hostsQuery = useQuery({
@@ -238,12 +232,12 @@ export default function TrafficPage() {
     filters.status !== "all" ||
     filters.rewritten !== "all";
 
-  // Filter and size changes reset the page inside the reducer; sort and company
-  // live outside it, so they still reset to the first page here.
+  // Filter and size changes reset the page inside the reducer; sort lives
+  // outside it, so it still resets to the first page here.
   // biome-ignore lint/correctness/useExhaustiveDependencies: these values intentionally trigger a page reset.
   React.useEffect(() => {
     dispatch({ type: "pagination/pageChanged", page: 0 });
-  }, [sort, companyId]);
+  }, [sort]);
 
   // Delete traffic for the current host filter (substring) or the checked
   // hosts (exact batch), then refetch.
@@ -378,7 +372,6 @@ export default function TrafficPage() {
   const harExport = useMutation({
     mutationFn: () =>
       api.trafficExportHAR({
-        company: companyId,
         host: applied.host,
         method: filters.method,
         q: applied.query,

@@ -220,23 +220,23 @@ test("a prefix watch tracks each key on its own", async () => {
 
 test("revisiting a cached key is not fresh until its new read lands, also after a failure and retry", async () => {
   const client = newClient();
-  const companyB = ["findingStats", "b"];
-  client.setQueryData(companyB, { vulnclasses: ["xss"] });
+  const cachedStats = ["findingStats"];
+  client.setQueryData(cachedStats, { vulnclasses: ["xss"] });
   const server = fakeServer({ vulnclasses: ["xss", "sqli"] });
-  const unsubscribe = observe(client, companyB, server.queryFn);
+  const unsubscribe = observe(client, cachedStats, server.queryFn);
   server.failures = 1;
-  const { seen, watch } = track(client, companyB);
-  assert.deepEqual(client.getQueryData(companyB), { vulnclasses: ["xss"] });
+  const { seen, watch } = track(client, cachedStats);
+  assert.deepEqual(client.getQueryData(cachedStats), { vulnclasses: ["xss"] });
   assert.equal(seen.fresh, false);
   await sleep(60);
   assert.equal(seen.failed, 1);
   assert.equal(seen.fresh, false);
-  assert.deepEqual(client.getQueryData(companyB), { vulnclasses: ["xss"] });
+  assert.deepEqual(client.getQueryData(cachedStats), { vulnclasses: ["xss"] });
   const retried = seen.retry();
   assert.equal(seen.fresh, false);
   await retried;
   assert.equal(seen.fresh, true);
-  assert.deepEqual(client.getQueryData(companyB), { vulnclasses: ["xss", "sqli"] });
+  assert.deepEqual(client.getQueryData(cachedStats), { vulnclasses: ["xss", "sqli"] });
   watch.stop();
   unsubscribe();
 });

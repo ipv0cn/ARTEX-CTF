@@ -168,7 +168,6 @@ const DSL_FIELDS: { name: string; desc: string; ops: { op: string; desc: string 
       { op: "<=", desc: "less than or equal" },
     ],
   },
-  { name: "company_id", desc: "Owning company ID (integer)", ops: [{ op: "==", desc: "equals" }] },
   { name: "task_id", desc: "Source task ID (integer)", ops: [{ op: "==", desc: "equals" }] },
 ];
 

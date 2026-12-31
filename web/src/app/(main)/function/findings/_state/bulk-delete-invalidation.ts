@@ -5,23 +5,14 @@ import { queryKeys } from "@/lib/query/keys";
 
 export type BulkDeleteFindingVariables = {
   ids: string[];
-  companyId?: string;
 };
 
-export function invalidateBulkDeleteQueries(
-  queryClient: QueryClient,
-  { ids, companyId }: BulkDeleteFindingVariables,
-  currentCompanyId?: string,
-) {
-  const statsKey = queryKeys.findingStats(companyId);
-  const refreshStats = companyId === currentCompanyId;
-  if (!refreshStats) queryClient.removeQueries({ queryKey: statsKey, exact: true });
-
+export function invalidateBulkDeleteQueries(queryClient: QueryClient, { ids }: BulkDeleteFindingVariables) {
   return Promise.all([
     refreshQueries(queryClient, { queryKey: queryKeys.findingsPageAll() }),
     refreshQueries(queryClient, { queryKey: queryKeys.findingGroupsAll() }),
     refreshQueries(queryClient, { queryKey: queryKeys.findingAssetTreeAll() }),
-    ...(refreshStats ? [refreshQueries(queryClient, { queryKey: statsKey })] : []),
+    refreshQueries(queryClient, { queryKey: queryKeys.findingStats() }),
     ...ids.map((id) => refreshQueries(queryClient, { queryKey: queryKeys.getFindingAll(id) })),
   ]);
 }

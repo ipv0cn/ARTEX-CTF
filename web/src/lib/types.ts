@@ -42,7 +42,6 @@ export interface Task {
   llm_failover_reason?: string;
   source_task_ids?: string[]; // directly related tasks inherited as read-only context
   archive_blocked_by_task_id?: string; // live direct dependent that must be archived first
-  company_ids?: number[]; // associated company scopes; current company assets join the task at creation
   coverage_enabled?: boolean; // asset coverage feature switch (fixed at creation, on by default); false = do not compute/show coverage
   task_mode?: TaskMode | string; // "goal" (default), "coverage" (Active-SLAM frontier mode) or "ctf" (isolated lab)
   worker_memory_profile?: "standard" | "heavy" | string; // immutable worker memory profile (standard default; heavy opt-in)
@@ -168,7 +167,6 @@ export interface ArchiveBatchItem {
 
 // ---- Asset graph (global, shared across tasks) ----
 export type AssetType =
-  | "company"
   | "domain"
   | "ip"
   | "port"
@@ -188,7 +186,6 @@ export interface AssetNode {
   name: string;
   key: string; // nkey
   value?: string;
-  company_id?: string; // owning company asset id; empty = unassigned
   state: NodeState;
   confidence: number; // 0..1
   attrs?: Record<string, unknown>;
@@ -241,7 +238,6 @@ export type NewAssetType = "root_domain" | "ip" | "subdomain" | "app" | "service
 export interface Asset {
   id: number;
   type: NewAssetType;
-  company_id?: number;
   task_ids: number[];
   domain?: string;
   root_domain?: string;
@@ -304,15 +300,14 @@ export interface TaskAssetScopeMutation {
 
 // ---- Asset coverage graph (per task) ----
 // One node of the force-directed "asset coverage graph". key is unique: asset="a:<id>",
-// company="c:<id>", root domain without an asset row="r:<domain>". in_scope=false nodes are grey context nodes used only for connecting.
+// root domain without an asset row="r:<domain>". in_scope=false nodes are grey context nodes used only for connecting.
 export interface CoverageGraphNode {
   key: string;
-  kind: "company" | "root_domain" | "subdomain" | "ip" | "service" | "app" | "endpoint";
+  kind: "root_domain" | "subdomain" | "ip" | "service" | "app" | "endpoint";
   label: string;
   tested: boolean;
   in_scope: boolean;
   asset_id?: number;
-  company_id?: number;
   domain?: string;
   root_domain?: string;
   ip?: string;
@@ -417,9 +412,7 @@ export interface WorkspaceFile {
 export interface TaskScopeRow {
   id: number;
   task_id: number;
-  kind: "company" | "root_domain" | "subdomain" | "exact_host" | "ip" | "cidr" | "icp" | "keyword";
-  company_id?: number;
-  company_name?: string; // resolved by a backend JOIN on companies; present only for kind=company
+  kind: "root_domain" | "subdomain" | "exact_host" | "ip" | "cidr" | "icp" | "keyword";
   domain?: string;
   net?: string;
   value?: string;
@@ -431,50 +424,19 @@ export interface TaskScopeRow {
 }
 
 // One operator-approved egress entry of a task: an approved unexpanded task_scope
-// row or an entry frozen from an approved company grant (task_scope_egress).
+// row or an entry frozen from an approved scope grant (task_scope_egress).
 export interface TaskEgressGrant {
   kind: "domain" | "cidr" | "exact_host";
   value: string;
   port?: number; // 0/absent = any port; 1..65535 = exact port
 }
 
-export type CompanyScopeKind = "domain" | "ip" | "cidr" | "icp" | "keyword";
+export type AssetScopeKind = "domain" | "ip" | "cidr" | "icp" | "keyword";
 
-// Structured asset scope rules submitted when creating a company.
-export interface CompanyScopeRule {
-  kind: CompanyScopeKind;
+// Structured task asset scope rules submitted when registering test assets (POST /tasks/{id}/assets).
+export interface AssetScopeRule {
+  kind: AssetScopeKind;
   value: string;
-}
-
-// Result of writing asset scopes. errors are invalid rows from this submission; warnings
-// are pre-existing data problems unrelated to this submission that would make ownership results miss expectations (e.g. an asset whose ip field stores a hostname).
-export interface CompanyScopeMutation {
-  added: number;
-  skipped: number;
-  invalid: number;
-  errors?: string[];
-  warnings?: string[];
-}
-
-// One row of a company's asset scope rules (the single source of truth for ownership).
-export interface ScopeRow {
-  id: number;
-  company_id: number;
-  kind: CompanyScopeKind;
-  domain?: string; // present when kind=domain
-  net?: string; // present when kind=ip|cidr
-  value?: string; // may be returned directly by the backend when kind=icp|keyword
-  raw: string; // raw user input, for display and backfill
-  reason?: string;
-}
-
-// Company: the type=company asset node + logo + asset counts + asset scope rules.
-export interface Company {
-  id: number;
-  name: string;
-  logo?: string; // remote logo URL; when empty the frontend uses the first letter of the name
-  asset_count: number;
-  scope?: ScopeRow[];
 }
 
 // ---- Exploration graph (per task) ----
@@ -678,22 +640,19 @@ export interface FindingQuery {
   sort?: "severity" | "time";
   // asset tree node key; selecting a node selects its whole subtree. Empty = no asset filter.
   assetScope?: string;
-  // company id from the sidebar switcher; also narrows the asset tree. Empty = all companies.
-  company?: string;
 }
 
 // ---- Findings by asset (asset view) ----
-export type FindingAssetKind = "company" | "root_domain" | "subdomain" | "ip" | "service" | "app" | "endpoint" | "none";
+export type FindingAssetKind = "root_domain" | "subdomain" | "ip" | "service" | "app" | "endpoint" | "none";
 
-// FindingAssetNode is one node of the asset tree. keys look like a:<id> (asset), c:<id>
-// (company), r:<domain> (root domain with no asset row), __none__ (no linked asset).
+// FindingAssetNode is one node of the asset tree. keys look like a:<id> (asset),
+// r:<domain> (root domain with no asset row), __none__ (no linked asset).
 export interface FindingAssetNode {
   key: string;
   parent?: string;
   kind: FindingAssetKind;
   label: string;
   asset_id?: number;
-  company_id?: number;
   self: number; // findings attached directly to this asset
   total: number; // including descendants, deduplicated by finding
   critical: number;

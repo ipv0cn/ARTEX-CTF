@@ -39,7 +39,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
-import { parseCompanyScopeText } from "@/lib/company-scope";
+import { parseAssetScopeText } from "@/lib/asset-scope";
 import { formatBytes } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
 import { httpStatusTone } from "@/lib/status";
@@ -273,7 +273,7 @@ function AddTaskAssetsSheet({
 }) {
   const [scopeText, setScopeText] = React.useState("");
   const [saving, setSaving] = React.useState(false);
-  const parsedScope = React.useMemo(() => parseCompanyScopeText(scopeText), [scopeText]);
+  const parsedScope = React.useMemo(() => parseAssetScopeText(scopeText), [scopeText]);
 
   React.useEffect(() => {
     if (!open) return;

@@ -140,7 +140,6 @@ import {
 } from "@/lib/task-list";
 import type {
   ArchiveBatchItem,
-  Company,
   CoverageProfile,
   DeleteTaskOptions,
   DeleteTaskResult,
@@ -152,7 +151,6 @@ import type {
   TaskStatus,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { useActiveCompanyID } from "@/stores/company/company-store";
 
 import { TaskArchiveOverview } from "./_components/task-archive-overview";
 import {
@@ -310,8 +308,6 @@ function compareTasks(left: Task, right: Task, field: TaskSortField, direction: 
 }
 
 export default function TasksPage() {
-  // The sidebar's company switcher: the server returns only the tasks scoped to it.
-  const companyId = useActiveCompanyID();
   const [activeTab, setActiveTab] = useQueryState("tab", "current", ["current", "archived"]);
   const [state, dispatch] = React.useReducer(tasksPageReducer, undefined, () =>
     initTasksPageState(Math.floor(Date.now() / 1000)),
@@ -457,7 +453,7 @@ export default function TasksPage() {
 
   const load = React.useCallback(() => {
     api
-      .tasks(companyId)
+      .tasks()
       .then((r) => {
         const next = r.tasks.map((t) => (t.id === r.active ? { ...t, active: true } : t));
         // Before the check for an unchanged list: the search failed, not the list.
@@ -473,7 +469,7 @@ export default function TasksPage() {
       .catch(() => {
         // Polling is best-effort; the next interval retries automatically.
       });
-  }, [companyId]);
+  }, []);
 
   const loadCategories = React.useCallback(() => {
     api
@@ -2861,95 +2857,6 @@ function CategoryPicker({
   );
 }
 
-const COMPANY_SCOPE_LABELS: Record<string, string> = {
-  domain: "Domain",
-  ip: "IP",
-  cidr: "CIDR",
-  icp: "ICP",
-  keyword: "Keyword",
-};
-
-function companyScopeSummary(company: Company): string {
-  const rows = company.scope ?? [];
-  if (rows.length === 0) return "No asset scope configured";
-  const preview = rows.slice(0, 3).map((row) => {
-    const value = row.raw || row.value || row.domain || row.net || "";
-    return `${COMPANY_SCOPE_LABELS[row.kind] ?? row.kind}: ${value}`;
-  });
-  const more = rows.length > preview.length ? ` · ${`${String(rows.length - preview.length)} more`}` : "";
-  return `${preview.join(" · ")}${more}`;
-}
-
-function CompanyPicker({
-  companies,
-  value,
-  onValueChange,
-  portalContainer,
-}: {
-  companies: Company[];
-  value: number[];
-  onValueChange: (value: number[]) => void;
-  portalContainer?: React.RefObject<HTMLElement | null>;
-}) {
-  const companiesByID = React.useMemo(
-    () => new Map(companies.map((company) => [String(company.id), company])),
-    [companies],
-  );
-  const companyIDs = React.useMemo(() => companies.map((company) => String(company.id)), [companies]);
-  const selectedIDs = React.useMemo(() => value.map(String), [value]);
-
-  return (
-    <Combobox
-      items={companyIDs}
-      itemToStringValue={(companyID) => {
-        const company = companiesByID.get(companyID);
-        return company ? `${company.name} ${companyScopeSummary(company)}` : companyID;
-      }}
-      multiple
-      value={selectedIDs}
-      onValueChange={(next) => onValueChange(next.map(Number).filter(Number.isFinite))}
-    >
-      <ComboboxChips>
-        <ComboboxValue>
-          {selectedIDs.map((companyID) => (
-            <ComboboxChip key={companyID}>
-              {companiesByID.get(companyID)?.name ?? `Company #${String(companyID)}`}
-            </ComboboxChip>
-          ))}
-        </ComboboxValue>
-        <ComboboxChipsInput id="task-companies" placeholder={"Search company name or asset scope"} />
-      </ComboboxChips>
-      <ComboboxContent portalContainer={portalContainer}>
-        <ComboboxEmpty>{"No matching companies"}</ComboboxEmpty>
-        <ComboboxList>
-          {(companyID) => {
-            const company = companiesByID.get(companyID);
-            return (
-              <ComboboxItem key={companyID} value={companyID}>
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {company?.name ?? `Company #${String(companyID)}`}
-                    </span>
-                    <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-                      {`${String(company?.asset_count ?? 0)} assets`}
-                    </span>
-                  </div>
-                  {company && (
-                    <span className="truncate text-muted-foreground text-xs" title={companyScopeSummary(company)}>
-                      {companyScopeSummary(company)}
-                    </span>
-                  )}
-                </div>
-              </ComboboxItem>
-            );
-          }}
-        </ComboboxList>
-      </ComboboxContent>
-    </Combobox>
-  );
-}
-
 function CategoryDropTarget({
   value,
   name,
@@ -3399,7 +3306,6 @@ function CreateTaskSheet({
     goal,
     selectedTemplateID,
     sourceTaskIDs,
-    companyIDs,
     llmProfileIDs,
     llmRotate,
     timeoutMin,
@@ -3414,7 +3320,7 @@ function CreateTaskSheet({
     turbo,
     credentials,
   } = form;
-  const { profiles, companies, workerMemoryProfiles } = state.options;
+  const { profiles, workerMemoryProfiles } = state.options;
   const { standardMiB, heavyMiB } = workerMemoryProfiles;
   const { pending: creating } = state.requests.create;
   // Method 1, file upload: files are staged under drafts/<draftId>/uploads/ before the task is created, and their absolute paths are appended to the description.
@@ -3432,10 +3338,6 @@ function CreateTaskSheet({
       .llmProfiles()
       .then((next) => dispatch({ type: "profilesLoaded", profiles: next }))
       .catch(() => dispatch({ type: "profilesLoaded", profiles: [] }));
-    api
-      .companies()
-      .then((next) => dispatch({ type: "companiesLoaded", companies: next }))
-      .catch(() => dispatch({ type: "companiesLoaded", companies: [] }));
   }, []);
 
   const verifyingHeavy = workerMemoryProfile === "heavy" && !workerMemoryProfiles.heavyAvailable;
@@ -3511,7 +3413,6 @@ function CreateTaskSheet({
         llmProfileIds: llmProfileIDs.map(Number),
         llmRotate,
         sourceTaskIds: sourceTaskIDs,
-        companyIds: companyIDs,
         timeoutSeconds: timeoutSec,
         seedFirstIntent,
         planHeartbeatSeconds: heartbeatSec,
@@ -3684,20 +3585,6 @@ function CreateTaskSheet({
               </FieldDescription>
             </Field>
             <Field>
-              <FieldLabel htmlFor="task-companies">{"Linked company asset scope"}</FieldLabel>
-              <CompanyPicker
-                companies={companies}
-                value={companyIDs}
-                onValueChange={(ids) => dispatch({ type: "formFieldChanged", patch: { companyIDs: ids } })}
-                portalContainer={sheetContentRef}
-              />
-              <FieldDescription>
-                {
-                  'On task creation, the selected companies\' current assets are added to "Test assets", and their domains, IPs, CIDRs, ICPs, and company keywords are provided to the agent as scope context; no intents are generated automatically and execution goals are not forced to change.'
-                }
-              </FieldDescription>
-            </Field>
-            <Field>
               <FieldLabel htmlFor="task-intercept-rules">
                 {"Task-level asset intercept / allow rules (optional)"}
               </FieldLabel>
@@ -3862,7 +3749,7 @@ function CreateTaskSheet({
                   </label>
                   <p className="text-muted-foreground text-xs">
                     {
-                      'On by default: computes and displays test coverage, shows testing progress on the situational graph, and automatically accumulates the test scope. When off, coverage is no longer computed or displayed, the situational graph shows assets without progress, and agents no longer receive scope-related tools. Disabling does not affect "Linked company asset scope".'
+                      "On by default: computes and displays test coverage, shows testing progress on the situational graph, and automatically accumulates the test scope. When off, coverage is no longer computed or displayed, the situational graph shows assets without progress, and agents no longer receive scope-related tools."
                     }
                   </p>
                 </div>
@@ -3966,7 +3853,7 @@ function CreateTaskSheet({
                   </NativeSelect>
                   <p className="text-muted-foreground text-xs">
                     {
-                      'The gate checks the targets an agent call declares, and it is the only place where the "block" rules above are evaluated against network targets: with it off, those rules never stop a connection. A declared target that no approval pin covers waits about five minutes for your decision, then the call is refused — a timeout cannot approve. "Auto" leaves the backend default: on when the task links a company or carries any asset rule, off otherwise, so an allow-only list also turns it on. In sandbox mode the gate sees the call, not the worker\'s sockets, which the sandbox egress list governs; the gate also switches on the panel-hosted shared browser. Editable mid-run from the task overview.'
+                      'The gate checks the targets an agent call declares, and it is the only place where the "block" rules above are evaluated against network targets: with it off, those rules never stop a connection. A declared target that no approval pin covers waits about five minutes for your decision, then the call is refused — a timeout cannot approve. "Auto" leaves the backend default: on when the task carries any asset rule, off otherwise, so an allow-only list also turns it on. In sandbox mode the gate sees the call, not the worker\'s sockets, which the sandbox egress list governs; the gate also switches on the panel-hosted shared browser. Editable mid-run from the task overview.'
                     }
                   </p>
                   {targetGateMode === "off" &&

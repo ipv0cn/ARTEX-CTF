@@ -1,22 +1,22 @@
-import type { CompanyScopeKind, CompanyScopeRule } from "@/lib/types";
+import type { AssetScopeKind, AssetScopeRule } from "@/lib/types";
 
-export const MAX_COMPANY_SCOPE_VALUE_LENGTH = 1024;
+export const MAX_ASSET_SCOPE_VALUE_LENGTH = 1024;
 
-export type CompanyScopeTextIssue = {
+export type AssetScopeTextIssue = {
   line: number;
-  rule?: CompanyScopeRule;
+  rule?: AssetScopeRule;
   error?: string;
 };
 
-export type ParsedCompanyScopeText = {
-  rules: CompanyScopeRule[];
+export type ParsedAssetScopeText = {
+  rules: AssetScopeRule[];
   errors: Array<{ line: number; error: string }>;
 };
 
-export const COMPANY_SCOPE_KINDS = new Set<CompanyScopeKind>(["domain", "ip", "cidr", "icp", "keyword"]);
+export const ASSET_SCOPE_KINDS = new Set<AssetScopeKind>(["domain", "ip", "cidr", "icp", "keyword"]);
 
-export function isCompanyScopeKind(value: unknown): value is CompanyScopeKind {
-  return typeof value === "string" && COMPANY_SCOPE_KINDS.has(value as CompanyScopeKind);
+export function isAssetScopeKind(value: unknown): value is AssetScopeKind {
+  return typeof value === "string" && ASSET_SCOPE_KINDS.has(value as AssetScopeKind);
 }
 
 function isIPv4(value: string): boolean {
@@ -98,11 +98,11 @@ function domainHostname(value: string): string | null {
   }
 }
 
-export function companyScopeRuleError(rule: CompanyScopeRule): string {
+export function assetScopeRuleError(rule: AssetScopeRule): string {
   const value = rule.value.trim();
   if (!value) return "Please enter a scope value";
-  if (Array.from(value).length > MAX_COMPANY_SCOPE_VALUE_LENGTH) {
-    return `At most ${String(MAX_COMPANY_SCOPE_VALUE_LENGTH)} characters`;
+  if (Array.from(value).length > MAX_ASSET_SCOPE_VALUE_LENGTH) {
+    return `At most ${String(MAX_ASSET_SCOPE_VALUE_LENGTH)} characters`;
   }
   if (rule.kind === "domain") {
     if (/\s/.test(value)) return "Enter a valid domain or URL without spaces";
@@ -135,18 +135,14 @@ export function companyScopeRuleError(rule: CompanyScopeRule): string {
   return "";
 }
 
-export function classifyCompanyScopeLine(
-  raw: string,
-  line: number,
-  preservedRule?: CompanyScopeRule,
-): CompanyScopeTextIssue {
+export function classifyAssetScopeLine(raw: string, line: number, preservedRule?: AssetScopeRule): AssetScopeTextIssue {
   const value = raw.trim();
-  if (Array.from(value).length > MAX_COMPANY_SCOPE_VALUE_LENGTH) {
-    return { line, error: `At most ${String(MAX_COMPANY_SCOPE_VALUE_LENGTH)} characters` };
+  if (Array.from(value).length > MAX_ASSET_SCOPE_VALUE_LENGTH) {
+    return { line, error: `At most ${String(MAX_ASSET_SCOPE_VALUE_LENGTH)} characters` };
   }
   if (preservedRule) {
     const rule = { kind: preservedRule.kind, value };
-    const error = companyScopeRuleError(rule);
+    const error = assetScopeRuleError(rule);
     return error ? { line, error } : { line, rule };
   }
 
@@ -155,8 +151,8 @@ export function classifyCompanyScopeLine(
     separator > 0 &&
     (ipVersion(value.slice(0, separator)) !== null || looksLikeIPAddress(value.slice(0, separator)))
   ) {
-    const rule: CompanyScopeRule = { kind: "cidr", value };
-    const error = companyScopeRuleError(rule);
+    const rule: AssetScopeRule = { kind: "cidr", value };
+    const error = assetScopeRuleError(rule);
     return error ? { line, error } : { line, rule };
   }
   if (ipVersion(value) !== null) return { line, rule: { kind: "ip", value } };
@@ -166,23 +162,23 @@ export function classifyCompanyScopeLine(
   if (looksLikeDomain) {
     const hostname = domainHostname(value);
     if (hostname && ipVersion(hostname) !== null) return { line, rule: { kind: "ip", value: hostname } };
-    const rule: CompanyScopeRule = { kind: "domain", value };
-    const error = companyScopeRuleError(rule);
+    const rule: AssetScopeRule = { kind: "domain", value };
+    const error = assetScopeRuleError(rule);
     return error ? { line, error } : { line, rule };
   }
   if (/icp|filing/i.test(value)) return { line, rule: { kind: "icp", value } };
   return { line, rule: { kind: "keyword", value } };
 }
 
-export function parseCompanyScopeText(
+export function parseAssetScopeText(
   value: string,
-  options: { preservedRules?: CompanyScopeRule[] } = {},
-): ParsedCompanyScopeText {
+  options: { preservedRules?: AssetScopeRule[] } = {},
+): ParsedAssetScopeText {
   const nonEmpty = value
     .split(/\r?\n/)
     .map((raw, index) => ({ raw, line: index + 1 }))
     .filter(({ raw }) => raw.trim());
-  const preserved = new Map<string, CompanyScopeRule[]>();
+  const preserved = new Map<string, AssetScopeRule[]>();
   for (const rule of options.preservedRules ?? []) {
     const key = rule.value.trim();
     preserved.set(key, [...(preserved.get(key) ?? []), rule]);
@@ -191,7 +187,7 @@ export function parseCompanyScopeText(
     const key = raw.trim();
     const queue = preserved.get(key);
     const preservedRule = queue?.shift();
-    return classifyCompanyScopeLine(raw, line, preservedRule);
+    return classifyAssetScopeLine(raw, line, preservedRule);
   });
   return {
     rules: issues.flatMap((item) => (item.rule ? [item.rule] : [])),
@@ -199,7 +195,7 @@ export function parseCompanyScopeText(
   };
 }
 
-export function normalizeCompanyScopeValue(rule: CompanyScopeRule): string {
+export function normalizeAssetScopeValue(rule: AssetScopeRule): string {
   const value = rule.value.trim();
   if (rule.kind === "domain") return domainHostname(value) ?? value.toLowerCase();
   if (rule.kind === "icp") return value.toLowerCase().replace(/\s/gu, "");

@@ -76,16 +76,14 @@ function cacheHitRate(cacheRead: number, input: number): string {
   return Math.round((cacheRead / input) * 100) + "%";
 }
 
-// Display value of one test-scope row: domain / CIDR / company (with :port when pinned).
+// Display value of one test-scope row: domain / CIDR (with :port when pinned).
 function scopeValue(row: TaskScopeRow): string {
   const formatted = formatScopeRowLabel(row);
   if (formatted) return formatted;
-  if (row.company_id) return row.company_name?.trim() ? row.company_name : `Company #${String(row.company_id)}`;
   return "—";
 }
 
 const SCOPE_KIND_LABELS: Record<TaskScopeRow["kind"], string> = {
-  company: "Company",
   root_domain: "Root domain",
   subdomain: "Subdomain",
   exact_host: "Exact host",
@@ -1135,20 +1133,17 @@ export function OverviewTab({ taskId }: { taskId: string }) {
               <NativeSelectOption value="cidr">CIDR</NativeSelectOption>
               <NativeSelectOption value="icp">ICP</NativeSelectOption>
               <NativeSelectOption value="keyword">{"Keyword"}</NativeSelectOption>
-              <NativeSelectOption value="company">{"Company"}</NativeSelectOption>
             </NativeSelect>
             <Input
               className="h-7 w-60 text-sm"
               placeholder={
-                scopeKind === "company"
-                  ? "Company name or id"
-                  : scopeKind === "ip" || scopeKind === "cidr"
-                    ? "e.g. 10.0.0.1:8080 or 10.0.0.0/24:443"
-                    : scopeKind === "icp"
-                      ? "e.g. Beijing ICP No.12345678-1"
-                      : scopeKind === "keyword"
-                        ? "e.g. a company-name keyword"
-                        : "e.g. example.com or example.com:8443"
+                scopeKind === "ip" || scopeKind === "cidr"
+                  ? "e.g. 10.0.0.1:8080 or 10.0.0.0/24:443"
+                  : scopeKind === "icp"
+                    ? "e.g. Beijing ICP No.12345678-1"
+                    : scopeKind === "keyword"
+                      ? "e.g. a keyword"
+                      : "e.g. example.com or example.com:8443"
               }
               value={scopeValueInput}
               onChange={(e) => dispatch({ type: "scopeFormChanged", patch: { value: e.target.value } })}

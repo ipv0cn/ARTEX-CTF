@@ -76,7 +76,6 @@ import type {
   VerificationStatus,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { useActiveCompany } from "@/stores/company/company-store";
 
 import { AssetTree, assetPathOf } from "./_components/asset-tree";
 import {
@@ -126,7 +125,6 @@ const RESULT_SET_KEYS = [
   "task",
   "query",
   "sort",
-  "company",
   "assetScope",
 ] as const;
 
@@ -207,17 +205,11 @@ function FindingGroupFindings({
 }
 
 export default function FindingsPage() {
-  // The sidebar's company switcher narrows everything below on the server: the
-  // flat and grouped lists, the asset tree and the stat cards all send `company`.
-  // Undefined means all companies.
-  const company = useActiveCompany();
   const [urlView, setUrlView] = useQueryState("view", "flat", FINDING_VIEWS);
   const [state, dispatch] = React.useReducer(findingsPageReducer, urlView as FindingView, (initialView) => ({
     ...createInitialFindingsPageState(),
     view: initialView,
-    company,
   }));
-  if (state.company !== company) dispatch({ type: "companyChanged", company });
   React.useEffect(() => {
     dispatch({ type: "viewChanged", view: urlView as FindingView });
   }, [urlView]);
@@ -235,9 +227,7 @@ export default function FindingsPage() {
   const retestFinding = retest.finding;
 
   const queryClient = useQueryClient();
-  const currentCompany = React.useRef(company);
-  currentCompany.current = company;
-  const filterQuery = { severity, status, reportState, verificationStatus, vulnclass, query, sort, company, task };
+  const filterQuery = { severity, status, reportState, verificationStatus, vulnclass, query, sort, task };
 
   // The asset view's right-hand list = the flat list + a filter for the selected subtree, so both views share one list state.
   const activeAssetScope = view === "asset" ? assetScope : null;
@@ -288,15 +278,15 @@ export default function FindingsPage() {
   // Whole-table aggregates (stat cards + vuln-class options) — independent of the
   // current page, so they stay exact.
   const statsQuery = useQuery({
-    queryKey: queryKeys.findingStats(company),
-    queryFn: () => api.findingStats(company),
+    queryKey: queryKeys.findingStats(),
+    queryFn: () => api.findingStats(),
     refetchInterval: 5000,
     ...POLL,
   });
   const stats = statsQuery.data ?? EMPTY_STATS;
   const statsLoaded = statsQuery.data !== undefined;
-  const statsFresh = useReadState(queryKeys.findingStats(company)).fresh;
-  const refreshStats = () => void refreshQueries(queryClient, { queryKey: queryKeys.findingStats(company) });
+  const statsFresh = useReadState(queryKeys.findingStats()).fresh;
+  const refreshStats = () => void refreshQueries(queryClient, { queryKey: queryKeys.findingStats() });
 
   // One lightweight request covers all rows/views, avoiding per-row fetches of full retest history.
   const activeRetestsQuery = useQuery({
@@ -567,8 +557,7 @@ export default function FindingsPage() {
         toast.success(`Deleted ${String(result.deleted)} findings`);
       }
     },
-    onSettled: async (_result, _error, variables) =>
-      invalidateBulkDeleteQueries(queryClient, variables, currentCompany.current),
+    onSettled: async (_result, _error, variables) => invalidateBulkDeleteQueries(queryClient, variables),
   });
   const bulkBusy = bulkUpdate.isPending || bulkDelete.isPending;
   const applyBulkStatus = (next: FindingStatus) => {
@@ -582,7 +571,7 @@ export default function FindingsPage() {
 
   const deleteSelectedFindings = () => {
     if (selectedIds.size === 0 || bulkBusy) return;
-    bulkDelete.mutate({ ids: [...selectedIds], companyId: company });
+    bulkDelete.mutate({ ids: [...selectedIds] });
   };
 
   // Inline editable buffer: the expanded row's name/category/severity, initialized from the row on expand and cleared on collapse.

@@ -6,14 +6,7 @@ import {
   requestReducer,
 } from "@/lib/reducers/request";
 import { setSlice } from "@/lib/reducers/slice";
-import type {
-  AssetInterceptRuleInput,
-  Company,
-  CoverageProfile,
-  LLMProfile,
-  TaskCredentialInput,
-  TaskMode,
-} from "@/lib/types";
+import type { AssetInterceptRuleInput, CoverageProfile, LLMProfile, TaskCredentialInput, TaskMode } from "@/lib/types";
 
 // UPLOAD_MARKER labels the auto-appended block of uploaded-file paths inside the task
 // description, so re-uploads append under the same block instead of adding a new header.
@@ -39,7 +32,6 @@ export type CreateTaskForm = {
   goal: string;
   selectedTemplateID: number | null;
   sourceTaskIDs: string[];
-  companyIDs: number[];
   llmProfileIDs: string[];
   llmRotate: boolean;
   /** Task-level timeout (minutes); empty/0 = no limit. */
@@ -48,7 +40,7 @@ export type CreateTaskForm = {
   heartbeatMin: string;
   /** Dispatch a seed intent at creation so the worker starts without waiting for the first planner round; off by default, standard plan-then-execute. */
   seedFirstIntent: boolean;
-  /** Asset coverage feature; on by default. Off = no coverage computed/displayed, no scope accumulation, scope-related tools hidden (company links unaffected). */
+  /** Asset coverage feature; on by default. Off = no coverage computed/displayed, no scope accumulation, scope-related tools hidden. */
   coverageEnabled: boolean;
   /** Execution mode: "goal" (default) stops once goals are proven; "coverage" exhausts the surface x risk frontier; "ctf" is the goal mode for an isolated lab. */
   taskMode: TaskMode;
@@ -71,7 +63,6 @@ export type CreateTaskForm = {
 
 export type CreateTaskOptions = {
   profiles: LLMProfile[];
-  companies: Company[];
   workerMemoryProfiles: {
     heavyAvailable: boolean;
     standardMiB?: number;
@@ -105,7 +96,6 @@ export type CreateTaskSheetAction =
   | { type: "credentialChanged"; index: number; patch: Partial<TaskCredentialInput> }
   | { type: "credentialRemoved"; index: number }
   | { type: "profilesLoaded"; profiles: LLMProfile[] }
-  | { type: "companiesLoaded"; companies: Company[] }
   | { type: "workerMemoryProfilesChecking" }
   | {
       type: "workerMemoryProfilesLoaded";
@@ -123,7 +113,6 @@ export const initialCreateTaskForm: CreateTaskForm = {
   goal: "",
   selectedTemplateID: null,
   sourceTaskIDs: [],
-  companyIDs: [],
   llmProfileIDs: [],
   llmRotate: false,
   timeoutMin: "",
@@ -142,7 +131,7 @@ export const initialCreateTaskForm: CreateTaskForm = {
 export const initialCreateTaskSheetState: CreateTaskSheetState = {
   open: false,
   form: initialCreateTaskForm,
-  options: { profiles: [], companies: [], workerMemoryProfiles: { heavyAvailable: false } },
+  options: { profiles: [], workerMemoryProfiles: { heavyAvailable: false } },
   upload: { count: 0 },
   requests: createRequests(["upload", "create"]),
 };
@@ -199,8 +188,6 @@ export function createTaskSheetReducer(
       return withForm(state, { credentials: state.form.credentials.filter((_, i) => i !== action.index) });
     case "profilesLoaded":
       return { ...state, options: { ...state.options, profiles: action.profiles } };
-    case "companiesLoaded":
-      return { ...state, options: { ...state.options, companies: action.companies } };
     case "workerMemoryProfilesChecking":
       return {
         ...state,

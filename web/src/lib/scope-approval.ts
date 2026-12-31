@@ -22,7 +22,7 @@ export type ParsedScopeValuePort =
   | { ok: false; reason: "invalid_port" | "invalid_syntax" };
 
 // Only domain, IP, and CIDR task-scope rows accept a port restriction;
-// company, icp, and keyword rows stay port-free (backend rejects nonzero port).
+// icp and keyword rows stay port-free (backend rejects nonzero port).
 export function scopeKindSupportsPort(kind: TaskScopeRow["kind"]): boolean {
   return kind === "root_domain" || kind === "subdomain" || kind === "exact_host" || kind === "ip" || kind === "cidr";
 }
@@ -91,9 +91,7 @@ export function formatScopeHostPort(hostOrNet: string, port?: number): string {
 // formatScopeRowLabel formats one TaskScopeRow for display in lists and banners.
 // When port > 0 on a single-host ip row, the host mask (/32 or /128) is stripped
 // so the label reads "203.0.113.10:8080" or "[2001:db8::1]:8443".
-export function formatScopeRowLabel(
-  row: Pick<TaskScopeRow, "kind" | "domain" | "net" | "value" | "company_id" | "company_name" | "port">,
-): string {
+export function formatScopeRowLabel(row: Pick<TaskScopeRow, "kind" | "domain" | "net" | "value" | "port">): string {
   const port = scopeKindSupportsPort(row.kind) ? normalizeScopePort(row.port) : 0;
   if (row.domain) return formatScopeHostPort(row.domain, port);
   if (row.net) {
@@ -107,7 +105,6 @@ export function formatScopeRowLabel(
     return formatScopeHostPort(row.net, port);
   }
   if (row.value) return row.value;
-  if (row.company_name?.trim()) return row.company_name;
   return "";
 }
 
@@ -415,13 +412,11 @@ function hostTarget(net: string): { kind: TaskScopeRow["kind"]; value: string } 
   return { kind: "ip", value: host };
 }
 
-// Only kinds the worker's egress allowlist reads (company, domain, exact_host, ip/cidr) return a
+// Only kinds the worker's egress allowlist reads (domain, exact_host, ip/cidr) return a
 // target; approving an icp or keyword row would hide the banner without opening egress.
 export function scopeApprovalTarget(row: TaskScopeRow): ScopeTarget | null {
   const port = scopeKindSupportsPort(row.kind) ? normalizeScopePort(row.port) : 0;
   switch (row.kind) {
-    case "company":
-      return (row.company_id ?? 0) > 0 ? { kind: row.kind, value: String(row.company_id) } : null;
     case "root_domain":
     case "subdomain":
     case "exact_host":
@@ -640,7 +635,7 @@ function scopeGrantCovers(grants: ScopeNetworkGrant[], pending: TaskScopeRow): b
 }
 
 // Egress is granted only by an approved, unexpanded row of THIS task (db/task_scope_egress.go),
-// or by a CIDR frozen there from an approved company grant (egress, as db.TaskEgressGrants
+// or by a CIDR frozen there from an approved scope grant (egress, as db.TaskEgressGrants
 // reports it); an approved row inherited from a source task grants nothing, so it must not
 // mask a pending own row. A key approved here still clears identical inherited rows, and a
 // portless (port=0) grant covers port-restricted pending rows on the same target.
